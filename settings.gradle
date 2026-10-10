@@ -65,5 +65,12 @@ micronautBuild {
     importMicronautCatalog("micronaut-rabbitmq")
     importMicronautCatalog("micronaut-mqtt")
     importMicronautCatalog("micronaut-data")
+    importMicronautCatalog("micronaut-redis")
+    importMicronautCatalog("micronaut-validation")
+    importMicronautCatalog("micronaut-object-storage")
+    importMicronautCatalog("micronaut-mcp")
+    importMicronautCatalog("micronaut-langchain4j")
+    importMicronautCatalog("micronaut-aws")
+    importMicronautCatalog("micronaut-azure")
     importMicronautCatalog("micronaut-sql")
 }
