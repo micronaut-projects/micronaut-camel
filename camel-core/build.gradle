@@ -75,9 +75,28 @@ testing {
                 runtimeOnly(mnLogging.logback.classic)
             }
         }
+        // Camel autowires the clients of Micronaut MongoDB, Micronaut OpenSearch and Micronaut Jackson
+        // Databind, with no integration code
+        autowireTest(JvmTestSuite) {
+            useJUnitJupiter()
+            dependencies {
+                annotationProcessor(mn.micronaut.inject.java)
+                implementation(project())
+                implementation(mnTest.micronaut.test.junit5)
+                implementation(libs.camel.direct)
+                implementation(libs.camel.jackson)
+                implementation(libs.camel.jackson3)
+                implementation(libs.camel.mongodb)
+                implementation(libs.camel.opensearch)
+                implementation(mn.micronaut.jackson.databind)
+                implementation(mnMongo.micronaut.mongo.sync)
+                implementation(mnOpensearch.micronaut.opensearch.restclient)
+                runtimeOnly(mnLogging.logback.classic)
+            }
+        }
     }
 }
 
 tasks.named('check') {
-    dependsOn(testing.suites.pulsarTest)
+    dependsOn(testing.suites.pulsarTest, testing.suites.autowireTest)
 }
