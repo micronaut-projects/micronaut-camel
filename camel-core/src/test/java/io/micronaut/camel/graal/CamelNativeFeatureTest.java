@@ -42,10 +42,20 @@ import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CamelNativeFeatureTest {
+
+    @Test
+    void namesThePropertiesOfGetters() {
+        assertEquals("jdbcUrl", CamelNativeFeature.propertyName("getJdbcUrl"));
+        assertEquals("URL", CamelNativeFeature.propertyName("getURL"));
+        assertEquals("closed", CamelNativeFeature.propertyName("isClosed"));
+        assertNull(CamelNativeFeature.propertyName("get"));
+        assertNull(CamelNativeFeature.propertyName("close"));
+    }
 
     @Test
     void readsTheClassOfACamelServiceFile() throws IOException {

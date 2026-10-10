@@ -20,6 +20,8 @@ import org.graalvm.nativeimage.hosted.Feature;
 import org.graalvm.nativeimage.hosted.RuntimeClassInitialization;
 import org.graalvm.nativeimage.hosted.RuntimeProxyCreation;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
+import org.graalvm.nativeimage.hosted.RuntimeResourceAccess;
+import org.graalvm.nativeimage.hosted.RuntimeSerialization;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedReader;
@@ -28,19 +30,32 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.Deque;
 import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -61,6 +76,14 @@ import java.util.zip.ZipFile;
  *     <li>the route builders, whose fields and methods Camel inspects, and the exception types that
  *     {@code onException} and {@code doCatch} refer to by name</li>
  *     <li>when the YAML DSL is present, the UTF-32 charsets its parser detects, rather than every charset</li>
+ *     <li>the getters that Camel reads by reflection to describe the services that components connect to,
+ *     such as the URL and user of the data sources of the {@code sql} and {@code jdbc} components</li>
+ *     <li>the list of the route resources of the image, which the image cannot always list at runtime</li>
+ *     <li>only when the image is built with the {@code micronaut.camel.native.exchange-serialization} system property set to
+ *     {@code true}, and Camel's {@code DefaultExchangeHolder} is used, which the JDBC, LevelDB and other
+ *     aggregation repositories write with Java serialization: the holder and the JDK types of the bodies and
+ *     headers it holds, for Java deserialization. It is opt-in, as it opens Java deserialization of these
+ *     types to whatever the repositories read</li>
  * </ul>
  *
  * <p>The classes Camel only instantiates, the type converter loaders, the fallback type converters, the
@@ -77,6 +100,17 @@ public final class CamelNativeFeature implements Feature {
 
     static final String SERVICES = "META-INF/services/org/apache/camel/";
     static final String NATIVE_METADATA = "META-INF/micronaut-camel/native/";
+    /**
+     * The list of the route and Kamelet resources of the image, which {@link NativePackageScanResourceResolver}
+     * reads when the image has no file system of its resources to list, as with runtime class loading.
+     */
+    static final String RESOURCE_INDEX = "META-INF/micronaut-camel/native-resources";
+    /**
+     * The system property of the image build that registers Camel's {@code DefaultExchangeHolder} and the JDK
+     * types it holds for Java serialization, when the holder is used.
+     */
+    static final String EXCHANGE_SERIALIZATION = "micronaut.camel.native.exchange-serialization";
+    static final String EXCHANGE_HOLDER = "org.apache.camel.support.DefaultExchangeHolder";
     // the files that list class names, one per line, rather than a class= property
     private static final Set<String> CLASS_LISTS = Set.of(
         SERVICES + "TypeConverterLoader",
@@ -87,6 +121,17 @@ public final class CamelNativeFeature implements Feature {
     private static final List<String> INSTANTIATED_SERVICES = List.of(SERVICES + "configurer/", SERVICES + "urifactory/");
     // snakeyaml-engine's reader, whose static initializer looks up the UTF-32 charsets it detects
     private static final String YAML_UNICODE_READER = "org.snakeyaml.engine.v2.api.YamlUnicodeReader";
+    // the properties that Camel's service location helpers read with its bean introspection, by type
+    private static final Map<String, List<String>> SERVICE_PROPERTIES = Map.of(
+        "javax.sql.DataSource", List.of("url", "jdbcUrl", "URL", "dataSource", "user", "username", "userName")
+    );
+    private static final List<Class<?>> SERIALIZED_JDK_TYPES = List.of(
+        String.class, Boolean.class, Character.class, Byte.class, Short.class, Integer.class, Long.class,
+        Float.class, Double.class, Number.class, BigInteger.class, BigDecimal.class,
+        byte[].class, char[].class, Object[].class, String[].class, UUID.class, Date.class,
+        ArrayList.class, LinkedList.class, HashMap.class, LinkedHashMap.class,
+        TreeMap.class, HashSet.class, LinkedHashSet.class, TreeSet.class
+    );
 
     @Override
     public String getDescription() {
@@ -112,6 +157,8 @@ public final class CamelNativeFeature implements Feature {
                 throw new IllegalStateException("Failed to scan " + entry + " for Camel services", e);
             }
         }
+        RuntimeResourceAccess.addResource(CamelNativeFeature.class.getModule(), RESOURCE_INDEX,
+            String.join("\n", registrations.resources).getBytes(StandardCharsets.UTF_8));
         Registrar registrar = new RuntimeReflectionRegistrar();
         for (String className : registrations.reflective) {
             registerAll(access.findClassByName(className), registrar);
@@ -132,6 +179,80 @@ public final class CamelNativeFeature implements Feature {
             access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerAll(type, registrar), routesBuilder);
         }
         access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerType(type, registrar), Throwable.class);
+        SERVICE_PROPERTIES.forEach((typeName, properties) -> {
+            Class<?> serviceType = access.findClassByName(typeName);
+            if (serviceType != null) {
+                access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerGetters(type, properties), serviceType);
+            }
+        });
+        registerExchangeHolder(access, exchangeSerialization(), RuntimeSerialization::register);
+    }
+
+    private static void registerGetters(Class<?> type, List<String> properties) {
+        try {
+            for (Method method : type.getMethods()) {
+                String property = propertyName(method.getName());
+                if (property != null && method.getParameterCount() == 0 && properties.contains(property)) {
+                    RuntimeReflection.register(method);
+                }
+            }
+        } catch (LinkageError e) {
+            // a class of an optional dependency that is not on the classpath
+        }
+    }
+
+    /**
+     * @param methodName The name of a method
+     * @return The name of the property the method gets, if it is a getter
+     */
+    static @Nullable String propertyName(String methodName) {
+        String name = methodName.startsWith("get") ? methodName.substring(3) : methodName.startsWith("is") ? methodName.substring(2) : null;
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        return name.length() > 1 && Character.isUpperCase(name.charAt(1)) ? name : Character.toLowerCase(name.charAt(0)) + name.substring(1);
+    }
+
+    /**
+     * @return Whether the image build registers Camel's {@code DefaultExchangeHolder} for Java serialization, from
+     * the {@code micronaut.camel.native.exchange-serialization} system property, {@code false} by default
+     */
+    static boolean exchangeSerialization() {
+        return Boolean.parseBoolean(System.getProperty(EXCHANGE_SERIALIZATION, "false").trim());
+    }
+
+    /**
+     * Registers Camel's {@code DefaultExchangeHolder} and the JDK types it commonly holds for serialization once the
+     * holder is reachable, if enabled. Otherwise nothing is registered for Java deserialization, and the build
+     * tells, once the holder is reachable, how to enable it.
+     *
+     * @param access     The access of the feature
+     * @param enabled    Whether exchange serialization is enabled
+     * @param serializer Registers types for serialization
+     */
+    static void registerExchangeHolder(BeforeAnalysisAccess access, boolean enabled, Consumer<Class<?>[]> serializer) {
+        Class<?> exchangeHolder = access.findClassByName(EXCHANGE_HOLDER);
+        if (exchangeHolder == null) {
+            return;
+        }
+        if (enabled) {
+            access.registerReachabilityHandler(duringAnalysis -> serializer.accept(serializedTypes(exchangeHolder)), exchangeHolder);
+        } else {
+            access.registerReachabilityHandler(duringAnalysis -> System.out.println("[micronaut-camel] " + EXCHANGE_HOLDER
+                + " is reachable but not registered for Java serialization: store the exchanges as JSON with Micronaut "
+                + "Serialization, or build the image with -D" + EXCHANGE_SERIALIZATION + "=true"), exchangeHolder);
+        }
+    }
+
+    /**
+     * @param exchangeHolder Camel's {@code DefaultExchangeHolder}
+     * @return The holder and the JDK types of the bodies and headers it commonly holds
+     */
+    static Class<?>[] serializedTypes(Class<?> exchangeHolder) {
+        List<Class<?>> types = new ArrayList<>(SERIALIZED_JDK_TYPES.size() + 1);
+        types.add(exchangeHolder);
+        types.addAll(SERIALIZED_JDK_TYPES);
+        return types.toArray(Class<?>[]::new);
     }
 
     /**
@@ -160,6 +281,14 @@ public final class CamelNativeFeature implements Feature {
     }
 
     private static void scanDirectory(Path root, Registrations registrations) throws IOException {
+        for (String prefix : NativePackageScanResourceResolver.RESOURCE_DIRECTORIES) {
+            Path directory = root.resolve(prefix);
+            if (Files.isDirectory(directory)) {
+                try (Stream<Path> files = Files.walk(directory)) {
+                    files.filter(Files::isRegularFile).forEach(file -> registrations.resources.add(root.relativize(file).toString().replace('\\', '/')));
+                }
+            }
+        }
         for (String prefix : List.of(SERVICES, NATIVE_METADATA)) {
             Path directory = root.resolve(prefix);
             if (!Files.isDirectory(directory)) {
@@ -185,6 +314,9 @@ public final class CamelNativeFeature implements Feature {
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 String name = entry.getName();
+                if (!entry.isDirectory() && NativePackageScanResourceResolver.RESOURCE_DIRECTORIES.stream().anyMatch(name::startsWith)) {
+                    registrations.resources.add(name);
+                }
                 if (!entry.isDirectory() && (name.startsWith(SERVICES) || name.startsWith(NATIVE_METADATA))) {
                     try (InputStream in = zip.getInputStream(entry)) {
                         read(name, in, registrations);
@@ -195,7 +327,7 @@ public final class CamelNativeFeature implements Feature {
     }
 
     /**
-     * Whether a JAR contains Camel service files or native metadata files, so that the entries of the JARs
+     * Whether a JAR contains Camel service files, native metadata files or route resources, so that the entries of the JARs
      * that do not, most of the class path, are not read. A JAR that records the directories of these files,
      * as Maven and Gradle build them, is found by those directories. A JAR need not record its directories,
      * or may record only some, such as {@code META-INF/}, so otherwise the names of its entries are searched.
@@ -207,7 +339,12 @@ public final class CamelNativeFeature implements Feature {
         if (zip.getEntry(SERVICES) != null || zip.getEntry(NATIVE_METADATA) != null) {
             return true;
         }
-        return zip.stream().map(ZipEntry::getName).anyMatch(name -> name.startsWith(SERVICES) || name.startsWith(NATIVE_METADATA));
+        if (NativePackageScanResourceResolver.RESOURCE_DIRECTORIES.stream().anyMatch(directory -> zip.getEntry(directory) != null)) {
+            // route resources for the resource index
+            return true;
+        }
+        return zip.stream().map(ZipEntry::getName).anyMatch(name -> name.startsWith(SERVICES) || name.startsWith(NATIVE_METADATA)
+            || NativePackageScanResourceResolver.RESOURCE_DIRECTORIES.stream().anyMatch(name::startsWith));
     }
 
     /**
@@ -396,6 +533,10 @@ public final class CamelNativeFeature implements Feature {
          * The interfaces to register for proxies.
          */
         final Set<String> proxies = new LinkedHashSet<>();
+        /**
+         * The route resources of the image, for the resource index.
+         */
+        final Set<String> resources = new TreeSet<>();
     }
 
     /**

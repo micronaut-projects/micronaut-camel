@@ -30,6 +30,7 @@ dependencyResolutionManagement {
 rootProject.name = 'camel-parent'
 
 include 'camel-amqp'
+include 'camel-aot'
 include 'camel-bom'
 include 'camel-cli'
 include 'camel-configuration'
