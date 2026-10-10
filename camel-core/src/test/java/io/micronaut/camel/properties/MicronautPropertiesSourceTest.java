@@ -306,6 +306,28 @@ class MicronautPropertiesSourceTest {
     }
 
     @Test
+    void doesNotListMapOptionsThatHoldCredentials() {
+        PropertySource variables = variables("custom-env", Map.of("PAYMENTS_API_TOKEN", "s3cr3t"), 0);
+        PropertySource application = PropertySource.of("application", Map.of(
+            "camel.main.global-options.secret-key", "hunter2",
+            "camel.main.global-options.region", "eu",
+            "camel.rest.api-properties.title", "${payments.api.token}"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables, application).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            Properties listed = source.loadProperties();
+            assertFalse(listed.toString().contains("hunter2"), "a sensitive map entry is not listed");
+            assertFalse(listed.toString().contains("s3cr3t"), "a map option with a placeholder is not listed");
+            assertEquals("eu", listed.getProperty("camel.main.global-options[region]"));
+
+            // camel-main still binds them with a filter
+            Properties camel = source.loadProperties(key -> key.startsWith("camel."));
+            assertEquals("hunter2", camel.getProperty("camel.main.global-options[secret-key]"));
+            assertEquals("s3cr3t", camel.getProperty("camel.rest.api-properties[title]"));
+        }
+    }
+
+    @Test
     void loadsAListWhoseNameIsAlsoThatOfAnEnvironmentVariable() {
         for (int order : new int[] {-1000, 1000}) {
             PropertySource variables = variables("custom-env", Map.of("GREETING_NAMES", "Wilma,Betty"), order);

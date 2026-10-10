@@ -21,6 +21,7 @@ import io.micronaut.context.env.KubernetesEnvironmentPropertySource;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
+import io.micronaut.core.naming.conventions.StringConvention;
 import org.apache.camel.Ordered;
 import org.apache.camel.component.properties.LocationPropertiesSource;
 import org.apache.camel.component.properties.PropertiesLocation;
@@ -66,6 +67,29 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * The location reported to Camel for properties that come from Micronaut.
      */
     public static final String LOCATION = "micronaut";
+
+    /**
+     * The camel-main options of type {@code Map<String, String>}. The whole key under one of these
+     * options, which may contain dots, is the map key.
+     */
+    static final Set<String> VALUE_MAP_OPTIONS = Set.of(
+        "camel.main.global-options",
+        "camel.cluster.infinispan.configuration-properties",
+        "camel.cluster.kubernetes.cluster-labels",
+        "camel.rest.api-properties",
+        "camel.rest.component-properties",
+        "camel.rest.consumer-properties",
+        "camel.rest.cors-headers",
+        "camel.rest.data-format-properties",
+        "camel.rest.endpoint-properties",
+        "camel.rest.validation-levels"
+    );
+
+    /**
+     * The camel-main options that map a name to a group of options, such as the thread pool profiles
+     * of {@code camel.threadpool.config.<id>.*}: the first segment after the option is the map key.
+     */
+    static final Set<String> OBJECT_MAP_OPTIONS = Set.of("camel.threadpool.config");
 
     private static final PropertiesLocation PROPERTIES_LOCATION = new PropertiesLocation(LOCATION);
     private static final String CAMEL_VARIABLE_PREFIX = "CAMEL_";
@@ -142,11 +166,48 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         for (Map.Entry<String, List<String>> entry : propertyNames(includeVariables, withheld).entrySet()) {
             // test the name first: reading a value resolves its placeholders, which may not resolve
             String name = entry.getKey();
-            if (!isWithheld(withheld, name)) {
+            // a map option is read below, with the keys of the map as written
+            if (mapOption(name) == null && !isWithheld(withheld, name)) {
                 load(answer, filter, name, entry.getValue());
             }
         }
+        loadMapOptions(answer, filter, withheld);
         return answer;
+    }
+
+    /**
+     * Loads the entries of the map options.
+     *
+     * @param answer The properties loaded
+     * @param filter The filter
+     * @param withheld The names of the properties whose value may hold credentials, in a bulk listing
+     */
+    private void loadMapOptions(OrderedLocationProperties answer, Predicate<String> filter, @Nullable Set<String> withheld) {
+        // in a bulk listing, the entries of the map options are left out as the other properties are
+        Predicate<String> entryFilter = withheld == null ? filter : filter.and(key -> !SensitiveUtils.containsSensitive(key.replace('[', '.').replace("]", "")));
+        // Micronaut flattens maps to dotted keys, while camel-main binds map entries with the
+        // option[key] syntax: read each map option as a map with its keys as written
+        for (String option : VALUE_MAP_OPTIONS) {
+            if (withheld == null || !withholds(withheld, option)) {
+                entries(option).forEach((key, value) -> putMapEntry(answer, entryFilter, option + '[' + key + ']', value));
+            }
+        }
+        for (String option : OBJECT_MAP_OPTIONS) {
+            if (withheld != null && withholds(withheld, option)) {
+                continue;
+            }
+            entries(option).forEach((key, value) -> {
+                if (value instanceof Map<?, ?> group) {
+                    // option[name].setting, read by Micronaut as a map of maps
+                    group.forEach((setting, settingValue) ->
+                        putMapEntry(answer, entryFilter, option + '[' + key + "]." + setting, settingValue));
+                } else {
+                    int dot = key.indexOf('.');
+                    String camelKey = dot < 0 ? option + '[' + key + ']' : option + '[' + key.substring(0, dot) + ']' + key.substring(dot);
+                    putMapEntry(answer, entryFilter, camelKey, value);
+                }
+            });
+        }
     }
 
     /**
@@ -179,6 +240,71 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
                 load(answer, indexed);
             }
         }
+    }
+
+    /**
+     * Whether a bulk listing leaves out a map option, as a property under it may hold credentials.
+     *
+     * @param withheld The names of the properties that may hold credentials
+     * @param option The map option, in kebab case
+     * @return True if a property under the option, written in kebab or camel case, is withheld
+     */
+    private static boolean withholds(Set<String> withheld, String option) {
+        String camelCase = Arrays.stream(option.split("\\."))
+            .map(segment -> NameUtils.camelCase(segment, true))
+            .collect(Collectors.joining("."));
+        return withheld.stream().anyMatch(name -> isUnder(name, option) || isUnder(name, camelCase));
+    }
+
+    private static boolean isUnder(String name, String option) {
+        return name.length() > option.length()
+            && name.startsWith(option)
+            && (name.charAt(option.length()) == '.' || name.charAt(option.length()) == '[');
+    }
+
+    /**
+     * The entries of a map option, with their keys as written, whether the option is written in kebab
+     * case or in camel case.
+     */
+    private Map<String, Object> entries(String option) {
+        Map<String, Object> entries = new LinkedHashMap<>();
+        // Camel's option[key] syntax, which Micronaut reads as a map under the option, with its keys as written
+        int dot = option.lastIndexOf('.');
+        String leaf = option.substring(dot + 1);
+        environment.getProperties(option.substring(0, dot), StringConvention.RAW).forEach((key, value) -> {
+            if (value instanceof Map<?, ?> map && leaf.equals(NameUtils.hyphenate(key, true))) {
+                map.forEach((name, entry) -> entries.put(String.valueOf(name), entry));
+            }
+        });
+        environment.getProperties(option, StringConvention.RAW).forEach(entries::putIfAbsent);
+        String camelCase = Arrays.stream(option.split("\\."))
+            .map(segment -> NameUtils.camelCase(segment, true))
+            .collect(Collectors.joining("."));
+        if (!camelCase.equals(option)) {
+            environment.getProperties(camelCase, StringConvention.RAW).forEach(entries::putIfAbsent);
+        }
+        return entries;
+    }
+
+    private static void putMapEntry(OrderedLocationProperties answer, Predicate<String> filter, String key, @Nullable Object value) {
+        if (value != null && filter.test(key)) {
+            answer.put(LOCATION, key, asString(value));
+        }
+    }
+
+    /**
+     * The map option a key belongs to, if any.
+     */
+    private static @Nullable String mapOption(String key) {
+        String normalized = NameUtils.hyphenate(key, true);
+        for (Set<String> options : List.of(VALUE_MAP_OPTIONS, OBJECT_MAP_OPTIONS)) {
+            for (String option : options) {
+                if (normalized.equals(option) || normalized.startsWith(option + '.') || normalized.startsWith(option + '[')) {
+                    return option;
+                }
+            }
+        }
+        return null;
     }
 
     @Override
