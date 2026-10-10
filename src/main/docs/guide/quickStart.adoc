@@ -1,41 +1,25 @@
-Add the Micronaut Camel dependency to your build:
+Add the Micronaut Camel dependency to your build, together with the Camel components your routes use. The versions of the Camel artifacts come from the Micronaut Camel BOM:
 
 dependency:io.micronaut.camel:micronaut-camel-core[]
 
-Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain `org.apache.camel` artifact of each component your routes use. The route below uses the https://camel.apache.org/components/next/timer-component.html[Timer] and https://camel.apache.org/components/next/log-component.html[Log] components:
+Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain `org.apache.camel` artifact of each component your routes use, with the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM. The route below uses the https://camel.apache.org/components/next/direct-component.html[Direct] and https://camel.apache.org/components/next/log-component.html[Log] components:
 
-dependency:org.apache.camel:camel-timer[]
+dependency:org.apache.camel:camel-direct[]
 
 dependency:org.apache.camel:camel-log[]
 
-Use the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM.
+Write a route by extending `RouteBuilder` and making it a bean:
 
-Then declare a route by making a `RouteBuilder` a bean:
-
-[source,java]
-----
-package example;
-
-import jakarta.inject.Singleton;
-import org.apache.camel.builder.RouteBuilder;
-
-@Singleton // <1>
-public class GreetingRoutes extends RouteBuilder {
-
-    @Override
-    public void configure() {
-        from("timer:greeting?period=5000") // <2>
-            .setBody(constant("Hello from Camel"))
-            .to("log:greeting"); // <3>
-    }
-}
-----
+snippet::io.micronaut.camel.docs.quickstart.GreetingRoutes[tags="routes", indent=0, title="A route"]
 
 <1> A `RouteBuilder` bean is added to Camel when the application starts. A `LambdaRouteBuilder` or, with `camel-endpointdsl`, a `LambdaEndpointRouteBuilder` bean works too.
-<2> The Timer component fires every five seconds.
-<3> The Log component logs each message.
+<2> The route consumes from the `direct:greet` endpoint, builds a greeting and logs it.
 
-Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down.
+Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down. The Camel templates are beans, so a test, or any other bean, can send messages to the route:
+
+snippet::io.micronaut.camel.docs.quickstart.GreetingRoutesTest[tags="test", indent=0, title="Calling the route"]
+
+<1> Inject a `ProducerTemplate` to send messages to Camel endpoints.
 
 Camel components, and Camel itself, are configured with Micronaut configuration. The `camel.component.<name>.*` properties set the options of a component, and the `camel.main.*` properties configure Camel:
 
@@ -49,4 +33,4 @@ camel:
       include-metadata: true
 ----
 
-With `include-metadata` set, the Timer component adds the name of the timer, its counter, its period and the time it fired to each exchange as the exchange properties `CamelTimerName`, `CamelTimerCounter`, `CamelTimerPeriod` and `CamelTimerFiredTime`. A route reads them with `${exchangeProperty.CamelTimerCounter}`, not as headers. The firing time is also set as the `CamelTimerFiredTime` message header.
+With `include-metadata` set, the https://camel.apache.org/components/next/timer-component.html[Timer] component adds the name of the timer, its counter, its period and the time it fired to each exchange as the exchange properties `CamelTimerName`, `CamelTimerCounter`, `CamelTimerPeriod` and `CamelTimerFiredTime`. A route reads them with `${exchangeProperty.CamelTimerCounter}`, not as headers. The firing time is also set as the `CamelTimerFiredTime` message header.
