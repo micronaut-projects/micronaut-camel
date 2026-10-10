@@ -22,7 +22,12 @@ import org.apache.camel.spi.TypeConverterLoader;
 import org.apache.camel.spi.TypeConverterRegistry;
 import org.apache.camel.support.PluginHelper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +35,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -85,6 +91,45 @@ class IndexedCamelContextTest {
             assertTrue(all.contains("org.apache.camel.converter.CamelBaseBulkConverterLoader"), all.toString());
             assertTrue(all.containsAll(List.of("com.example.First", "com.example.Second")), all.toString());
             assertEquals(all.size(), new HashSet<>(all).size(), "no duplicates");
+        }
+    }
+
+    @Test
+    void mergesTheTypeConverterListsOfTheClasspathWithTheIndexWhenAsked(@TempDir Path dir) throws Exception {
+        // a list file the index missed, such as one of a jar added to the classpath after the build
+        Path list = dir.resolve(CamelServiceIndex.ROOT + "TypeConverterLoader");
+        Files.createDirectories(list.getParent());
+        Files.writeString(list, ClasspathLoader.class.getName() + "\n");
+        CamelServiceIndex index = new CamelServiceIndex(Map.of(), Map.of("TypeConverterLoader", List.of(RecordingLoader.class.getName())));
+        Thread thread = Thread.currentThread();
+        ClassLoader classLoader = thread.getContextClassLoader();
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, IndexedCamelContextTest.class.getClassLoader())) {
+            thread.setContextClassLoader(loader);
+            // by default, only the lists of the index are read
+            try (IndexedCamelContext camelContext = new IndexedCamelContext(index)) {
+                camelContext.start();
+
+                assertTrue(RecordingLoader.loaded);
+                assertFalse(ClasspathLoader.loaded);
+            }
+            // micronaut.camel.service-index.scan-classpath=true merges the lists of the classpath
+            try (IndexedCamelContext camelContext = new IndexedCamelContext(index, true)) {
+                camelContext.start();
+
+                assertTrue(RecordingLoader.loaded);
+                assertTrue(ClasspathLoader.loaded);
+            }
+        } finally {
+            thread.setContextClassLoader(classLoader);
+        }
+    }
+
+    public static class ClasspathLoader implements TypeConverterLoader {
+        static volatile boolean loaded;
+
+        @Override
+        public void load(TypeConverterRegistry registry) throws TypeConverterLoaderException {
+            loaded = true;
         }
     }
 

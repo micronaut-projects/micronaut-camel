@@ -27,6 +27,7 @@ import org.apache.camel.AggregationStrategy;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
+import org.apache.camel.builder.AggregationStrategies;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.processor.aggregate.jdbc.JdbcAggregationRepository;
@@ -75,6 +76,37 @@ class JsonJdbcCamelCodecTest {
 
         aggregated.assertIsSatisfied();
         assertEquals(List.of(new Order("book", 1), new Order("pen", 2)), aggregated.getReceivedExchanges().get(0).getMessage().getBody());
+    }
+
+    @Test
+    void aggregatesGroupedBodies() throws Exception {
+        MockEndpoint aggregated = camelContext.getEndpoint("mock:grouped-body", MockEndpoint.class);
+        aggregated.expectedMessageCount(1);
+
+        producerTemplate.sendBodyAndHeader("direct:grouped-body", new Order("book", 1), "basket", "b");
+        producerTemplate.sendBodyAndHeader("direct:grouped-body", new Order("pen", 2), "basket", "b");
+        producerTemplate.sendBodyAndHeader("direct:grouped-body", new Order("cup", 3), "basket", "b");
+
+        aggregated.assertIsSatisfied();
+        assertEquals(List.of(new Order("book", 1), new Order("pen", 2), new Order("cup", 3)),
+            aggregated.getReceivedExchanges().get(0).getMessage().getBody());
+    }
+
+    @Test
+    void aggregatesGroupedExchanges() throws Exception {
+        MockEndpoint aggregated = camelContext.getEndpoint("mock:grouped-exchange", MockEndpoint.class);
+        aggregated.expectedMessageCount(1);
+
+        producerTemplate.sendBodyAndHeader("direct:grouped-exchange", new Order("book", 1), "basket", "c");
+        producerTemplate.sendBodyAndHeader("direct:grouped-exchange", new Order("pen", 2), "basket", "c");
+        producerTemplate.sendBodyAndHeader("direct:grouped-exchange", new Order("cup", 3), "basket", "c");
+
+        aggregated.assertIsSatisfied();
+        List<?> exchanges = aggregated.getReceivedExchanges().get(0).getMessage().getBody(List.class);
+        assertEquals(List.of(new Order("book", 1), new Order("pen", 2), new Order("cup", 3)),
+            exchanges.stream().map(exchange -> ((Exchange) exchange).getMessage().getBody()).toList());
+        assertEquals(List.of("c", "c", "c"),
+            exchanges.stream().map(exchange -> ((Exchange) exchange).getMessage().getHeader("basket")).toList());
     }
 
     @Test
@@ -143,6 +175,16 @@ class JsonJdbcCamelCodecTest {
                 .aggregationRepository(repository)
                 .completionSize(2)
                 .to("mock:aggregated");
+            from("direct:grouped-body")
+                .aggregate(header("basket"), AggregationStrategies.groupedBody())
+                .aggregationRepository(repository)
+                .completionSize(3)
+                .to("mock:grouped-body");
+            from("direct:grouped-exchange")
+                .aggregate(header("basket"), AggregationStrategies.groupedExchange())
+                .aggregationRepository(repository)
+                .completionSize(3)
+                .to("mock:grouped-exchange");
         }
     }
 

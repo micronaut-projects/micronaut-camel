@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +37,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,7 +57,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void runsAtMostTheMaximumNumberOfTasksAtATime() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 2, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 2, 2, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         var current = new AtomicInteger();
         var max = new AtomicInteger();
         var done = new CountDownLatch(20);
@@ -73,7 +75,8 @@ class ExecutorServiceViewTest {
 
     @Test
     void aPoolOfOneRunsItsTasksInOrder() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        // the default profile of Camel: the pool grows only once 1000 tasks wait
+        var view = new ExecutorServiceView("test", executor, 1, 20, 1000, ThreadPoolRejectedPolicy.CallerRuns);
         List<Integer> order = new CopyOnWriteArrayList<>();
         IntStream.range(0, 50).forEach(i -> view.execute(() -> order.add(i)));
         view.shutdown();
@@ -82,8 +85,84 @@ class ExecutorServiceViewTest {
     }
 
     @Test
+    void growsUpToTheMaximumPoolSizeOnlyOnceTheQueueIsFull() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 3, 2, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        Set<Integer> started = ConcurrentHashMap.newKeySet();
+        var done = new CountDownLatch(5);
+        for (int i = 1; i <= 5; i++) {
+            int task = i;
+            view.execute(() -> {
+                started.add(task);
+                await(release);
+                done.countDown();
+            });
+        }
+        // the first task runs, the next two wait in the queue, and the pool grows for the last two
+        waitUntil(() -> started.size() == 3);
+        Thread.sleep(50);
+        assertEquals(Set.of(1, 4, 5), started);
+        // the queue is full and the pool at its maximum size
+        assertThrows(RejectedExecutionException.class, () -> view.execute(() -> { }));
+        release.countDown();
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertEquals(Set.of(1, 2, 3, 4, 5), started);
+    }
+
+    @Test
+    void handsTheTasksOffWithoutAQueue() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 2, 0, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        var started = new CountDownLatch(2);
+        for (int i = 0; i < 2; i++) {
+            view.execute(() -> {
+                started.countDown();
+                await(release);
+            });
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS));
+        assertThrows(RejectedExecutionException.class, () -> view.execute(() -> { }));
+        release.countDown();
+    }
+
+    @Test
+    void appliesTheRejectedPolicyWhenTheExecutorRejectsTheTask() throws Exception {
+        ExecutorService closed = Executors.newSingleThreadExecutor();
+        closed.shutdown();
+
+        var abort = new ExecutorServiceView("test", closed, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        assertThrows(RejectedExecutionException.class, () -> abort.execute(() -> { }));
+        abort.shutdown();
+        assertTrue(abort.awaitTermination(1, TimeUnit.SECONDS));
+
+        var callerRuns = new ExecutorServiceView("test", closed, 1, 1, 10, ThreadPoolRejectedPolicy.CallerRuns);
+        var caller = new Thread[1];
+        callerRuns.execute(() -> caller[0] = Thread.currentThread());
+        assertEquals(Thread.currentThread(), caller[0]);
+        callerRuns.shutdown();
+        assertTrue(callerRuns.awaitTermination(1, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aFailingTaskDoesNotStopTheWaitingTasks() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        List<Integer> ran = new CopyOnWriteArrayList<>();
+        view.execute(() -> {
+            await(release);
+            throw new IllegalStateException("failed");
+        });
+        view.execute(() -> ran.add(1));
+        view.execute(() -> ran.add(2));
+        release.countDown();
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+        assertEquals(List.of(1, 2), ran);
+    }
+
+    @Test
     void rejectsTheTasksThatDoNotFit() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, 1, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 1, 1, 1, ThreadPoolRejectedPolicy.Abort);
         var release = new CountDownLatch(1);
         view.execute(() -> await(release));
         view.execute(() -> { });
@@ -93,7 +172,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void runsTheTasksThatDoNotFitInTheCallerWithCallerRuns() {
-        var view = new ExecutorServiceView("test", executor, 1, 0, ThreadPoolRejectedPolicy.CallerRuns);
+        var view = new ExecutorServiceView("test", executor, 1, 1, 0, ThreadPoolRejectedPolicy.CallerRuns);
         var release = new CountDownLatch(1);
         view.execute(() -> await(release));
         var caller = new Thread[1];
@@ -104,7 +183,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void shuttingThePoolDownLeavesTheExecutorRunning() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 4, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 4, 4, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         var ran = new AtomicInteger();
         for (int i = 0; i < 10; i++) {
             view.execute(() -> {
@@ -122,7 +201,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void shutdownNowInterruptsTheRunningTasksAndReturnsTheWaitingOnes() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 1, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         var started = new CountDownLatch(1);
         var interrupted = new CountDownLatch(1);
         view.execute(() -> {
@@ -143,7 +222,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void shutdownWakesTheThreadsAwaitingTheTerminationOfAnIdlePool() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 1, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         var waiting = new CountDownLatch(1);
         Future<Boolean> terminated = executor.submit(() -> {
             waiting.countDown();
@@ -157,7 +236,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void shutdownNowWakesTheThreadsAwaitingTheTerminationOfAnIdlePool() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 1, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         var waiting = new CountDownLatch(1);
         Future<Boolean> terminated = executor.submit(() -> {
             waiting.countDown();
@@ -171,7 +250,7 @@ class ExecutorServiceViewTest {
 
     @Test
     void rejectsANullTaskWithoutTakingASlot() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", executor, 1, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         assertThrows(NullPointerException.class, () -> view.execute(null));
         var ran = new CountDownLatch(1);
         view.execute(ran::countDown);
@@ -192,20 +271,28 @@ class ExecutorServiceViewTest {
                 });
             }
         };
-        var view = new ExecutorServiceView("test", recording, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", recording, 1, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
         // as a task cancelled with Future.cancel(true) while it ends
-        view.execute(() -> Thread.currentThread().interrupt());
+        view.execute(() -> {
+            await(release);
+            Thread.currentThread().interrupt();
+        });
+        // the next task waits, and runs on the thread of the first one once it ends
         var interruptedInNext = new CopyOnWriteArrayList<Boolean>();
         view.execute(() -> interruptedInNext.add(Thread.currentThread().isInterrupted()));
+        release.countDown();
         view.shutdown();
         assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
         assertEquals(List.of(false), interruptedInNext);
-        assertEquals(List.of(false, false), interruptedAfterTask);
+        // the worker ran both tasks, and its thread went back to the executor without the interrupt status
+        waitUntil(() -> !interruptedAfterTask.isEmpty());
+        assertEquals(List.of(false), interruptedAfterTask);
     }
 
     @Test
     void aCallerBlockedByTheBlockPolicyStopsWaitingWhenInterrupted() throws Exception {
-        var view = new ExecutorServiceView("test", executor, 1, 0, ThreadPoolRejectedPolicy.Block);
+        var view = new ExecutorServiceView("test", executor, 1, 1, 0, ThreadPoolRejectedPolicy.Block);
         var release = new CountDownLatch(1);
         view.execute(() -> await(release));
         var outcome = new CompletableFuture<Throwable>();
@@ -242,7 +329,7 @@ class ExecutorServiceViewTest {
                 executor.execute(command);
             }
         };
-        var view = new ExecutorServiceView("test", failing, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var view = new ExecutorServiceView("test", failing, 1, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         assertThrows(OutOfMemoryError.class, () -> view.execute(() -> { }));
         var ran = new CountDownLatch(1);
         view.execute(ran::countDown);
@@ -256,7 +343,7 @@ class ExecutorServiceViewTest {
         // as the Micronaut executors with propagate-context, which capture the context (such as the OpenTelemetry
         // context of Micronaut Tracing) of the thread handing them a task
         var view = new ExecutorServiceView("test", ContextPropagatingExecutorService.instrument(executor), 1,
-            Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+            1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
         var release = new CountDownLatch(1);
         var seen = new ConcurrentHashMap<String, String>();
         PropagatedContext.empty().plus(new Trace("first")).propagate(() -> view.execute(() -> {
@@ -271,8 +358,59 @@ class ExecutorServiceViewTest {
         assertEquals(Map.of("first", "first", "second", "second", "third", "none"), seen);
     }
 
+    @Test
+    void runsTheWaitingTasksWhenTheExecutorNoLongerAcceptsTasks() throws Exception {
+        ExecutorService single = Executors.newSingleThreadExecutor();
+        try {
+            var view = new ExecutorServiceView("test", single, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+            var started = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            List<Integer> ran = new CopyOnWriteArrayList<>();
+            view.execute(() -> {
+                started.countDown();
+                await(release);
+                ran.add(0);
+            });
+            view.execute(() -> ran.add(1));
+            view.execute(() -> ran.add(2));
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            // the executor rejects new tasks, and finishes the running one
+            single.shutdown();
+            release.countDown();
+            view.shutdown();
+            assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+            assertEquals(List.of(0, 1, 2), ran);
+        } finally {
+            single.shutdownNow();
+        }
+    }
+
     private static String currentTrace() {
         return PropagatedContext.find().flatMap(context -> context.find(Trace.class)).map(Trace::id).orElse("none");
+    }
+
+    private static void waitUntil(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            assertTrue(System.nanoTime() < deadline, "timed out");
+            Thread.sleep(5);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private record Trace(String id) implements PropagatedContextElement {
@@ -314,22 +452,6 @@ class ExecutorServiceViewTest {
         @Override
         public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
             return delegate.awaitTermination(timeout, unit);
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            latch.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         }
     }
 }

@@ -209,6 +209,29 @@ class CamelServiceIndexGeneratorTest {
         reset.invoke(null);
     }
 
+    @Test
+    void indexesTheListsOfJarsWithoutDirectoryEntries(@TempDir Path dir) throws Exception {
+        // a jar of file entries only, as some build tools and shading plugins write them:
+        // ClassLoader.getResources finds no META-INF/services/org/apache/camel directory in it
+        Path jar = dir.resolve("no-directories.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            out.putNextEntry(new JarEntry(CamelServiceIndex.ROOT + "TypeConverterLoader"));
+            out.write("# loaders\ncom.example.FirstLoader\ncom.example.SecondLoader\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new JarEntry(CamelServiceIndex.ROOT + "FallbackTypeConverter"));
+            out.write("com.example.Fallback\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+            assertFalse(loader.getResources(CamelServiceIndex.ROOT.substring(0, CamelServiceIndex.ROOT.length() - 1)).hasMoreElements());
+
+            CamelServiceIndexGenerator.Index index = CamelServiceIndexGenerator.scan(loader);
+
+            assertEquals(List.of("com.example.FirstLoader", "com.example.SecondLoader"), index.lists.get("TypeConverterLoader"));
+            assertEquals(List.of("com.example.Fallback"), index.lists.get("FallbackTypeConverter"));
+        }
+    }
+
     private static CamelServiceIndex compileAndLoad(JavaFile source, Path dir) throws Exception {
         Path sources = dir.resolve("src");
         source.writeTo(sources);

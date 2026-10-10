@@ -65,9 +65,10 @@ import java.util.stream.Stream;
  * <p>The service files are read with the class loader of the application that Micronaut AOT analyzes, from every
  * directory and jar of its class path that has them, including the jars that have no directory entries, which
  * {@link ClassLoader#getResources(String)} cannot find by their directory: the jars are also found by their manifest
- * and by the files that every Camel jar has. A service file found in several places is read from the one that
- * {@link ClassLoader#getResource(String)} finds, the first on the class path, as with Camel's own lookup. A service file
- * that is not a valid properties file is skipped.</p>
+ * and by the files that every Camel jar has. The lists of type converter loaders, which Camel reads from every jar,
+ * are also read by name. A service file found in several places is read from the one that
+ * {@link ClassLoader#getResource(String)} finds, the first on the class path, as with Camel's own lookup.
+ * A service file that is not a valid properties file is skipped.</p>
  *
  * <p>Enable it with the {@code camel.service.index.enabled} option of Micronaut AOT.</p>
  *
@@ -154,6 +155,18 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                 Enumeration<URL> files = classLoader.getResources(marker);
                 while (files.hasMoreElements()) {
                     scanJar(files.nextElement(), jars, index);
+                }
+            }
+            // ClassLoader.getResources finds no directory in the jars that have no directory entries, so the lists,
+            // which Camel reads from every jar, are also read by name: the index must have them all
+            for (String list : LIST_FILES) {
+                Enumeration<URL> files = classLoader.getResources(ROOT + list);
+                while (files.hasMoreElements()) {
+                    URLConnection connection = files.nextElement().openConnection();
+                    connection.setUseCaches(false);
+                    try (InputStream in = connection.getInputStream()) {
+                        index.read(list, in);
+                    }
                 }
             }
             // the jars are not read in the order of the class path: a service file found more than once is the one that
