@@ -50,4 +50,8 @@ micronautBuild {
     importMicronautCatalog("micronaut-security")
     importMicronautCatalog("micronaut-micrometer")
     importMicronautCatalog("micronaut-tracing")
+    importMicronautCatalog("micronaut-jms")
+    importMicronautCatalog("micronaut-kafka")
+    importMicronautCatalog("micronaut-nats")
+    importMicronautCatalog("micronaut-rabbitmq")
 }
