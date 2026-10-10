@@ -46,4 +46,6 @@ micronautBuild {
     importMicronautCatalog("micronaut-cache")
     importMicronautCatalog("micronaut-serde")
     importMicronautCatalog("micronaut-security")
+    importMicronautCatalog("micronaut-micrometer")
+    importMicronautCatalog("micronaut-tracing")
 }
