@@ -25,9 +25,12 @@ import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ObjectDef;
 import org.apache.camel.tooling.model.ArtifactModel;
+import org.apache.camel.tooling.model.BaseOptionModel;
 import org.apache.camel.tooling.model.MainModel;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,7 +41,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -97,35 +99,44 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
 
         Generated generated = new Generated(element);
         addExtensions(generated, context, index, kinds(element, config, "requirements"), selected, artifacts,
-            (kind, model) -> RequirementGenerator.requirement(packageName, kind, model));
+            (kind, model, source) -> generated.add(RequirementGenerator.requirement(packageName, kind, model), source));
         addExtensions(generated, context, index, kinds(element, config, "configurations"), selected, artifacts,
-            (kind, model) -> ConfigurationGenerator.extensionConfiguration(packageName, kind, model, context));
-        addMainGroups(generated, index, packageName, config.stringValues("main"));
+            (kind, model, source) -> {
+                ObjectDef configuration = ConfigurationGenerator.extensionConfiguration(packageName, kind, model, context);
+                generated.add(configuration, source);
+                writeValuesSchema(element, context, configuration.getName(), kind.prefix(model.getName()),
+                    ConfigurationGenerator.options(kind.options(model), option -> option.getName()));
+            });
+        addMainGroups(generated, context, index, packageName, config.stringValues("main"));
         generated.write(generator, context);
     }
 
     private static void addExtensions(Generated generated, VisitorContext context, CamelCatalogIndex index, Set<CamelKind> kinds,
                                       Function<CamelKind, Collection<String>> selected, Set<String> artifacts,
-                                      BiFunction<CamelKind, ArtifactModel<?>, ObjectDef> generate) {
+                                      ExtensionHandler handler) {
         for (CamelKind kind : kinds) {
             for (String name : selected.apply(kind)) {
                 ArtifactModel<?> model = model(generated.element, context, index, kind, name);
                 if (model != null && fromArtifacts(model, artifacts)) {
-                    generated.add(generate.apply(kind, model), kind.description() + " " + name);
+                    handler.handle(kind, model, kind.description() + " " + name);
                 }
             }
         }
     }
 
-    private static void addMainGroups(Generated generated, CamelCatalogIndex index, String packageName, String[] mainGroups) {
+    private static void addMainGroups(Generated generated, VisitorContext context, CamelCatalogIndex index, String packageName,
+                                      String[] mainGroups) {
         if (mainGroups.length == 0) {
             return;
         }
         Predicate<String> mainIncluded = matching(mainGroups);
         for (Map.Entry<String, List<MainModel.MainOptionModel>> group : index.mainGroups().entrySet()) {
             if (mainIncluded.test(group.getKey())) {
-                generated.add(ConfigurationGenerator.mainConfiguration(packageName, group.getKey(),
-                    index.mainGroupDescription(group.getKey()), group.getValue()), "camel-main group " + group.getKey());
+                ObjectDef configuration = ConfigurationGenerator.mainConfiguration(packageName, group.getKey(),
+                    index.mainGroupDescription(group.getKey()), group.getValue());
+                generated.add(configuration, "camel-main group " + group.getKey());
+                writeValuesSchema(generated.element, context, configuration.getName(), Names.kebabPrefix(group.getKey()),
+                    ConfigurationGenerator.options(group.getValue(), option -> option.getName().substring(group.getKey().length() + 1)));
             }
         }
     }
@@ -175,6 +186,24 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
         return model;
     }
 
+    /**
+     * Writes the schema of the possible values of the options of a generated configuration class, if any.
+     */
+    private static void writeValuesSchema(ClassElement element, VisitorContext context, String className, String prefix,
+                                          Map<String, ? extends BaseOptionModel> options) {
+        String schema = ValuesSchemaGenerator.schema(className, prefix, options);
+        if (schema == null) {
+            return;
+        }
+        context.visitMetaInfFile(ValuesSchemaGenerator.SCHEMAS + className + ValuesSchemaGenerator.SUFFIX, element).ifPresent(file -> {
+            try (Writer writer = file.openWriter()) {
+                writer.write(schema);
+            } catch (IOException e) {
+                throw new ProcessingException(element, "Failed to write the schema of the values of " + className + ": " + e.getMessage(), e);
+            }
+        });
+    }
+
     private static boolean fromArtifacts(ArtifactModel<?> model, Set<String> artifacts) {
         return artifacts.isEmpty() || artifacts.contains(model.getArtifactId());
     }
@@ -209,6 +238,20 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
         return name -> pattern.matcher(name).matches();
     }
 
+
+    /**
+     * Generates the code of an extension of the Camel catalog.
+     */
+    @FunctionalInterface
+    private interface ExtensionHandler {
+
+        /**
+         * @param kind The kind of extension
+         * @param model The model of the extension
+         * @param source A description of the extension, such as {@code component kafka}
+         */
+        void handle(CamelKind kind, ArtifactModel<?> model, String source);
+    }
 
     /**
      * The types to generate for a {@code @CamelConfig} class, by name, to report two extensions or groups that

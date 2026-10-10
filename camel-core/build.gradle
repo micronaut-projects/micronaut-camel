@@ -19,6 +19,12 @@ dependencies {
     // the GraalVM feature, only used when building a native image
     compileOnly(mn.graalvm.nativeimage)
 
+    // the JSON schemas that Micronaut JSON Schema generates at build time
+    compileOnly(mnJsonSchema.micronaut.json.schema.annotations)
+    compileOnly(mnJsonSchema.micronaut.json.schema.validation)
+    compileOnly(libs.camel.json.validator)
+    compileOnly(libs.camel.openapi.java)
+
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testImplementation(mnTest.micronaut.test.junit5)
@@ -43,6 +49,10 @@ dependencies {
     testImplementation(mnSerde.micronaut.serde.jackson)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)
     testImplementation(mn.micronaut.jackson.databind)
+    testAnnotationProcessor(mnJsonSchema.micronaut.json.schema.processor)
+    testImplementation(mnJsonSchema.micronaut.json.schema.annotations)
+    testImplementation(mnJsonSchema.micronaut.json.schema.validation)
+    testImplementation(mnValidation.validation)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
     testRuntimeOnly(mnLogging.logback.classic)
