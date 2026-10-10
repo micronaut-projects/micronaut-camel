@@ -2,6 +2,18 @@ plugins {
     id "io.micronaut.build.internal.parent"
 }
 
+// The reference of the Camel extension modules, which the guide includes from {includedir}
+def camelExtensionsReference = tasks.register('generateCamelExtensionsReference', io.micronaut.build.camel.GenerateCamelExtensionsReference) {
+    artifacts = gradle.extensions.extraProperties.get('camelExtensions') as Map
+    camelVersion = gradle.extensions.extraProperties.get('camelVersion') as String
+    groupId = providers.gradleProperty('projectGroup')
+    outputFile = layout.buildDirectory.file('working/01-includes/camelExtensions.adoc')
+}
+
+tasks.matching { it.name.startsWith('publishGuide') }.configureEach {
+    inputs.files(camelExtensionsReference)
+}
+
 // The guide's snippet macro only logs a warning for a sample it cannot find, and leaves it out of the
 // guide: fail instead when a sample, or one of its tags, is missing from a test suite
 def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {

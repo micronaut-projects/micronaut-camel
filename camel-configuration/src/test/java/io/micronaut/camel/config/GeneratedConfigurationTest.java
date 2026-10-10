@@ -13,9 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.camel.components;
+package io.micronaut.camel.config;
 
-import io.micronaut.camel.config.CamelMainConfiguration;
+import io.micronaut.camel.components.core.languages.SimpleLanguageConfiguration;
+import io.micronaut.camel.components.jsonpath.JsonpathLanguageConfiguration;
+import io.micronaut.camel.components.seda.SedaComponentConfiguration;
+import io.micronaut.camel.components.xpath.XpathLanguageConfiguration;
 import io.micronaut.camel.requires.RequiresCamelJsonpathLanguage;
 import io.micronaut.camel.requires.RequiresCamelKafka;
 import io.micronaut.camel.requires.RequiresCamelSeda;

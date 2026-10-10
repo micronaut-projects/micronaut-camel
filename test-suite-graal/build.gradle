@@ -16,7 +16,7 @@ dependencies {
     testImplementation(mn.groovy)
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelTest)
-    testImplementation(projects.micronautCamelHttp)
+    testImplementation(projects.micronautCamelPlatformHttp)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelObjectStorage)
     testImplementation(mnObjectStorage.micronaut.object.storage.local)

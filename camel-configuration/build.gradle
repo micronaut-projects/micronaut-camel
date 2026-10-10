@@ -10,8 +10,11 @@ dependencies {
 
     testAnnotationProcessor(mn.micronaut.inject.java)
     testImplementation(mnTest.micronaut.test.junit5)
-    testImplementation(libs.camel.seda)
-    testImplementation(libs.camel.jsonpath)
+    // the modules of camel-seda and of the languages that the test reads, with their generated configuration
+    testImplementation(projects.micronautCamelSeda)
+    testImplementation(projects.micronautCamelJsonpath)
+    testImplementation(projects.micronautCamelXpath)
+    testImplementation(projects.micronautCamelCoreLanguages)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
     testRuntimeOnly(mnLogging.logback.classic)
