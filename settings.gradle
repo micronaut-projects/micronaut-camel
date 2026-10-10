@@ -62,4 +62,6 @@ micronautBuild {
     importMicronautCatalog("micronaut-nats")
     importMicronautCatalog("micronaut-rabbitmq")
     importMicronautCatalog("micronaut-mqtt")
+    importMicronautCatalog("micronaut-data")
+    importMicronautCatalog("micronaut-sql")
 }

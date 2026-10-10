@@ -18,6 +18,9 @@ dependencies {
     // the GraalVM feature, only used when building a native image
     compileOnly(mn.graalvm.nativeimage)
 
+    compileOnly(mnData.micronaut.data.connection.jdbc)
+    compileOnly(mnData.micronaut.data.tx)
+
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testImplementation(mnTest.micronaut.test.junit5)
@@ -27,10 +30,12 @@ dependencies {
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
     testImplementation(libs.camel.endpointdsl)
+    testImplementation(libs.camel.jdbc)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.mock)
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.seda)
+    testImplementation(libs.camel.sql)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
     testImplementation(libs.camel.file)
@@ -39,9 +44,12 @@ dependencies {
     testImplementation(mnSerde.micronaut.serde.jackson)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)
     testImplementation(mn.micronaut.jackson.databind)
+    testImplementation(mnData.micronaut.data.tx.jdbc)
+    testImplementation(mnSql.micronaut.jdbc.hikari)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
     testRuntimeOnly(mnLogging.logback.classic)
+    testRuntimeOnly(mnSql.h2)
 }
 
 tasks.named('test', Test) {
