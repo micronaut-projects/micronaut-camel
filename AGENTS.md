@@ -16,7 +16,7 @@ Micronaut Camel integrates Apache Camel 4 with Micronaut 5. It was created from 
 
 ## Versions
 
-- Micronaut core is 5.2.x and Camel is 4.22.x (`managed-camel` in `gradle/libs.versions.toml`).
+- Micronaut core is 5.3.x and Camel is 4.22.x (`managed-camel` in `gradle/libs.versions.toml`).
 
 ## Code
 
