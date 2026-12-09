@@ -5,7 +5,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.micronaut.camel/micronaut-camel-core.svg?label=Maven%20Central)](https://search.maven.org/search?q=g:%22io.micronaut.camel%22%20AND%20a:%22micronaut-camel-core%22)
 [![Build Status](https://github.com/micronaut-projects/micronaut-camel/workflows/Java%20CI/badge.svg)](https://github.com/micronaut-projects/micronaut-camel/actions)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=micronaut-projects_micronaut-camel&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=micronaut-projects_micronaut-camel)
-[![Revved up by Develocity](https://img.shields.io/badge/Revved%20up%20by-Develocity-06A0CE?logo=Gradle&labelColor=02303A)](https://ge.micronaut.io/scans)
+[![Revved up by Develocity](https://img.shields.io/badge/Revved%20up%20by-Develocity-06A0CE?logo=Gradle&labelColor=02303A)](https://develocity.micronaut.io/scans)
 
 Micronaut Camel integrates [Apache Camel](https://camel.apache.org) with Micronaut. Routes are written in the Java or YAML DSL, and Camel components are configured through Micronaut configuration without a separate starter per component.
 
