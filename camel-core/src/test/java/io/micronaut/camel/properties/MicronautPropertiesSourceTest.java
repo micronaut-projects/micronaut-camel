@@ -71,4 +71,18 @@ class MicronautPropertiesSourceTest {
             assertEquals(expected, source.loadProperties(key -> key.equals("greeting.prefix")).getProperty("greeting.prefix"));
         }
     }
+
+    @Test
+    void onlyResolvesThePlaceholdersOfTheRequestedProperties() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "reports.url", "${missing.url}",
+            "reports.name", "daily",
+            "camel.main.name", "greeter"))) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            Properties camel = source.loadProperties(key -> key.startsWith("camel."));
+            assertEquals(Map.of("camel.main.name", "greeter"), camel);
+            assertEquals("daily", source.loadProperties(key -> key.equals("reports.name")).getProperty("reports.name"));
+        }
+    }
 }
