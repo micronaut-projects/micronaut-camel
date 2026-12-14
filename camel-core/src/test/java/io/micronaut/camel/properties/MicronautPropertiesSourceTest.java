@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MicronautPropertiesSourceTest {
 
@@ -69,6 +70,24 @@ class MicronautPropertiesSourceTest {
 
             String expected = context.getEnvironment().getRequiredProperty("greeting.prefix", String.class);
             assertEquals(expected, source.loadProperties(key -> key.equals("greeting.prefix")).getProperty("greeting.prefix"));
+        }
+    }
+
+    @Test
+    void loadsThePropertiesMicronautDerivesFromEnvironmentVariables() {
+        PropertySource environmentVariables = PropertySource.of("test-env", Map.of(
+                "GREETING_PREFIX", "Hi",
+                "CAMEL_COMPONENT_SEDA_QUEUE_SIZE", "7"),
+            PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE, PropertySource.Origin.of("test-env"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(environmentVariables).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            assertEquals("Hi", source.getProperty("greeting.prefix"));
+
+            assertEquals(Map.of("greeting.prefix", "Hi"), source.loadProperties(key -> key.startsWith("greeting.")));
+            assertEquals("Hi", source.loadProperties().getProperty("greeting-prefix"));
+            // camel-main reads the CAMEL_* environment variables itself, knowing the option names
+            Properties camel = source.loadProperties(key -> key.startsWith("camel.component.seda"));
+            assertTrue(camel.isEmpty(), camel::toString);
         }
     }
 

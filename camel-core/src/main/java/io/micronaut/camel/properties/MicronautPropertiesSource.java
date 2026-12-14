@@ -26,8 +26,11 @@ import org.apache.camel.spi.LoadablePropertiesSource;
 import org.apache.camel.util.OrderedLocationProperties;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -54,6 +57,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     public static final String LOCATION = "micronaut";
 
     private static final PropertiesLocation PROPERTIES_LOCATION = new PropertiesLocation(LOCATION);
+    private static final String CAMEL_VARIABLE_PREFIX = "camel_";
 
     private final Environment environment;
 
@@ -128,8 +132,13 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     private Set<String> propertyNames() {
         Set<String> names = new LinkedHashSet<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
+            boolean environmentVariables = propertySource.getConvention() == PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE;
             for (String name : propertySource) {
-                addNames(names, name, propertySource.get(name));
+                if (environmentVariables) {
+                    addEnvironmentVariableNames(names, name);
+                } else {
+                    addNames(names, name, propertySource.get(name));
+                }
             }
         }
         return names;
@@ -142,6 +151,45 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         } else {
             names.add(name);
         }
+    }
+
+    /**
+     * Adds the property names Micronaut derives from an environment variable: the variable in lower
+     * case with each underscore replaced by a dot or a hyphen, so {@code GREETING_PREFIX} gives
+     * {@code greeting.prefix} and {@code greeting-prefix}.
+     *
+     * <p>The {@code CAMEL_*} variables are left out: camel-main reads them itself and knows which
+     * underscores separate the words of an option name, which these names cannot tell.</p>
+     *
+     * @param names    The names to add to
+     * @param variable The name of the environment variable
+     */
+    private static void addEnvironmentVariableNames(Set<String> names, String variable) {
+        String name = variable.toLowerCase(Locale.ENGLISH);
+        if (name.startsWith(CAMEL_VARIABLE_PREFIX)) {
+            return;
+        }
+        List<String> derived = List.of("");
+        int start = 0;
+        int separator;
+        while ((separator = name.indexOf('_', start)) > -1) {
+            derived = append(derived, name.substring(start, separator), true);
+            start = separator + 1;
+        }
+        names.addAll(append(derived, name.substring(start), false));
+    }
+
+    private static List<String> append(List<String> prefixes, String word, boolean separated) {
+        List<String> result = new ArrayList<>(prefixes.size() * 2);
+        for (String prefix : prefixes) {
+            if (separated) {
+                result.add(prefix + word + '.');
+                result.add(prefix + word + '-');
+            } else {
+                result.add(prefix + word);
+            }
+        }
+        return result;
     }
 
     private static String asString(Object value) {
