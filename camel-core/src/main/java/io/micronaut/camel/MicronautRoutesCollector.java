@@ -106,10 +106,10 @@ final class MicronautRoutesCollector extends DefaultRoutesCollector {
         if (ObjectHelper.isNotEmpty(testExcludes) && matchesAny(matcher, testExcludes.replace('.', '/'), name)) {
             return false;
         }
-        if (ObjectHelper.isNotEmpty(excludePattern) && matchesAny(matcher, excludePattern, name)) {
+        if (excludePattern != null && !excludePattern.isEmpty() && matchesAny(matcher, excludePattern, name)) {
             return false;
         }
-        return ObjectHelper.isEmpty(includePattern) || matchesAny(matcher, includePattern, name);
+        return includePattern == null || includePattern.isEmpty() || matchesAny(matcher, includePattern, name);
     }
 
     private static boolean matchesAny(AntPathMatcher matcher, String patterns, String name) {
