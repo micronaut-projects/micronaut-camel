@@ -21,7 +21,6 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.runtime.ApplicationConfiguration;
 import io.micronaut.runtime.EmbeddedApplication;
-import io.micronaut.runtime.server.EmbeddedServer;
 import jakarta.inject.Singleton;
 
 /**
@@ -29,13 +28,16 @@ import jakarta.inject.Singleton;
  * HTTP server would. Camel's own threads are daemon threads, so without it the JVM would exit as
  * soon as startup completes.
  *
+ * <p>It is only a fallback: an application that has its own {@link EmbeddedApplication}, such as
+ * an HTTP server, starts that one instead.</p>
+ *
  * @author Graeme Rocher
  * @since 1.0.0
  */
 @Singleton
 @CamelInternal
 @Internal
-@Requires(missingBeans = EmbeddedServer.class)
+@Requires(missingBeans = EmbeddedApplication.class)
 final class CamelApplication implements EmbeddedApplication<CamelApplication> {
 
     private final ApplicationContext applicationContext;
