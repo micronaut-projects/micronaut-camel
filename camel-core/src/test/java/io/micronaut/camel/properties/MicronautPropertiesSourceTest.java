@@ -16,15 +16,19 @@
 package io.micronaut.camel.properties;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.env.EnvironmentPropertySource;
+import io.micronaut.context.env.MapPropertySource;
 import io.micronaut.context.env.PropertySource;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Ordered;
 import org.apache.camel.component.seda.SedaComponent;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -150,5 +154,75 @@ class MicronautPropertiesSourceTest {
             assertEquals(Map.of("camel.main.name", "greeter"), camel);
             assertEquals("daily", source.loadProperties(key -> key.equals("reports.name")).getProperty("reports.name"));
         }
+    }
+
+    @Test
+    void readsTheVariablesAddedToASourceThatIsRegisteredAgain() {
+        Map<String, Object> values = new HashMap<>(Map.of("FIRST_GREETING", "Hi"));
+        PropertySource variables = variables("mutable-env", values, 0);
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            Predicate<String> greetings = key -> key.startsWith("first.") || key.startsWith("second.");
+            assertEquals(Map.of("first.greeting", "Hi"), source.loadProperties(greetings));
+
+            values.put("SECOND_GREETING", "Hello");
+            context.getEnvironment().addPropertySource(variables);
+
+            assertEquals("Hello", source.getProperty("second.greeting"));
+            assertEquals(Map.of("first.greeting", "Hi", "second.greeting", "Hello"), source.loadProperties(greetings));
+        }
+    }
+
+    @Test
+    void loadsACamelVariableThatASourceOverridesInTheProcessEnvironment() {
+        assertEquals("from-process", System.getenv("CAMEL_MICRONAUT_TEST_GREETING"), "set by the test task");
+        PropertySource variables = variables("custom-env", Map.of("CAMEL_MICRONAUT_TEST_GREETING", "from-custom"),
+            EnvironmentPropertySource.POSITION + 1);
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            assertEquals("from-custom", source.getProperty("camel.micronaut.test.greeting"));
+
+            assertEquals(Map.of("camel.micronaut.test.greeting", "from-custom"),
+                source.loadProperties(key -> key.startsWith("camel.micronaut.")));
+        }
+    }
+
+    @Test
+    void loadsCamelVariablesThatEndInPortFromASource() {
+        PropertySource variables = variables("custom-env", Map.of("CAMEL_SERVER_PORT", "8089"), 0);
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            assertEquals(Map.of("camel.server.port", "8089"), source.loadProperties(key -> key.startsWith("camel.server.")));
+        }
+    }
+
+    @Test
+    void loadsAnIndexedPropertyWhenOnlyTheIndexedNameIsRequested() {
+        PropertySource properties = PropertySource.of("application", Map.of(
+            "greeting.names[0]", "Fred",
+            "greeting.names[1]", "Barney"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(properties).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            assertEquals("Fred", source.getProperty("greeting.names[0]"));
+
+            assertEquals(Map.of("greeting.names[0]", "Fred"), source.loadProperties(key -> key.equals("greeting.names[0]")));
+            // a filter that accepts both names gets the list only, as camel-main cannot bind both
+            assertEquals(Map.of("greeting.names", "Fred,Barney"), source.loadProperties(key -> key.startsWith("greeting.")));
+        }
+    }
+
+    private static PropertySource variables(String name, Map<String, Object> values, int order) {
+        return new MapPropertySource(name, values) {
+            @Override
+            public PropertyConvention getConvention() {
+                return PropertyConvention.ENVIRONMENT_VARIABLE;
+            }
+
+            @Override
+            public int getOrder() {
+                return order;
+            }
+        };
     }
 }
