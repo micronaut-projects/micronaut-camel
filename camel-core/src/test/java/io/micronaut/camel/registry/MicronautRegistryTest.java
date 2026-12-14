@@ -74,10 +74,32 @@ class MicronautRegistryTest {
         assertSame(format, registry.findSingleByType(Format.class));
     }
 
+    @Test
+    void aSingleBeanLookupFindsTheOnlyMicronautBeanBoundUnderACamelAlias() {
+        Signer signer = context.getBean(Signer.class);
+        registry.bind("alias", signer);
+
+        assertSame(signer, registry.findSingleByType(Signer.class));
+    }
+
+    @Test
+    void aSingleBeanLookupFindsThePrimaryMicronautBeanBoundUnderACamelAlias() {
+        Codec primary = context.getBean(Codec.class);
+        registry.bind("alias", primary);
+
+        assertSame(primary, registry.findSingleByType(Codec.class));
+        assertEquals(0, Beans.FALLBACK_CREATED.get());
+    }
+
     record Codec(String name) {
     }
 
     static final class Format {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "MicronautRegistryTest")
+    static final class Signer {
     }
 
     @Factory

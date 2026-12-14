@@ -55,10 +55,16 @@ public final class MicronautRegistry extends DefaultRegistry {
             // the Micronaut bean context selects the bean from the bean definitions
             return micronautBeans.findSingleByType(type);
         }
-        if (camelBeans.size() == 1 && !micronautBeans.hasBeansOfType(type)) {
-            return camelBeans.iterator().next();
+        if (camelBeans.size() != 1) {
+            return null;
         }
-        return null;
+        T camelBean = camelBeans.iterator().next();
+        if (!micronautBeans.hasBeansOfType(type)) {
+            return camelBean;
+        }
+        // a single bean only if Camel bound the bean Micronaut selects, for example under an alias
+        T selected = micronautBeans.findSingleByType(type);
+        return selected == camelBean ? selected : null;
     }
 
     /**
