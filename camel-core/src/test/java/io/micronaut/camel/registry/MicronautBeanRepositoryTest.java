@@ -19,6 +19,7 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.EachProperty;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +91,16 @@ class MicronautBeanRepositoryTest {
         assertEquals("alpha.example.com", mailers.get("alpha").getHost());
         assertEquals("beta.example.com", mailers.get("beta").getHost());
         assertEquals("beta.example.com", repository.lookupByNameAndType("beta", MailerConfig.class).getHost());
+    }
+
+    @Test
+    void findsABeanRegisteredAfterAFailedLookup() {
+        assertNull(repository.lookupByName("lateArrival"));
+
+        LateArrival bean = new LateArrival();
+        context.registerSingleton(LateArrival.class, bean, Qualifiers.byName("lateArrival"));
+
+        assertSame(bean, repository.lookupByName("lateArrival"));
     }
 
     interface Pricer {
@@ -168,5 +179,8 @@ class MicronautBeanRepositoryTest {
         public void setHost(String host) {
             this.host = host;
         }
+    }
+
+    static final class LateArrival {
     }
 }
