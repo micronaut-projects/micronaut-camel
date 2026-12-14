@@ -19,7 +19,6 @@ import io.micronaut.context.env.Environment;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
-import io.micronaut.core.naming.conventions.StringConvention;
 import org.apache.camel.Ordered;
 import org.apache.camel.component.properties.LocationPropertiesSource;
 import org.apache.camel.component.properties.PropertiesLocation;
@@ -95,18 +94,13 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     @Override
     public Properties loadProperties(Predicate<String> filter) {
         OrderedLocationProperties answer = new OrderedLocationProperties();
-        for (String root : rootNames()) {
-            if (filter.test(root)) {
-                environment.getProperty(root, Object.class)
+        for (String name : propertyNames()) {
+            // test the name first: reading a value resolves its placeholders, which may not resolve
+            if (filter.test(name)) {
+                environment.getProperty(name, Object.class)
                     .filter(value -> !(value instanceof Map<?, ?>))
-                    .ifPresent(value -> answer.put(LOCATION, root, asString(value)));
+                    .ifPresent(value -> answer.put(LOCATION, name, asString(value)));
             }
-            environment.getProperties(root, StringConvention.RAW).forEach((key, value) -> {
-                String name = root + '.' + key;
-                if (value != null && filter.test(name)) {
-                    answer.put(LOCATION, name, asString(value));
-                }
-            });
         }
         return answer;
     }
@@ -126,30 +120,28 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     }
 
     /**
-     * The first segment of every property name in the environment's property sources. The values are
-     * read from the environment, so the property source that wins in Micronaut wins here too.
+     * The names of the properties in the environment's property sources. The values are read from
+     * the environment, so the property source that wins in Micronaut wins here too.
      *
-     * @return The root names
+     * @return The property names
      */
-    private Set<String> rootNames() {
-        Set<String> roots = new LinkedHashSet<>();
+    private Set<String> propertyNames() {
+        Set<String> names = new LinkedHashSet<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
             for (String name : propertySource) {
-                int end = name.length();
-                int dot = name.indexOf('.');
-                if (dot > -1) {
-                    end = dot;
-                }
-                int bracket = name.indexOf('[');
-                if (bracket > -1 && bracket < end) {
-                    end = bracket;
-                }
-                if (end > 0) {
-                    roots.add(name.substring(0, end));
-                }
+                addNames(names, name, propertySource.get(name));
             }
         }
-        return roots;
+        return names;
+    }
+
+    private static void addNames(Set<String> names, String name, @Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            // a nested map holds properties of its own
+            map.forEach((key, nested) -> addNames(names, name + '.' + key, nested));
+        } else {
+            names.add(name);
+        }
     }
 
     private static String asString(Object value) {
