@@ -16,11 +16,13 @@
 package io.micronaut.camel.registry;
 
 import io.micronaut.context.BeanContext;
+import io.micronaut.context.Qualifier;
 import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.inject.BeanDefinition;
+import io.micronaut.inject.BeanType;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import org.apache.camel.CamelContext;
 import org.apache.camel.spi.BeanRepository;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * A Camel {@link BeanRepository} that looks beans up in the Micronaut {@link BeanContext}.
@@ -99,18 +102,22 @@ public final class MicronautBeanRepository implements BeanRepository {
 
     @Override
     public <T> @Nullable T findSingleByType(Class<T> type) {
-        List<BeanDefinition<T>> definitions = definitions(type);
-        if (definitions.isEmpty()) {
-            return null;
-        }
-        if (definitions.size() == 1) {
-            return getBean(definitions.get(0));
-        }
         try {
-            return beanContext.findBean(type).orElse(null);
+            // the bean context selects among the visible bean definitions, so only the selected bean is created
+            return beanContext.findBean(type, VisibleQualifier.instance()).orElse(null);
         } catch (NonUniqueBeanException e) {
             return null;
         }
+    }
+
+    /**
+     * Whether there is a bean of a type, without creating it.
+     *
+     * @param type The bean type
+     * @return True if there is at least one bean of the type
+     */
+    boolean hasBeansOfType(Class<?> type) {
+        return !definitions(type).isEmpty();
     }
 
     /**
@@ -146,10 +153,8 @@ public final class MicronautBeanRepository implements BeanRepository {
             .toList();
     }
 
-    private <T> List<BeanDefinition<T>> definitions(Class<T> type) {
-        return beanContext.getBeanDefinitions(type).stream()
-            .filter(MicronautBeanRepository::isVisible)
-            .toList();
+    private <T> Collection<BeanDefinition<T>> definitions(Class<T> type) {
+        return beanContext.getBeanDefinitions(type, VisibleQualifier.instance());
     }
 
     @SuppressWarnings("unchecked")
@@ -157,9 +162,35 @@ public final class MicronautBeanRepository implements BeanRepository {
         return beanContext.getBean((BeanDefinition<T>) definition);
     }
 
-    private static boolean isVisible(BeanDefinition<?> definition) {
+    private static boolean isVisible(BeanType<?> definition) {
         Class<?> beanType = definition.getBeanType();
         return !CamelContext.class.isAssignableFrom(beanType)
-            && !definition.hasStereotype(CamelInternal.class);
+            && !definition.getAnnotationMetadata().hasStereotype(CamelInternal.class);
+    }
+
+    /**
+     * Qualifies the beans Camel may see: neither the {@link CamelContext} nor the beans that
+     * bootstrap it.
+     *
+     * @param <T> The bean type
+     */
+    private static final class VisibleQualifier<T> implements Qualifier<T> {
+
+        private static final VisibleQualifier<?> INSTANCE = new VisibleQualifier<>();
+
+        @SuppressWarnings("unchecked")
+        static <T> Qualifier<T> instance() {
+            return (Qualifier<T>) INSTANCE;
+        }
+
+        @Override
+        public <B extends BeanType<T>> Stream<B> reduce(Class<T> beanType, Stream<B> candidates) {
+            return candidates.filter(MicronautBeanRepository::isVisible);
+        }
+
+        @Override
+        public String toString() {
+            return "VisibleToCamel";
+        }
     }
 }

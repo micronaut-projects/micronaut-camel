@@ -16,6 +16,7 @@
 package io.micronaut.camel.registry;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
@@ -68,6 +69,13 @@ class MicronautBeanRepositoryTest {
         assertNull(repository.findSingleByType(Notifier.class));
     }
 
+    @Test
+    void theSingleBeanIsThePrimaryAmongTheVisibleBeans() {
+        // the @Primary Greeter is internal to Camel, so the two visible greeters are ambiguous
+        assertNull(repository.findSingleByType(Greeter.class));
+        assertInstanceOf(DefaultClock.class, repository.findSingleByType(Clock.class));
+    }
+
     interface Pricer {
     }
 
@@ -100,5 +108,34 @@ class MicronautBeanRepositoryTest {
     @Singleton
     @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
     static class SmsNotifier implements Notifier {
+    }
+
+    interface Greeter {
+    }
+
+    interface Clock {
+    }
+
+    @Singleton
+    @Primary
+    @CamelInternal
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class InternalGreeter implements Greeter, Clock {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class EnglishGreeter implements Greeter {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class FrenchGreeter implements Greeter, Clock {
+    }
+
+    @Singleton
+    @Primary
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class DefaultClock implements Clock {
     }
 }
