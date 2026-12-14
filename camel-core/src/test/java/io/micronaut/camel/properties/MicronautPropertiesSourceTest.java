@@ -92,6 +92,22 @@ class MicronautPropertiesSourceTest {
     }
 
     @Test
+    void loadsIndexedPropertiesAsTheListMicronautResolves() {
+        PropertySource properties = PropertySource.of("application", Map.of(
+            "greeting.names[0]", "Fred",
+            "greeting.names[1]", "Barney",
+            "greeting.people[0].name", "Wilma"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(properties).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            assertEquals("Fred,Barney", source.getProperty("greeting.names"));
+
+            assertEquals(Map.of("greeting.names", "Fred,Barney"), source.loadProperties(key -> key.startsWith("greeting.names")));
+            // an index followed by more of the name has no single value, so it is kept as it is
+            assertEquals(Map.of("greeting.people[0].name", "Wilma"), source.loadProperties(key -> key.startsWith("greeting.people")));
+        }
+    }
+
+    @Test
     void onlyResolvesThePlaceholdersOfTheRequestedProperties() {
         try (ApplicationContext context = ApplicationContext.run(Map.of(
             "reports.url", "${missing.url}",

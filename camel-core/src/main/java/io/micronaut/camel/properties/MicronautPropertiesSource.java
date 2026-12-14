@@ -149,8 +149,42 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             // a nested map holds properties of its own
             map.forEach((key, nested) -> addNames(names, name + '.' + key, nested));
         } else {
-            names.add(name);
+            names.add(listName(name));
         }
+    }
+
+    /**
+     * The name of the list an indexed property belongs to, so {@code names[0]} gives {@code names},
+     * whose value Micronaut resolves as the list and Camel reads as comma-separated values, the form
+     * camel-main's options take. A name that goes on after the index, such as {@code people[0].name},
+     * is kept as it is.
+     *
+     * @param name The property name
+     * @return The name to load
+     */
+    static String listName(String name) {
+        int bracket = name.indexOf('[');
+        if (bracket <= 0) {
+            return name;
+        }
+        int index = bracket;
+        while (index < name.length() && name.charAt(index) == '[') {
+            int close = name.indexOf(']', index);
+            if (close <= index + 1 || !isDigits(name, index + 1, close)) {
+                return name;
+            }
+            index = close + 1;
+        }
+        return index == name.length() ? name.substring(0, bracket) : name;
+    }
+
+    private static boolean isDigits(String text, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (!Character.isDigit(text.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
