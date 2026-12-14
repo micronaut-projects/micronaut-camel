@@ -62,6 +62,15 @@ class CamelBootstrapTest {
     }
 
     @Test
+    void yamlRoutesAreLoadedFromAnIndexedIncludePattern() {
+        try (ApplicationContext context = run(Map.of("camel.main.routes-include-pattern[0]", "classpath:yaml-routes/*.yaml"))) {
+            ProducerTemplate template = context.getBean(ProducerTemplate.class);
+
+            assertEquals("Hello from YAML, Fred", template.requestBody("direct:yaml", "Fred", String.class));
+        }
+    }
+
+    @Test
     void lambdaRouteBuildersAreCollected() {
         try (ApplicationContext context = run(Map.of())) {
             ProducerTemplate template = context.getBean(ProducerTemplate.class);
