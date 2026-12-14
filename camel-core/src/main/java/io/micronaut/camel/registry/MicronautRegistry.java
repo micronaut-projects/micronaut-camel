@@ -20,6 +20,8 @@ import org.apache.camel.spi.BeanRepository;
 import org.apache.camel.support.DefaultRegistry;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
@@ -27,7 +29,8 @@ import java.util.Set;
  *
  * <p>Beans come from the Micronaut bean context first, then from beans Camel binds itself, such as
  * those declared in YAML routes. When Camel expects exactly one bean of a type, for example to
- * autowire a component option, and several Micronaut beans match, the {@code @Primary} bean is used.</p>
+ * autowire a component option, and several Micronaut beans match, the {@code @Primary} bean is used.
+ * Only the selected Micronaut bean is created.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -47,20 +50,43 @@ public final class MicronautRegistry extends DefaultRegistry {
 
     @Override
     public <T> @Nullable T findSingleByType(Class<T> type) {
-        Set<T> found = findByType(type);
-        if (found.size() == 1) {
-            return found.iterator().next();
+        Set<T> camelBeans = findCamelBeansByType(type);
+        if (camelBeans.isEmpty()) {
+            // the Micronaut bean context selects the bean from the bean definitions
+            return micronautBeans.findSingleByType(type);
         }
-        if (found.isEmpty() || !onlyMicronautBeans(type)) {
-            return null;
+        if (camelBeans.size() == 1 && !micronautBeans.hasBeansOfType(type)) {
+            return camelBeans.iterator().next();
         }
-        return micronautBeans.findSingleByType(type);
+        return null;
     }
 
-    private <T> boolean onlyMicronautBeans(Class<T> type) {
+    /**
+     * The beans of a type that do not come from the Micronaut bean context.
+     *
+     * @param type The bean type
+     * @param <T>  The bean type
+     * @return The beans
+     */
+    private <T> Set<T> findCamelBeansByType(Class<T> type) {
+        Set<T> found = new LinkedHashSet<>();
         BeanRepository local = getLocalBeanRepository();
-        return (local == null || local.findByType(type).isEmpty())
-            && getSupplierRegistry().findByType(type).isEmpty()
-            && getFallbackRegistry().findByType(type).isEmpty();
+        if (local != null) {
+            addAll(found, local.findByType(type));
+        }
+        for (BeanRepository repository : getRepositories()) {
+            if (repository != micronautBeans) {
+                addAll(found, repository.findByType(type));
+            }
+        }
+        addAll(found, getSupplierRegistry().findByType(type));
+        addAll(found, getFallbackRegistry().findByType(type));
+        return found;
+    }
+
+    private static <T> void addAll(Set<T> found, @Nullable Collection<T> beans) {
+        if (beans != null) {
+            found.addAll(beans);
+        }
     }
 }
