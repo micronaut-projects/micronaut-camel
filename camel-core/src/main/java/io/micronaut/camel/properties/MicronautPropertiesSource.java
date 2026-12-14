@@ -156,17 +156,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         Set<String> variables = new HashSet<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
             if (propertySource.getConvention() == PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
-                boolean processEnvironment = isProcessEnvironment(propertySource);
-                for (String variable : propertySource) {
-                    if (processEnvironment && variable.toUpperCase(Locale.US).startsWith(CAMEL_VARIABLE_PREFIX)) {
-                        // camel-main reads the CAMEL_* variables of the process environment itself
-                        continue;
-                    }
-                    variables.add(variable);
-                    for (String name : variableNames.computeIfAbsent(variable, MicronautPropertiesSource::environmentVariableNames)) {
-                        names.computeIfAbsent(name, n -> new ArrayList<>());
-                    }
-                }
+                addVariableNames(names, variables, propertySource);
             } else {
                 for (String name : propertySource) {
                     addNames(names, name, propertySource.get(name));
@@ -176,6 +166,26 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         // forget the variables a refreshed property source no longer has
         variableNames.keySet().retainAll(variables);
         return names;
+    }
+
+    /**
+     * Adds the property names of the variables of an environment-variable property source.
+     *
+     * @param names The property names
+     * @param variables The variables seen, to which the variables of the source are added
+     * @param propertySource The environment-variable property source
+     */
+    private void addVariableNames(Map<String, List<String>> names, Set<String> variables, PropertySource propertySource) {
+        boolean processEnvironment = isProcessEnvironment(propertySource);
+        for (String variable : propertySource) {
+            // camel-main reads the CAMEL_* variables of the process environment itself
+            if (!processEnvironment || !variable.toUpperCase(Locale.US).startsWith(CAMEL_VARIABLE_PREFIX)) {
+                variables.add(variable);
+                for (String name : variableNames.computeIfAbsent(variable, MicronautPropertiesSource::environmentVariableNames)) {
+                    names.computeIfAbsent(name, n -> new ArrayList<>());
+                }
+            }
+        }
     }
 
     /**
