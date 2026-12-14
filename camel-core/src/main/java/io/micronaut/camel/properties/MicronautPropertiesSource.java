@@ -16,9 +16,8 @@
 package io.micronaut.camel.properties;
 
 import io.micronaut.context.env.Environment;
-import io.micronaut.context.env.PropertySourcePropertyResolver;
+import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.convert.format.MapFormat;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.naming.conventions.StringConvention;
 import org.apache.camel.Ordered;
@@ -29,8 +28,10 @@ import org.apache.camel.util.OrderedLocationProperties;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -39,7 +40,8 @@ import java.util.stream.Collectors;
  *
  * <p>Camel resolves {@code {{name}}} placeholders through it, and camel-main reads every
  * {@code camel.*} option from it, so {@code camel.main.*}, {@code camel.component.*} and the other
- * Camel configuration groups can be set in any Micronaut property source.</p>
+ * Camel configuration groups can be set in any Micronaut property source. Loading the properties in
+ * bulk returns the properties of the whole environment that the filter Camel passes accepts.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -93,17 +95,19 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     @Override
     public Properties loadProperties(Predicate<String> filter) {
         OrderedLocationProperties answer = new OrderedLocationProperties();
-        Map<String, Object> all;
-        if (environment instanceof PropertySourcePropertyResolver resolver) {
-            all = resolver.getAllProperties(StringConvention.RAW, MapFormat.MapTransformation.FLAT);
-        } else {
-            all = prefixed("camel", environment.getProperties("camel", StringConvention.RAW));
-        }
-        all.forEach((key, value) -> {
-            if (value != null && filter.test(key)) {
-                answer.put(LOCATION, key, asString(value));
+        for (String root : rootNames()) {
+            if (filter.test(root)) {
+                environment.getProperty(root, Object.class)
+                    .filter(value -> !(value instanceof Map<?, ?>))
+                    .ifPresent(value -> answer.put(LOCATION, root, asString(value)));
             }
-        });
+            environment.getProperties(root, StringConvention.RAW).forEach((key, value) -> {
+                String name = root + '.' + key;
+                if (value != null && filter.test(name)) {
+                    answer.put(LOCATION, name, asString(value));
+                }
+            });
+        }
         return answer;
     }
 
@@ -121,9 +125,31 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return environment.getProperty(name, Object.class).map(MicronautPropertiesSource::asString).orElse(null);
     }
 
-    private static Map<String, Object> prefixed(String prefix, Map<String, Object> properties) {
-        return properties.entrySet().stream()
-            .collect(Collectors.toMap(e -> prefix + '.' + e.getKey(), Map.Entry::getValue));
+    /**
+     * The first segment of every property name in the environment's property sources. The values are
+     * read from the environment, so the property source that wins in Micronaut wins here too.
+     *
+     * @return The root names
+     */
+    private Set<String> rootNames() {
+        Set<String> roots = new LinkedHashSet<>();
+        for (PropertySource propertySource : environment.getPropertySources()) {
+            for (String name : propertySource) {
+                int end = name.length();
+                int dot = name.indexOf('.');
+                if (dot > -1) {
+                    end = dot;
+                }
+                int bracket = name.indexOf('[');
+                if (bracket > -1 && bracket < end) {
+                    end = bracket;
+                }
+                if (end > 0) {
+                    roots.add(name.substring(0, end));
+                }
+            }
+        }
+        return roots;
     }
 
     private static String asString(Object value) {

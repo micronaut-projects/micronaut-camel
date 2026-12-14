@@ -16,6 +16,7 @@
 package io.micronaut.camel.properties;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.env.PropertySource;
 import org.apache.camel.Ordered;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,38 @@ class MicronautPropertiesSourceTest {
             Properties properties = source.loadProperties();
             assertEquals("a,b", properties.getProperty("camel.test.items"));
             assertEquals(Ordered.HIGHEST, source.getOrder());
+        }
+    }
+
+    @Test
+    void loadsTheRequestedPropertiesOutsideTheCamelNamespace() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "greeting.prefix", "Hello",
+            "greeting.names", List.of("Fred", "Barney"),
+            "farewell", "Bye",
+            "camel.main.name", "greeter"))) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            Properties greeting = source.loadProperties(key -> key.startsWith("greeting."));
+            assertEquals(Map.of("greeting.prefix", "Hello", "greeting.names", "Fred,Barney"), greeting);
+
+            Properties all = source.loadProperties();
+            assertEquals("Hello", all.getProperty("greeting.prefix"));
+            assertEquals("Bye", all.getProperty("farewell"));
+            assertEquals("greeter", all.getProperty("camel.main.name"));
+        }
+    }
+
+    @Test
+    void loadsTheValueThatWinsInTheEnvironment() {
+        try (ApplicationContext context = ApplicationContext.builder()
+            .properties(Map.of("greeting.prefix", "Hello"))
+            .propertySources(PropertySource.of("override", Map.of("greeting.prefix", "Howdy"), 1000))
+            .start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            String expected = context.getEnvironment().getRequiredProperty("greeting.prefix", String.class);
+            assertEquals(expected, source.loadProperties(key -> key.equals("greeting.prefix")).getProperty("greeting.prefix"));
         }
     }
 }
