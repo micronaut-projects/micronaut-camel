@@ -98,7 +98,6 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return value;
     }
 
-
     @Override
     public Properties loadProperties() {
         return loadProperties(name -> true);
