@@ -32,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -152,6 +153,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      */
     private Map<String, List<String>> propertyNames() {
         Map<String, List<String>> names = new LinkedHashMap<>();
+        Set<String> variables = new HashSet<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
             if (propertySource.getConvention() == PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
                 boolean processEnvironment = isProcessEnvironment(propertySource);
@@ -160,6 +162,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
                         // camel-main reads the CAMEL_* variables of the process environment itself
                         continue;
                     }
+                    variables.add(variable);
                     for (String name : variableNames.computeIfAbsent(variable, MicronautPropertiesSource::environmentVariableNames)) {
                         names.computeIfAbsent(name, n -> new ArrayList<>());
                     }
@@ -170,7 +173,16 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
                 }
             }
         }
+        // forget the variables a refreshed property source no longer has
+        variableNames.keySet().retainAll(variables);
         return names;
+    }
+
+    /**
+     * @return The environment variables whose property names are cached
+     */
+    Set<String> cachedVariables() {
+        return Set.copyOf(variableNames.keySet());
     }
 
     private static boolean isProcessEnvironment(PropertySource propertySource) {

@@ -31,6 +31,7 @@ import java.util.Properties;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MicronautPropertiesSourceTest {
@@ -170,6 +171,26 @@ class MicronautPropertiesSourceTest {
 
             assertEquals("Hello", source.getProperty("second.greeting"));
             assertEquals(Map.of("first.greeting", "Hi", "second.greeting", "Hello"), source.loadProperties(greetings));
+        }
+    }
+
+    @Test
+    void forgetsTheVariablesARefreshedSourceNoLongerHas() {
+        Map<String, Object> values = new HashMap<>(Map.of("FIRST_GREETING", "Hi"));
+        PropertySource variables = variables("mutable-env", values, 0);
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            Predicate<String> greetings = key -> key.startsWith("first.") || key.startsWith("second.");
+            assertEquals(Map.of("first.greeting", "Hi"), source.loadProperties(greetings));
+            assertTrue(source.cachedVariables().contains("FIRST_GREETING"));
+
+            values.remove("FIRST_GREETING");
+            values.put("SECOND_GREETING", "Hello");
+            context.getEnvironment().addPropertySource(variables);
+
+            assertEquals(Map.of("second.greeting", "Hello"), source.loadProperties(greetings));
+            assertFalse(source.cachedVariables().contains("FIRST_GREETING"));
+            assertTrue(source.cachedVariables().contains("SECOND_GREETING"));
         }
     }
 
