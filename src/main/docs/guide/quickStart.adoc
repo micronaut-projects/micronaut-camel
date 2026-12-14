@@ -49,4 +49,4 @@ camel:
       include-metadata: true
 ----
 
-With `include-metadata` set, the Timer component adds the name, the counter and the firing time of the timer to each message as headers.
+With `include-metadata` set, the Timer component adds the name of the timer, its counter, its period and the time it fired to each exchange as the exchange properties `CamelTimerName`, `CamelTimerCounter`, `CamelTimerPeriod` and `CamelTimerFiredTime`. A route reads them with `${exchangeProperty.CamelTimerCounter}`, not as headers. The firing time is also set as the `CamelTimerFiredTime` message header.
