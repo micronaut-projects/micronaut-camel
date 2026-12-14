@@ -1,3 +1,52 @@
 Add the Micronaut Camel dependency to your build:
 
 dependency:io.micronaut.camel:micronaut-camel-core[]
+
+Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain `org.apache.camel` artifact of each component your routes use. The route below uses the https://camel.apache.org/components/next/timer-component.html[Timer] and https://camel.apache.org/components/next/log-component.html[Log] components:
+
+dependency:org.apache.camel:camel-timer[]
+
+dependency:org.apache.camel:camel-log[]
+
+Use the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM.
+
+Then declare a route by making a `RouteBuilder` a bean:
+
+[source,java]
+----
+package example;
+
+import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton // <1>
+public class GreetingRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("timer:greeting?period=5000") // <2>
+            .setBody(constant("Hello from Camel"))
+            .to("log:greeting"); // <3>
+    }
+}
+----
+
+<1> A `RouteBuilder` bean is added to Camel when the application starts. A `LambdaRouteBuilder` or, with `camel-endpointdsl`, a `LambdaEndpointRouteBuilder` bean works too.
+<2> The Timer component fires every five seconds.
+<3> The Log component logs each message.
+
+Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down.
+
+Camel components, and Camel itself, are configured with Micronaut configuration. The `camel.component.<name>.*` properties set the options of a component, and the `camel.main.*` properties configure Camel:
+
+[configuration]
+----
+camel:
+  main:
+    name: greeter
+  component:
+    timer:
+      include-metadata: true
+----
+
+With `include-metadata` set, the Timer component adds the name, the counter and the firing time of the timer to each message as headers.
