@@ -80,6 +80,34 @@ class CamelBootstrapTest {
     }
 
     @Test
+    void lambdaRouteBuildersAreNotCollectedWhenJavaRoutesAreTurnedOff() {
+        try (ApplicationContext context = run(Map.of("camel.main.java-routes-include-pattern", "false"))) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+
+            assertTrue(camelContext.getRoutes().isEmpty(), () -> camelContext.getRoutes().toString());
+        }
+    }
+
+    @Test
+    void lambdaRouteBuildersHonourTheJavaRoutesExcludePattern() {
+        try (ApplicationContext context = run(Map.of("camel.main.java-routes-exclude-pattern", "io/micronaut/camel/CamelBootstrapTest*"))) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+
+            assertTrue(camelContext.getRoutes().isEmpty(), () -> camelContext.getRoutes().toString());
+        }
+    }
+
+    @Test
+    void lambdaRouteBuildersHonourTheJavaRoutesIncludePattern() {
+        try (ApplicationContext context = run(Map.of("camel.main.java-routes-include-pattern", "io/micronaut/camel/CamelBootstrapTest*"))) {
+            ProducerTemplate template = context.getBean(ProducerTemplate.class);
+
+            assertEquals(2, context.getBean(CamelContext.class).getRoutes().size());
+            assertEquals("endpoint-dsl:Fred", template.requestBody("direct:endpoint-dsl", "Fred", String.class));
+        }
+    }
+
+    @Test
     void singleBeanLookupsPreferThePrimaryBean() {
         try (ApplicationContext context = run(Map.of())) {
             CamelContext camelContext = context.getBean(CamelContext.class);
