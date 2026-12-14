@@ -16,6 +16,8 @@
 package io.micronaut.camel.properties;
 
 import io.micronaut.context.env.Environment;
+import io.micronaut.context.env.EnvironmentPropertySource;
+import io.micronaut.context.env.KubernetesEnvironmentPropertySource;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
@@ -29,14 +31,14 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -64,7 +66,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     private static final List<String> CAMEL_PLUGGABLE_PREFIXES = List.of("CAMEL_COMPONENT_", "CAMEL_DATAFORMAT_", "CAMEL_LANGUAGE_");
 
     private final Environment environment;
-    private volatile Map<PropertySource, List<String>> environmentVariableNames = Map.of();
+    private final Map<String, List<String>> variableNames = new ConcurrentHashMap<>();
 
     /**
      * @param environment The environment
@@ -95,6 +97,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return value;
     }
 
+
     @Override
     public Properties loadProperties() {
         return loadProperties(name -> true);
@@ -103,12 +106,18 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     @Override
     public Properties loadProperties(Predicate<String> filter) {
         OrderedLocationProperties answer = new OrderedLocationProperties();
-        for (String name : propertyNames()) {
+        for (Map.Entry<String, List<String>> entry : propertyNames().entrySet()) {
             // test the name first: reading a value resolves its placeholders, which may not resolve
+            String name = entry.getKey();
             if (filter.test(name)) {
-                environment.getProperty(name, Object.class)
-                    .filter(value -> !(value instanceof Map<?, ?>))
-                    .ifPresent(value -> answer.put(LOCATION, name, asString(value)));
+                load(answer, name);
+            } else {
+                // an indexed name, when the filter asks for it but not for the list it belongs to
+                for (String indexed : entry.getValue()) {
+                    if (filter.test(indexed)) {
+                        load(answer, indexed);
+                    }
+                }
             }
         }
         return answer;
@@ -128,107 +137,109 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return environment.getProperty(name, Object.class).map(MicronautPropertiesSource::asString).orElse(null);
     }
 
+    private void load(OrderedLocationProperties answer, String name) {
+        environment.getProperty(name, Object.class)
+            .filter(value -> !(value instanceof Map<?, ?>))
+            .ifPresent(value -> answer.put(LOCATION, name, asString(value)));
+    }
+
     /**
-     * The names of the properties in the environment's property sources. The values are read from
-     * the environment, so the property source that wins in Micronaut wins here too.
+     * The names of the properties in the environment's property sources, each with the indexed
+     * names of the list it is, if any. The values are read from the environment, so the property
+     * source that wins in Micronaut wins here too.
      *
      * @return The property names
      */
-    private Set<String> propertyNames() {
-        Map<PropertySource, List<String>> previous = environmentVariableNames;
-        Map<PropertySource, List<String>> current = new IdentityHashMap<>();
-        Set<String> names = new LinkedHashSet<>();
+    private Map<String, List<String>> propertyNames() {
+        Map<String, List<String>> names = new LinkedHashMap<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
             if (propertySource.getConvention() == PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
-                List<String> derived = previous.get(propertySource);
-                if (derived == null) {
-                    derived = environmentVariableNames(propertySource);
+                boolean processEnvironment = isProcessEnvironment(propertySource);
+                for (String variable : propertySource) {
+                    if (processEnvironment && variable.toUpperCase(Locale.US).startsWith(CAMEL_VARIABLE_PREFIX)) {
+                        // camel-main reads the CAMEL_* variables of the process environment itself
+                        continue;
+                    }
+                    for (String name : variableNames.computeIfAbsent(variable, MicronautPropertiesSource::environmentVariableNames)) {
+                        names.computeIfAbsent(name, n -> new ArrayList<>());
+                    }
                 }
-                current.put(propertySource, derived);
-                names.addAll(derived);
             } else {
                 for (String name : propertySource) {
                     addNames(names, name, propertySource.get(name));
                 }
             }
         }
-        // keep the names of the sources still in the environment, so a source added later is read
-        environmentVariableNames = current;
         return names;
     }
 
+    private static boolean isProcessEnvironment(PropertySource propertySource) {
+        return propertySource instanceof EnvironmentPropertySource
+            || propertySource instanceof KubernetesEnvironmentPropertySource;
+    }
+
     /**
-     * The property names that come from a source of environment variables.
+     * The property names an environment variable gives. A {@code CAMEL_*} variable gets the name
+     * camel-main gives it, as only camel-main knows which underscores separate the words of an
+     * option name. Any other variable gives the names Micronaut derives from it.
      *
-     * <p>A {@code CAMEL_*} variable gets the name camel-main gives it, as only camel-main knows which
-     * underscores separate the words of an option name. A variable of the process environment is
-     * left out, as camel-main reads those itself. Any other variable gives the names Micronaut
-     * derives from it.</p>
-     *
-     * @param propertySource The property source
+     * @param variable The name of the environment variable
      * @return The property names
      */
-    private static List<String> environmentVariableNames(PropertySource propertySource) {
-        List<String> names = new ArrayList<>();
-        Map<String, String> camelVariables = new LinkedHashMap<>();
-        for (String variable : propertySource) {
-            String upperCase = variable.toUpperCase(Locale.US);
-            if (!upperCase.startsWith(CAMEL_VARIABLE_PREFIX)) {
-                addEnvironmentVariableNames(names, variable);
-            } else if (System.getenv(variable) == null && !isKubernetesServiceVariable(upperCase)) {
-                camelVariables.put(upperCase, variable);
-            }
+    private static List<String> environmentVariableNames(String variable) {
+        String upperCase = variable.toUpperCase(Locale.US);
+        if (upperCase.startsWith(CAMEL_VARIABLE_PREFIX)) {
+            return List.copyOf(camelMainNames(upperCase));
         }
-        if (!camelVariables.isEmpty()) {
-            names.addAll(camelMainNames(camelVariables));
+        String name = variable.toLowerCase(Locale.ENGLISH);
+        List<String> derived = List.of("");
+        int start = 0;
+        int separator;
+        while ((separator = name.indexOf('_', start)) > -1) {
+            derived = append(derived, name.substring(start, separator), true);
+            start = separator + 1;
         }
-        return names;
+        return append(derived, name.substring(start), false);
     }
 
     /**
-     * The names camel-main gives the {@code CAMEL_*} environment variables: a component, data format
+     * The names camel-main gives a {@code CAMEL_*} environment variable: a component, data format
      * or language option is matched against the names camel-main knows, and any other variable is
      * put in lower case with each underscore replaced by a dot.
      *
-     * @param variables The variables, by their upper case name
+     * <p>camel-main also skips the variables that look like Kubernetes service variables, such as
+     * those ending in {@code _PORT}. Only the process environment holds those, and its
+     * {@code CAMEL_*} variables are left to camel-main, so this does not skip them.</p>
+     *
+     * @param variable The name of the variable, in upper case
      * @return The property names
      */
-    private static Set<String> camelMainNames(Map<String, String> variables) {
-        Map<String, String> pluggable = new LinkedHashMap<>();
-        Set<String> names = new LinkedHashSet<>();
-        variables.forEach((upperCase, variable) -> {
-            if (CAMEL_PLUGGABLE_PREFIXES.stream().anyMatch(upperCase::startsWith)) {
-                pluggable.put(upperCase, variable);
-            } else {
-                names.add(upperCase.toLowerCase(Locale.US).replace('_', '.'));
-            }
-        });
-        if (!pluggable.isEmpty()) {
-            Properties translated = new Properties();
-            MainHelper helper = new MainHelper();
-            // the known names first, then the rest as options of custom components, data formats and languages
-            for (boolean custom : new boolean[] {false, true}) {
-                helper.addComponentEnvVariables(pluggable, translated, custom);
-                helper.addDataFormatEnvVariables(pluggable, translated, custom);
-                helper.addLanguageEnvVariables(pluggable, translated, custom);
-            }
-            names.addAll(translated.stringPropertyNames());
+    private static Set<String> camelMainNames(String variable) {
+        if (CAMEL_PLUGGABLE_PREFIXES.stream().noneMatch(variable::startsWith)) {
+            return Set.of(variable.toLowerCase(Locale.US).replace('_', '.'));
         }
-        return names;
+        Map<String, String> variables = new HashMap<>(Map.of(variable, variable));
+        Properties translated = new Properties();
+        MainHelper helper = CamelMain.HELPER;
+        // the known names first, then the name of an option of a custom component, data format or language
+        for (boolean custom : new boolean[] {false, true}) {
+            helper.addComponentEnvVariables(variables, translated, custom);
+            helper.addDataFormatEnvVariables(variables, translated, custom);
+            helper.addLanguageEnvVariables(variables, translated, custom);
+        }
+        return translated.stringPropertyNames();
     }
 
-    private static boolean isKubernetesServiceVariable(String upperCase) {
-        // camel-main skips these too
-        return upperCase.endsWith("_SERVICE_HOST") || upperCase.endsWith("_SERVICE_PORT")
-            || upperCase.endsWith("_PORT") || upperCase.contains("_PORT_");
-    }
-
-    private static void addNames(Set<String> names, String name, @Nullable Object value) {
+    private static void addNames(Map<String, List<String>> names, String name, @Nullable Object value) {
         if (value instanceof Map<?, ?> map) {
             // a nested map holds properties of its own
             map.forEach((key, nested) -> addNames(names, name + '.' + key, nested));
-        } else {
-            names.add(listName(name));
+            return;
+        }
+        String list = listName(name);
+        List<String> indexed = names.computeIfAbsent(list, n -> new ArrayList<>());
+        if (!list.equals(name)) {
+            indexed.add(name);
         }
     }
 
@@ -266,26 +277,6 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return true;
     }
 
-    /**
-     * Adds the property names Micronaut derives from an environment variable: the variable in lower
-     * case with each underscore replaced by a dot or a hyphen, so {@code GREETING_PREFIX} gives
-     * {@code greeting.prefix} and {@code greeting-prefix}.
-     *
-     * @param names    The names to add to
-     * @param variable The name of the environment variable
-     */
-    private static void addEnvironmentVariableNames(List<String> names, String variable) {
-        String name = variable.toLowerCase(Locale.ENGLISH);
-        List<String> derived = List.of("");
-        int start = 0;
-        int separator;
-        while ((separator = name.indexOf('_', start)) > -1) {
-            derived = append(derived, name.substring(start, separator), true);
-            start = separator + 1;
-        }
-        names.addAll(append(derived, name.substring(start), false));
-    }
-
     private static List<String> append(List<String> prefixes, String word, boolean separated) {
         List<String> result = new ArrayList<>(prefixes.size() * 2);
         for (String prefix : prefixes) {
@@ -304,5 +295,13 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             return collection.stream().map(String::valueOf).collect(Collectors.joining(","));
         }
         return value.toString();
+    }
+
+    /**
+     * Reads camel-main's names of the components, data formats and languages once, when a
+     * {@code CAMEL_*} variable first needs them.
+     */
+    private static final class CamelMain {
+        static final MainHelper HELPER = new MainHelper();
     }
 }
