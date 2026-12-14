@@ -41,7 +41,8 @@ import java.util.stream.Stream;
 /**
  * A Camel {@link BeanRepository} that looks beans up in the Micronaut {@link BeanContext}.
  *
- * <p>A bean is found by name when its {@code @Named} qualifier matches, or, for a bean without one,
+ * <p>A bean is found by name when the name it is qualified with matches, such as its {@code @Named}
+ * value or the configuration name of an {@code @EachProperty} bean, or, for a bean without one,
  * when its simple class name matches ignoring case, so {@code myBean} finds a bean of type
  * {@code MyBean}. Lookups by type that expect a single bean honour {@code @Primary}.</p>
  *
@@ -121,16 +122,28 @@ public final class MicronautBeanRepository implements BeanRepository {
     }
 
     /**
-     * The name Camel sees for a bean: its {@code @Named} value, or its simple class name with the first
-     * letter in lower case.
+     * The name Camel sees for a bean: the name it is qualified with, such as its {@code @Named} value
+     * or the configuration name of an {@code @EachProperty} bean, or else its simple class name with
+     * the first letter in lower case.
      *
      * @param definition The bean definition
      * @return The name
      */
     static String nameOf(BeanDefinition<?> definition) {
-        return definition.getAnnotationMetadata()
-            .stringValue(AnnotationUtil.NAMED)
+        return qualifiedName(definition)
             .orElseGet(() -> NameUtils.decapitalize(definition.getBeanType().getSimpleName()));
+    }
+
+    /**
+     * The name a bean is qualified with: the name resolved at runtime, as for the beans of
+     * {@code @EachProperty} and {@code @EachBean}, or its {@code @Named} value.
+     *
+     * @param definition The bean definition
+     * @return The name, if the bean has one
+     */
+    private static Optional<String> qualifiedName(BeanDefinition<?> definition) {
+        return definition.getBeanName()
+            .or(() -> definition.getAnnotationMetadata().stringValue(AnnotationUtil.NAMED));
     }
 
     private Optional<BeanDefinition<?>> definitionByName(String name) {
@@ -141,7 +154,7 @@ public final class MicronautBeanRepository implements BeanRepository {
             }
             // prefer an explicit @Named qualifier over a match on the class name
             List<BeanDefinition<Object>> named = candidates.stream()
-                .filter(d -> d.getAnnotationMetadata().stringValue(AnnotationUtil.NAMED).filter(n::equals).isPresent())
+                .filter(d -> qualifiedName(d).filter(n::equals).isPresent())
                 .toList();
             return named.size() == 1 ? Optional.of(named.get(0)) : Optional.empty();
         });
