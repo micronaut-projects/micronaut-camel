@@ -17,7 +17,9 @@ package io.micronaut.camel.properties;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.PropertySource;
+import org.apache.camel.CamelContext;
 import org.apache.camel.Ordered;
+import org.apache.camel.component.seda.SedaComponent;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -85,9 +87,38 @@ class MicronautPropertiesSourceTest {
 
             assertEquals(Map.of("greeting.prefix", "Hi"), source.loadProperties(key -> key.startsWith("greeting.")));
             assertEquals("Hi", source.loadProperties().getProperty("greeting-prefix"));
-            // camel-main reads the CAMEL_* environment variables itself, knowing the option names
+            // the CAMEL_* variables get the names camel-main gives them, which know the option names
             Properties camel = source.loadProperties(key -> key.startsWith("camel.component.seda"));
-            assertTrue(camel.isEmpty(), camel::toString);
+            assertEquals(Map.of("camel.component.seda.queue-size", "7"), camel);
+        }
+    }
+
+    @Test
+    void readsAnEnvironmentVariableSourceAddedAfterALoad() {
+        try (ApplicationContext context = ApplicationContext.run()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            assertTrue(source.loadProperties(key -> key.startsWith("late.")).isEmpty());
+
+            context.getEnvironment().addPropertySource(PropertySource.of("late-env", Map.of("LATE_GREETING", "Hey"),
+                PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE, PropertySource.Origin.of("late-env")));
+
+            assertEquals(Map.of("late.greeting", "Hey"), source.loadProperties(key -> key.startsWith("late.")));
+        }
+    }
+
+    @Test
+    void camelOptionsFromACustomEnvironmentVariableSourceConfigureCamel() {
+        PropertySource environmentVariables = PropertySource.of("custom-env", Map.of(
+                "CAMEL_MAIN_NAME", "env-greeter",
+                "CAMEL_MAIN_DESCRIPTION", "Configured from variables",
+                "CAMEL_COMPONENT_SEDA_QUEUE_SIZE", "7"),
+            PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE, PropertySource.Origin.of("custom-env"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(environmentVariables).start()) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+
+            assertEquals("env-greeter", camelContext.getName());
+            assertEquals("Configured from variables", camelContext.getDescription());
+            assertEquals(7, camelContext.getComponent("seda", SedaComponent.class).getQueueSize());
         }
     }
 
