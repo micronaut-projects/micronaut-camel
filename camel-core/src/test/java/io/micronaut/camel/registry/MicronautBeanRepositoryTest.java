@@ -16,6 +16,7 @@
 package io.micronaut.camel.registry;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.EachProperty;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Named;
@@ -25,7 +26,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -37,7 +40,10 @@ class MicronautBeanRepositoryTest {
 
     @BeforeEach
     void start() {
-        context = ApplicationContext.run(Map.of("spec.name", "MicronautBeanRepositoryTest"));
+        context = ApplicationContext.run(Map.of(
+            "spec.name", "MicronautBeanRepositoryTest",
+            "repository-test.mailers.alpha.host", "alpha.example.com",
+            "repository-test.mailers.beta.host", "beta.example.com"));
         repository = new MicronautBeanRepository(context);
     }
 
@@ -74,6 +80,16 @@ class MicronautBeanRepositoryTest {
         // the @Primary Greeter is internal to Camel, so the two visible greeters are ambiguous
         assertNull(repository.findSingleByType(Greeter.class));
         assertInstanceOf(DefaultClock.class, repository.findSingleByType(Clock.class));
+    }
+
+    @Test
+    void namesEachPropertyBeansByTheirConfigurationName() {
+        Map<String, MailerConfig> mailers = repository.findByTypeWithName(MailerConfig.class);
+
+        assertEquals(Set.of("alpha", "beta"), mailers.keySet());
+        assertEquals("alpha.example.com", mailers.get("alpha").getHost());
+        assertEquals("beta.example.com", mailers.get("beta").getHost());
+        assertEquals("beta.example.com", repository.lookupByNameAndType("beta", MailerConfig.class).getHost());
     }
 
     interface Pricer {
@@ -137,5 +153,20 @@ class MicronautBeanRepositoryTest {
     @Primary
     @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
     static class DefaultClock implements Clock {
+    }
+
+    @EachProperty("repository-test.mailers")
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class MailerConfig {
+
+        private String host;
+
+        public String getHost() {
+            return host;
+        }
+
+        public void setHost(String host) {
+            this.host = host;
+        }
     }
 }
