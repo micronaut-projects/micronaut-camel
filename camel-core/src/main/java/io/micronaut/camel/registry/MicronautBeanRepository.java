@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
@@ -56,7 +55,6 @@ import java.util.stream.Stream;
 public final class MicronautBeanRepository implements BeanRepository {
 
     private final BeanContext beanContext;
-    private final Map<String, Optional<BeanDefinition<?>>> definitionsByName = new ConcurrentHashMap<>();
 
     /**
      * @param beanContext The bean context
@@ -147,17 +145,16 @@ public final class MicronautBeanRepository implements BeanRepository {
     }
 
     private Optional<BeanDefinition<?>> definitionByName(String name) {
-        return definitionsByName.computeIfAbsent(name, n -> {
-            Collection<BeanDefinition<Object>> candidates = candidates(Object.class, n);
-            if (candidates.size() == 1) {
-                return Optional.of(candidates.iterator().next());
-            }
-            // prefer an explicit @Named qualifier over a match on the class name
-            List<BeanDefinition<Object>> named = candidates.stream()
-                .filter(d -> qualifiedName(d).filter(n::equals).isPresent())
-                .toList();
-            return named.size() == 1 ? Optional.of(named.get(0)) : Optional.empty();
-        });
+        // not cached here: the bean context caches the candidates, and drops them when a bean is registered
+        Collection<BeanDefinition<Object>> candidates = candidates(Object.class, name);
+        if (candidates.size() == 1) {
+            return Optional.of(candidates.iterator().next());
+        }
+        // prefer an explicit @Named qualifier over a match on the class name
+        List<BeanDefinition<Object>> named = candidates.stream()
+            .filter(d -> qualifiedName(d).filter(name::equals).isPresent())
+            .toList();
+        return named.size() == 1 ? Optional.of(named.get(0)) : Optional.empty();
     }
 
     private <T> Collection<BeanDefinition<T>> candidates(Class<T> type, String name) {
