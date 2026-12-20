@@ -1,0 +1,77 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.camel.micrometer;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.apache.camel.CamelContext;
+import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.spi.PropertyConfigurer;
+import org.apache.camel.support.PluginHelper;
+import org.apache.camel.support.PropertyBindingSupport;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MicronautCamelMetricsServiceConfigurerTest {
+
+    @Test
+    void camelMainBindsTheOptionsWithoutReflection() throws Exception {
+        try (CamelContext context = new DefaultCamelContext()) {
+            // the resolver with which Camel Main looks up the configurer of the metrics service
+            PropertyConfigurer configurer = PluginHelper.getBootstrapConfigurerResolver(context)
+                .resolvePropertyConfigurer(MicronautCamelMetricsService.class.getName(), context);
+            assertInstanceOf(MicronautCamelMetricsServiceConfigurer.class, configurer);
+            MicronautCamelMetricsService metrics = new MicronautCamelMetricsService(SimpleMeterRegistry::new);
+            Map<String, Object> options = new HashMap<>(Map.of(
+                "enable-message-history", "true",
+                "namingStrategy", "legacy",
+                "route-policy-level", "route",
+                "clearonreload", "false",
+                "log-metrics-on-shutdown-filters", "camel.route.*"));
+
+            boolean bound = PropertyBindingSupport.build()
+                .withConfigurer(configurer)
+                .withReflection(false)
+                .withIgnoreCase(true)
+                .bind(context, metrics, options);
+
+            assertTrue(bound);
+            assertTrue(options.isEmpty(), "every option is bound: " + options);
+            assertTrue(metrics.isEnableMessageHistory());
+            assertEquals("legacy", metrics.getNamingStrategy());
+            assertEquals("route", metrics.getRoutePolicyLevel());
+            assertFalse(metrics.isClearOnReload());
+            assertEquals("camel.route.*", metrics.getLogMetricsOnShutdownFilters());
+        }
+    }
+
+    @Test
+    void theOptionsAreListedForCamelMain() {
+        MicronautCamelMetricsServiceConfigurer configurer = new MicronautCamelMetricsServiceConfigurer();
+        MicronautCamelMetricsService metrics = new MicronautCamelMetricsService(SimpleMeterRegistry::new);
+
+        assertEquals(15, configurer.getAllOptions(metrics).size());
+        assertEquals(boolean.class, configurer.getOptionType("enable-message-history", true));
+        assertEquals(true, configurer.getOptionValue(metrics, "EnableRoutePolicy", true));
+        assertEquals("all", configurer.getOptionValue(metrics, "routePolicyLevel", false));
+    }
+}

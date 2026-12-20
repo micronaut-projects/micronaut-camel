@@ -1,0 +1,2 @@
+# Binds the camel.metrics.* options to MicronautCamelMetricsService without reflection, also in a native image
+class=io.micronaut.camel.micrometer.MicronautCamelMetricsServiceConfigurer

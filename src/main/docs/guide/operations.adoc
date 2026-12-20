@@ -124,7 +124,7 @@ endpoints:
     write-sensitive: true
 ----
 
-The requests that change routes must have the content type `application/json`, so a browser cannot send them from another origin without a CORS preflight request, and they run on the blocking executor, since stopping or removing a route waits for its inflight exchanges, up to the shutdown timeout of the route.
+The `POST` requests that change routes must have the content type `application/json`, so a browser cannot send them from another origin without a CORS preflight request. A `DELETE` request removes a route without a body or a content type. The requests that change routes run on the blocking executor, since stopping or removing a route waits for its inflight exchanges, up to the shutdown timeout of the route.
 
 The `info` endpoint includes the name, status and uptime of the `CamelContext` under `camel`, unless `endpoints.info.camel.enabled` is `false`. The `info` endpoint is not sensitive, so the Camel version is only included with `endpoints.info.camel.include-version=true`.
 
@@ -148,7 +148,7 @@ camel:
 
 The metrics are recorded by Camel's route policy (`camel.route.policy` and `camel.exchanges.*`), exchange event notifier (`camel.exchange.event.notifier`), route event notifier (`camel.routes.added` and `camel.routes.running`) and, when `enable-message-history` is set, message history (`camel.message.history`). `naming-strategy: legacy` switches to Camel's earlier meter names.
 
-Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`. When routes are reloaded, `camel.metrics.clear-on-reload` (enabled by default) removes the route meters of the Camel context only, since the registry is shared with the application. A `CamelMetricsService` bean of the application replaces the one of Micronaut Camel.
+Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`. When routes are reloaded, `camel.metrics.clear-on-reload` (enabled by default) removes the message history meters of the reloaded routes, and of the routes the reload removed, so that the timers of nodes that no longer exist do not remain. Only the meters of the Camel context are removed, since the registry is shared with the application. The route policy resets the meters of a reloaded route itself, and the meters of the other routes are kept. A `CamelMetricsService` bean of the application replaces the one of Micronaut Camel.
 
 The `micrometer` component also uses the Micronaut registry, whether or not `camel.metrics.enabled` is set:
 
