@@ -16,7 +16,7 @@
 # a managed version (a version which alias starts with "managed-"
 
 [versions]
-micronaut = "5.2.15"
+micronaut = "5.3.2"
 micronaut-docs = "3.0.0"
 micronaut-test = "5.2.0"
 micronaut-logging = "2.1.0"
@@ -45,6 +45,14 @@ boms-camel = { module = "org.apache.camel:camel-bom", version.ref = "managed-cam
 
 # Versions from boms-camel
 camel-main = { module = "org.apache.camel:camel-main" }
+camel-bean = { module = "org.apache.camel:camel-bean" }
+camel-direct = { module = "org.apache.camel:camel-direct" }
+camel-endpointdsl = { module = "org.apache.camel:camel-endpointdsl" }
+camel-log = { module = "org.apache.camel:camel-log" }
+camel-mock = { module = "org.apache.camel:camel-mock" }
+camel-seda = { module = "org.apache.camel:camel-seda" }
+camel-timer = { module = "org.apache.camel:camel-timer" }
+camel-yaml-dsl = { module = "org.apache.camel:camel-yaml-dsl" }
 
 [bundles]
 
