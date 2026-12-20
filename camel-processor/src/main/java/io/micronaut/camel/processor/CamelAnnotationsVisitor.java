@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.processor;
 
+import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.inject.ast.ClassElement;
@@ -33,7 +34,9 @@ import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ObjectDef;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.annotation.Annotation;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -121,7 +124,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             ConverterGenerator.converterLoader(element, context).ifPresent(loader -> write(loader, element, context));
         }
         // the factory is written while the class is visited: KSP elements are not valid once the round ends
-        Map<String, ClassElement> types = injectedTypes(element);
+        Map<String, ClassElement> types = injectedTypes(element, context);
         if (types.isEmpty()) {
             return;
         }
@@ -197,7 +200,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             context.warn("@BindToRegistry on a method is not supported: annotate the method with @Singleton in a @Factory", element);
             return;
         }
-        if (isAccessorOfAnnotatedField(element) || element.getOwningType().isRecord() && element.getParameters().length == 0) {
+        if (isAccessorOfAnnotatedField(element, context) || element.getOwningType().isRecord() && element.getParameters().length == 0) {
             // a Kotlin property, whose field is the injection point, or the accessor of a record component
             return;
         }
@@ -241,10 +244,11 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
 
     /**
      * @param element A class
+     * @param context The visitor context
      * @return The types of its {@code @EndpointInject} and {@code @Produce} injection points, with their
      * type arguments, by {@link InjectionFactoryGenerator#typeKey(ClassElement)}
      */
-    private static Map<String, ClassElement> injectedTypes(ClassElement element) {
+    private static Map<String, ClassElement> injectedTypes(ClassElement element, VisitorContext context) {
         Map<String, ClassElement> types = new LinkedHashMap<>();
         if (!element.isRecord()) {
             for (FieldElement field : element.getEnclosedElements(ElementQuery.ALL_FIELDS.onlyDeclared())) {
@@ -256,7 +260,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyDeclared())) {
             ParameterElement[] parameters = method.getParameters();
             if (isEndpointInjection(method) && parameters.length == 1 && !method.hasDeclaredAnnotation(CONSUME)
-                && !isAccessorOfAnnotatedField(method)) {
+                && !isAccessorOfAnnotatedField(method, context)) {
                 addType(parameters[0].getGenericType(), types);
             }
             addParameterTypes(parameters, types);
@@ -280,10 +284,16 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
     }
 
     /**
-     * @param method A method
-     * @return Whether it is the setter or getter of a property whose field carries a Camel annotation
+     * @param method  A method
+     * @param context The visitor context
+     * @return Whether it is the setter or getter that Kotlin generates for a property whose field carries a Camel
+     * annotation, and that has the annotations of the property, if any: the field is then the injection point. An
+     * accessor that Java declares, or whose annotations differ, is an injection point of its own
      */
-    private static boolean isAccessorOfAnnotatedField(MethodElement method) {
+    private static boolean isAccessorOfAnnotatedField(MethodElement method, VisitorContext context) {
+        if (context.getLanguage() != VisitorContext.Language.KOTLIN) {
+            return false;
+        }
         String name = method.getName();
         int parameters = method.getParameters().length;
         String property;
@@ -295,8 +305,21 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             return false;
         }
         return method.getOwningType().getEnclosedElements(ElementQuery.ALL_FIELDS.onlyDeclared().named(property)).stream()
-            .anyMatch(field -> isEndpointInjection(field) || field.hasDeclaredAnnotation(BEAN_INJECT)
-                || field.hasDeclaredAnnotation(PROPERTY_INJECT));
+            .anyMatch(field -> (isEndpointInjection(field) || field.hasDeclaredAnnotation(BEAN_INJECT)
+                || field.hasDeclaredAnnotation(PROPERTY_INJECT)) && sameCamelAnnotations(method, field));
+    }
+
+    /**
+     * @return Whether every Camel injection annotation of the accessor is the one of the field
+     */
+    private static boolean sameCamelAnnotations(MethodElement accessor, FieldElement field) {
+        for (String annotation : List.of(ENDPOINT_INJECT, PRODUCE, BEAN_INJECT, PROPERTY_INJECT)) {
+            AnnotationValue<Annotation> value = accessor.getDeclaredAnnotation(annotation);
+            if (value != null && !value.equals(field.getDeclaredAnnotation(annotation))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void visitParameters(ParameterElement[] parameters, ClassElement owningType, VisitorContext context) {

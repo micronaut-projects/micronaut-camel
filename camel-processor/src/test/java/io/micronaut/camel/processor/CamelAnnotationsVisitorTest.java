@@ -74,6 +74,7 @@ class CamelAnnotationsVisitorTest {
         assertTrue(factory.contains("@Factory"), factory);
         assertTrue(factory.contains("@CamelInject(\n      owner = \"test.OrderService\"\n  )"), factory);
         assertTrue(factory.contains("@Secondary"), factory);
+        assertTrue(factory.contains("@CamelInternal"), factory);
         assertTrue(factory.contains("public Endpoint inject0(InjectionPoint<?> injectionPoint, CamelContext camelContext)"), factory);
         assertTrue(factory.contains("public ProducerTemplate inject1("), factory);
         assertTrue(factory.contains("CamelInjections.inject(org.apache.camel.Endpoint.class, injectionPoint, camelContext)"), factory);
@@ -110,6 +111,7 @@ class CamelAnnotationsVisitorTest {
         assertTrue(loader.contains("this.addConverter(registry, java.lang.String.class, java.lang.Integer.class, false, 0);"), loader);
         assertTrue(loader.contains("this.addConverter(registry, byte[].class, java.lang.String.class, false, 1);"), loader);
         assertTrue(loader.contains("private final MoneyConverters converters = new test.MoneyConverters();"), loader);
+        assertTrue(loader.contains("GeneratedTypeConverterLoader.initialize(this.converters, registry);"), loader);
         assertTrue(loader.contains("MoneyConverters.toCents((String) value)"), loader);
         assertTrue(loader.contains("this.converters.toText((byte[]) value, exchange)"), loader);
     }
@@ -304,6 +306,63 @@ class CamelAnnotationsVisitorTest {
         assertEquals("${shop.url:http://localhost}", CamelAnnotationsVisitor.propertyPlaceholder("shop.url", "http://localhost"));
         assertNull(CamelAnnotationsVisitor.propertyPlaceholder("shop.region", "a}b:c"));
         assertNull(CamelAnnotationsVisitor.propertyPlaceholder("shop.region", "${other}"));
+    }
+
+    @Test
+    void nestedClassesAndClassesWithUnderscoresGetDistinctNames() {
+        Map<String, String> sources = generate("test.Shop", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Endpoint;
+            import org.apache.camel.EndpointInject;
+
+            class Shop {
+
+                @Singleton
+                static class Orders {
+                    @EndpointInject("direct:nested")
+                    Endpoint endpoint;
+                }
+            }
+
+            @Singleton
+            class Shop_Orders {
+                @EndpointInject("direct:top-level")
+                Endpoint endpoint;
+            }
+            """);
+
+        assertTrue(sources.containsKey("Shop_0OrdersCamelInjections.java"), sources.keySet()::toString);
+        assertTrue(sources.containsKey("Shop_1OrdersCamelInjections.java"), sources.keySet()::toString);
+        assertTrue(sources.get("Shop_0OrdersCamelInjections.java").contains("owner = \"test.Shop$Orders\""), sources.keySet()::toString);
+    }
+
+    @Test
+    void anExplicitJavaSetterIsAnInjectionPointOfItsOwn() {
+        Map<String, String> sources = generate("test.Orders", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Endpoint;
+            import org.apache.camel.EndpointInject;
+            import org.apache.camel.ProducerTemplate;
+
+            @Singleton
+            class Orders {
+
+                @EndpointInject("direct:a")
+                Endpoint orders;
+
+                @EndpointInject("direct:b")
+                public void setOrders(ProducerTemplate template) {
+                }
+            }
+            """);
+
+        String factory = sources.get("OrdersCamelInjections.java");
+        assertTrue(factory.contains("public Endpoint inject0("), factory);
+        assertTrue(factory.contains("public ProducerTemplate inject1("), factory);
     }
 
     private static Map<String, String> generate(String className, String source) {

@@ -49,6 +49,7 @@ final class InjectionFactoryGenerator {
     private static final ClassTypeDef CAMEL_INJECTIONS = ClassTypeDef.of("io.micronaut.camel.inject.CamelInjections");
     private static final TypeDef INJECTION_POINT = TypeDef.parameterized(ClassTypeDef.of("io.micronaut.inject.InjectionPoint"), TypeDef.wildcard());
     private static final ClassTypeDef CAMEL_CONTEXT = ClassTypeDef.of("org.apache.camel.CamelContext");
+    private static final ClassTypeDef CAMEL_INTERNAL = ClassTypeDef.of("io.micronaut.camel.registry.CamelInternal");
 
     private InjectionFactoryGenerator() {
     }
@@ -64,11 +65,24 @@ final class InjectionFactoryGenerator {
     /**
      * @param owner  The class that the type is generated for
      * @param suffix The suffix of the name, such as {@code CamelInjections}
-     * @return The simple name of a type generated for the class, in its package
+     * @return The simple name of a type generated for the class, in its package: the name of the class in the package,
+     * with {@code _} written {@code _1} and the separator of a nested class {@code _0}, so that a nested class, such as
+     * {@code Shop.Orders}, and a class whose name has an underscore, such as {@code Shop_Orders}, get distinct names
      */
     static String generatedName(ClassElement owner, String suffix) {
         String name = owner.getName().substring(owner.getPackageName().isEmpty() ? 0 : owner.getPackageName().length() + 1);
-        return name.replace('$', '_').replace('.', '_') + suffix;
+        StringBuilder generated = new StringBuilder(name.length() + suffix.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '_') {
+                generated.append("_1");
+            } else if (c == '$' || c == '.') {
+                generated.append("_0");
+            } else {
+                generated.append(c);
+            }
+        }
+        return generated.append(suffix).toString();
     }
 
     /**
@@ -147,6 +161,9 @@ final class InjectionFactoryGenerator {
             builder.addMethod(MethodDef.builder("inject" + index++)
                 .addModifiers(Modifier.PUBLIC)
                 .addAnnotation(Prototype.class)
+                // not in Camel's registry: Camel looks up endpoints by type, as findByTypeWithName(Endpoint.class) does, and
+                // would create this bean without the injection point that names its URI
+                .addAnnotation(CAMEL_INTERNAL)
                 // only for the qualified injection points: never a candidate for an unqualified one
                 .addAnnotation(Secondary.class)
                 // exposed as its own type only, so that the bean of a subtype, such as MockEndpoint,

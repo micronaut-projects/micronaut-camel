@@ -16,6 +16,7 @@
 package io.micronaut.camel.convert;
 
 import io.micronaut.core.annotation.Internal;
+import org.apache.camel.CamelContextAware;
 import org.apache.camel.Exchange;
 import org.apache.camel.spi.TypeConverterLoader;
 import org.apache.camel.spi.TypeConverterRegistry;
@@ -44,11 +45,44 @@ public abstract class GeneratedTypeConverterLoader implements TypeConverterLoade
      * @param index     The index of the method, passed to {@link #convert(int, Exchange, Object)}
      */
     protected final void addConverter(TypeConverterRegistry registry, Class<?> from, Class<?> to, boolean allowNull, int index) {
+        add(registry, from, to, allowNull, index, false);
+    }
+
+    /**
+     * Registers a converter method that needs the exchange, such as a Kotlin function whose exchange parameter is not
+     * nullable: a value converted without an exchange is not converted by the method, which is not called.
+     *
+     * @param registry  The registry
+     * @param from      The source type
+     * @param to        The target type
+     * @param allowNull Whether the method can convert to {@code null}, as {@code @Converter(allowNull = true)}
+     * @param index     The index of the method, passed to {@link #convert(int, Exchange, Object)} with an exchange
+     */
+    protected final void addExchangeConverter(TypeConverterRegistry registry, Class<?> from, Class<?> to, boolean allowNull, int index) {
+        add(registry, from, to, allowNull, index, true);
+    }
+
+    private void add(TypeConverterRegistry registry, Class<?> from, Class<?> to, boolean allowNull, int index, boolean exchangeRequired) {
         registry.addTypeConverter(to, from, new SimpleTypeConverter(allowNull, (type, exchange, value) -> {
+            if (exchangeRequired && exchange == null) {
+                // not converted: Camel tries the other converters
+                return null;
+            }
             Object answer = convert(index, exchange, value);
             // Camel tells a null that a converter allows from a missing conversion by Void
             return allowNull && answer == null ? Void.class : answer;
         }));
+    }
+
+    /**
+     * Gives the Camel context of the registry to the instance whose methods convert, if it is {@link CamelContextAware},
+     * as the type converter loaders that Camel generates do.
+     *
+     * @param converters The instance whose methods convert
+     * @param registry   The registry
+     */
+    protected static void initialize(Object converters, TypeConverterRegistry registry) {
+        CamelContextAware.trySetCamelContext(converters, registry.getCamelContext());
     }
 
     /**

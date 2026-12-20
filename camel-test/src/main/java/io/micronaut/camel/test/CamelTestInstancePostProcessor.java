@@ -33,22 +33,24 @@ import org.apache.camel.impl.engine.SubscribeMethodProcessor;
 import org.apache.camel.spi.CamelBeanPostProcessor;
 import org.apache.camel.support.PluginHelper;
 import org.apache.camel.support.service.ServiceHelper;
-import org.jspecify.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Applies Camel's bean post-processor to a test instance marked with {@link CamelPostProcess}, as
  * Groovy tests are: Micronaut Test injects test instances without creating them as beans.
  *
- * <p>An instance is processed once, before its first test, so a test class whose instance is shared
- * by its tests does not subscribe its {@code @Consume} methods twice. When a test framework creates
- * an instance per test, as Spock does, the services that Camel created for the previous instance,
- * such as the consumers of its {@code @Consume} methods, are stopped and removed first, so that the
- * consumers of the new instance can take over their endpoints.</p>
+ * <p>An instance is processed before its test, once however many of its tests run at the same time, and the services
+ * that Camel created for it, such as the consumers of its {@code @Consume} methods and its producer templates, are
+ * stopped and removed after its last running test, so that the consumers of the next instance, as Spock creates one
+ * per feature, can take over their endpoints. Camel adds the {@code @Consume} methods of an instance to the consumer
+ * of an endpoint that another instance created: a service is therefore released once every instance processed
+ * while it existed has finished, so that features that run at the same time keep their services.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -60,8 +62,10 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
 
     private final BeanContext beanContext;
     private final BeanProvider<CamelContext> camelContext;
-    private @Nullable Object processedInstance;
-    private List<Object> processedServices = List.of();
+    // the processed instances that have tests running, with their number of running tests
+    private final Map<Object, Integer> running = new IdentityHashMap<>();
+    // the services that Camel created for the processed instances, with the instances that may use them
+    private final Map<Object, Set<Object>> services = new IdentityHashMap<>();
 
     /**
      * @param beanContext  The bean context
@@ -75,42 +79,81 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
     @Override
     public synchronized void beforeTestExecution(TestContext testContext) throws Exception {
         Object testInstance = testContext.getTestInstance();
-        if (testInstance == null || testInstance == processedInstance || !isMarked(testInstance)) {
+        if (testInstance == null || !isMarked(testInstance)) {
+            return;
+        }
+        Integer tests = running.get(testInstance);
+        if (tests != null) {
+            running.put(testInstance, tests + 1);
             return;
         }
         CamelContext context = camelContext.get();
-        releaseProcessedInstance(context);
         Set<Object> servicesBefore = services(context);
         String name = testInstance.getClass().getName();
         CamelBeanPostProcessor postProcessor = PluginHelper.getBeanPostProcessor(context);
         Object processed = postProcessor.postProcessBeforeInitialization(testInstance, name);
         postProcessor.postProcessAfterInitialization(processed, name);
-        processedInstance = testInstance;
-        processedServices = services(context).stream()
-            .filter(service -> !servicesBefore.contains(service) && isInjectionService(service))
-            .toList();
+        running.put(testInstance, 1);
+        // the instance may have added its methods to the consumers of the running instances
+        for (Set<Object> users : services.values()) {
+            users.add(testInstance);
+        }
+        for (Object service : services(context)) {
+            if (!servicesBefore.contains(service) && isInjectionService(service)) {
+                Set<Object> users = Collections.newSetFromMap(new IdentityHashMap<>());
+                users.add(testInstance);
+                services.put(service, users);
+            }
+        }
+    }
+
+    @Override
+    public synchronized void afterTestExecution(TestContext testContext) throws Exception {
+        Object testInstance = testContext.getTestInstance();
+        Integer tests = testInstance != null ? running.get(testInstance) : null;
+        if (tests == null) {
+            return;
+        }
+        if (tests > 1) {
+            running.put(testInstance, tests - 1);
+        } else {
+            release(testInstance);
+        }
     }
 
     @Override
     public synchronized void afterTestClass(TestContext testContext) throws Exception {
-        if (processedInstance != null) {
-            releaseProcessedInstance(camelContext.get());
+        // the instances of the class whose tests did not finish, such as when a test framework skipped a callback
+        for (Object instance : List.copyOf(running.keySet())) {
+            if (instance.getClass() == testContext.getTestClass()) {
+                release(instance);
+            }
         }
     }
 
     /**
-     * Stops and removes the services that Camel created for the last processed test instance.
+     * Stops and removes the services that Camel created for a test instance that no other running instance may use.
      *
-     * @param context The Camel context
+     * @param testInstance The test instance
      * @throws Exception if a service fails to stop
      */
-    private void releaseProcessedInstance(CamelContext context) throws Exception {
-        for (Object service : processedServices) {
-            context.removeService(service);
-            ServiceHelper.stopAndShutdownService(service);
+    private void release(Object testInstance) throws Exception {
+        running.remove(testInstance);
+        CamelContext context = null;
+        for (Iterator<Map.Entry<Object, Set<Object>>> entries = services.entrySet().iterator(); entries.hasNext(); ) {
+            Map.Entry<Object, Set<Object>> entry = entries.next();
+            Object service = entry.getKey();
+            Set<Object> users = entry.getValue();
+            users.remove(testInstance);
+            if (users.isEmpty()) {
+                entries.remove();
+                if (context == null) {
+                    context = camelContext.get();
+                }
+                context.removeService(service);
+                ServiceHelper.stopAndShutdownService(service);
+            }
         }
-        processedServices = List.of();
-        processedInstance = null;
     }
 
     /**

@@ -24,10 +24,13 @@ import jakarta.inject.Singleton
 import org.apache.camel.CamelContext
 import org.apache.camel.Converter
 import org.apache.camel.Endpoint
+import org.apache.camel.Exchange
 import org.apache.camel.EndpointInject
 import org.apache.camel.Produce
 import org.apache.camel.component.mock.MockEndpoint
+import org.apache.camel.support.DefaultExchange
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -64,12 +67,36 @@ class GeneratedSourcesTest {
         assertEquals(Shout("hi!"), camelContext.typeConverter.mandatoryConvertTo(Shout::class.java, "hi"))
     }
 
+    @Test
+    fun aConverterWithANonNullExchangeIsOnlyUsedWithAnExchange() {
+        val exchange = DefaultExchange(camelContext)
+
+        assertEquals(Tagged("a:" + exchange.exchangeId), camelContext.typeConverter.mandatoryConvertTo(Tagged::class.java, exchange, "a"))
+        assertNull(camelContext.typeConverter.convertTo(Tagged::class.java, "a"), "not converted without an exchange")
+        assertEquals(Labelled("a:false"), camelContext.typeConverter.mandatoryConvertTo(Labelled::class.java, "a"))
+        assertEquals(Labelled("a:true"), camelContext.typeConverter.mandatoryConvertTo(Labelled::class.java, exchange, "a"))
+    }
+
     interface Shouter {
         fun shout(text: String)
     }
 }
 
 data class Shout(val text: String)
+
+data class Tagged(val text: String)
+
+data class Labelled(val text: String)
+
+@Converter
+class ExchangeConverters {
+
+    @Converter
+    fun toTagged(text: String, exchange: Exchange): Tagged = Tagged(text + ":" + exchange.exchangeId)
+
+    @Converter
+    fun toLabelled(text: String, exchange: Exchange?): Labelled = Labelled(text + ":" + (exchange != null))
+}
 
 @Singleton
 @Requires(property = "spec.name", value = "GeneratedSourcesTest")

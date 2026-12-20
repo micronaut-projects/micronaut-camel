@@ -136,16 +136,21 @@ final class ConverterGenerator {
             }
         }
 
+        FieldDef converterInstance = converters;
         builder.addMethod(MethodDef.builder("load")
             .addModifiers(Modifier.PUBLIC)
             .overrides()
             .addParameter("registry", REGISTRY)
             .build((aThis, params) -> {
                 List<StatementDef> statements = new ArrayList<>();
+                if (converterInstance != null) {
+                    // as Camel's loaders do: a CamelContextAware converter gets the context before it converts
+                    statements.add(LOADER.invokeStatic("initialize", TypeDef.VOID, aThis.field(converterInstance), params.get(0)));
+                }
                 for (int i = 0; i < methods.size(); i++) {
                     MethodElement method = methods.get(i);
                     boolean allowNull = method.booleanValue(CamelAnnotationsVisitor.CONVERTER, "allowNull").orElse(false);
-                    statements.add(aThis.invoke("addConverter", TypeDef.VOID, params.get(0),
+                    statements.add(aThis.invoke(requiresExchange(method, context) ? "addExchangeConverter" : "addConverter", TypeDef.VOID, params.get(0),
                         classOf(method.getParameters()[0].getType()),
                         classOf(method.getReturnType()),
                         ExpressionDef.constant(allowNull),
@@ -170,7 +175,8 @@ final class ConverterGenerator {
                     List<ExpressionDef> arguments = new ArrayList<>();
                     arguments.add(params.get(2).cast(boxed(typeOf(method.getParameters()[0].getType()))));
                     if (method.getParameters().length == 2) {
-                        arguments.add(params.get(1));
+                        // registered so that it is only called with an exchange
+                        arguments.add(requiresExchange(method, context) ? params.get(1).cast(EXCHANGE) : params.get(1));
                     }
                     TypeDef returnType = typeOf(method.getReturnType());
                     ExpressionDef call = method.isStatic() || instance == null
@@ -183,6 +189,17 @@ final class ConverterGenerator {
                 return StatementDef.multi(statements);
             }));
         return Optional.of(builder.build());
+    }
+
+    /**
+     * @param method  A converter method
+     * @param context The visitor context
+     * @return Whether it needs the exchange: a Kotlin function whose exchange parameter is not nullable, which the
+     * loader does not call without an exchange
+     */
+    private static boolean requiresExchange(MethodElement method, VisitorContext context) {
+        ParameterElement[] parameters = method.getParameters();
+        return parameters.length == 2 && context.getLanguage() == VisitorContext.Language.KOTLIN && !parameters[1].isNullable();
     }
 
     /**
