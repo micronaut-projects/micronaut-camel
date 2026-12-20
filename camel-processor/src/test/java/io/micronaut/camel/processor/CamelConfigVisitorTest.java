@@ -68,8 +68,9 @@ class CamelConfigVisitorTest {
         String component = sources.get("RequiresCamelAws2S3.java");
         assertTrue(component.contains("public @interface RequiresCamelAws2S3"), component);
         assertTrue(component.contains("resources = \"classpath:META-INF/services/org/apache/camel/component/aws2-s3\""), component);
-        assertTrue(component.contains("property = \"camel.component.aws2-s3.enabled\""), component);
-        assertTrue(component.contains("notEquals = \"false\""), component);
+        assertTrue(component.contains("@CamelExtension("), component);
+        assertTrue(component.contains("group = \"camel.component\""), component);
+        assertTrue(component.contains("name = \"aws2-s3\""), component);
 
         String dataFormat = sources.get("RequiresCamelJacksonDataFormat.java");
         assertTrue(dataFormat.contains("classpath:META-INF/services/org/apache/camel/dataformat/jackson"), dataFormat);

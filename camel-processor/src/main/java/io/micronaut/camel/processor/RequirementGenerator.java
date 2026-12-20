@@ -34,13 +34,16 @@ import javax.lang.model.element.Modifier;
  * Generates the requirement annotation of a Camel component, data format or language, such as
  * {@code @RequiresCamelKafka}. It bundles the conditions under which a bean that integrates with
  * the extension applies: the extension is on the classpath, and it is not disabled with
- * {@code camel.component.<name>.enabled=false}.
+ * {@code camel.component.<name>.enabled=false} or, when that is not set, with the switch of its group,
+ * such as {@code camel.component.enabled=false}, as camel-main decides.
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
 @Internal
 final class RequirementGenerator {
+
+    private static final String CAMEL_EXTENSION = "io.micronaut.camel.requires.CamelExtension";
 
     private RequirementGenerator() {
     }
@@ -65,9 +68,10 @@ final class RequirementGenerator {
             AnnotationDef.builder(Requires.class)
                 .addMember("resources", kind.serviceResource(name))
                 .build(),
-            AnnotationDef.builder(Requires.class)
-                .addMember("property", kind.prefix(name) + ".enabled")
-                .addMember("notEquals", "false")
+            // camel-main's switches: the extension's own, or else the one of its group
+            AnnotationDef.builder(ClassTypeDef.of(CAMEL_EXTENSION))
+                .addMember("group", kind.group())
+                .addMember("name", name)
                 .build()
         );
     }
@@ -79,7 +83,8 @@ final class RequirementGenerator {
             .addModifiers(Modifier.PUBLIC)
             .addJavadoc("Requires the Camel " + Names.javadoc(model.getTitle()) + " " + kind.description()
                 + " (" + Names.code(model.getGroupId() + ":" + model.getArtifactId()) + ") on the classpath, and not disabled with "
-                + Names.code(kind.prefix(name) + ".enabled=false") + ".")
+                + Names.code(kind.prefix(name) + ".enabled=false") + " or, when that is not set, with "
+                + Names.code(kind.group() + ".enabled=false") + ".")
             .addAnnotation(Documented.class)
             .addAnnotation(AnnotationDef.builder(Retention.class)
                 .addMember("value", ClassTypeDef.of(RetentionPolicy.class).getStaticField("RUNTIME", ClassTypeDef.of(RetentionPolicy.class)))

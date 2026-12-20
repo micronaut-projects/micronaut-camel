@@ -22,6 +22,8 @@ import org.apache.camel.tooling.model.BaseOptionModel;
 import org.apache.camel.tooling.model.ComponentModel;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The kinds of Camel extension the catalog describes, mirroring
@@ -36,6 +38,20 @@ enum CamelKind {
     COMPONENT("component", "Component", "component"),
     DATAFORMAT("dataformat", "DataFormat", "data format"),
     LANGUAGE("language", "Language", "language");
+
+    /**
+     * The options of each language that camel-main can set on the language itself. The catalog
+     * describes the attributes of an expression in a route, and camel-main fails on those the language
+     * does not have, so only the attributes that match a setter of the language with a simple type are
+     * configuration of the language. A language that is not listed has none.
+     */
+    private static final Map<String, Set<String>> LANGUAGE_OPTIONS = Map.of(
+        "bean", Set.of("validate"),
+        "java", Set.of("preCompile", "singleQuotes"),
+        "joor", Set.of("preCompile", "singleQuotes"),
+        "jsonpath", Set.of("suppressExceptions", "allowSimple", "allowEasyPredicate", "writeAsString", "unpackArray"),
+        "wasm", Set.of("module"),
+        "xpath", Set.of("saxon", "threadSafety", "logNamespaces", "preCompile"));
 
     private final String path;
     private final String typeSuffix;
@@ -59,6 +75,14 @@ enum CamelKind {
      */
     String description() {
         return description;
+    }
+
+    /**
+     * @return The configuration group of the kind, such as {@code camel.component}, under which camel-main
+     * reads the switch that disables all extensions of the kind
+     */
+    String group() {
+        return "camel." + path;
     }
 
     /**
@@ -100,6 +124,10 @@ enum CamelKind {
     List<? extends BaseOptionModel> options(ArtifactModel<?> model) {
         if (model instanceof ComponentModel componentModel) {
             return componentModel.getComponentOptions();
+        }
+        if (this == LANGUAGE) {
+            Set<String> languageOptions = LANGUAGE_OPTIONS.getOrDefault(model.getName(), Set.of());
+            return model.getOptions().stream().filter(option -> languageOptions.contains(option.getName())).toList();
         }
         return model.getOptions().stream().filter(option -> !"id".equals(option.getName())).toList();
     }

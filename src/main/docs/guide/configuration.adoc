@@ -23,11 +23,27 @@ The `micronaut-camel-core` module documents the `camel.main.*` options and Camel
 
 dependency:io.micronaut.camel:micronaut-camel-components[]
 
-Both are generated from the Camel catalog at build time. Camel itself still applies the options, so `micronaut-camel-components` is optional: the options work without it. It adds a configuration bean per component, data format and language, each only active when one of its options is set.
+Both are generated from the Camel catalog at build time. `micronaut-camel-components` leaves out the extensions that need Spring Boot, `spring-batch`, `spring-ws` and the `spring-ai-*` components, so it doesn't complete their options. Camel itself still applies the options, so `micronaut-camel-components` is optional: the options work without it. It adds a configuration bean per component, data format and language, each only active when one of its options is set.
 
 === Requiring a Camel component
 
-For every Camel component, data format and language, `micronaut-camel-core` has a requirement annotation in the `io.micronaut.camel.requires` package, such as `@RequiresCamelKafka`, `@RequiresCamelJacksonDataFormat` or `@RequiresCamelJsonpathLanguage`. A bean annotated with one is only created when the Camel extension is on the classpath and not disabled with `camel.component.<name>.enabled=false`:
+For every Camel component, data format and language, `micronaut-camel-core` has a requirement annotation in the `io.micronaut.camel.requires` package, such as `@RequiresCamelKafka`, `@RequiresCamelJacksonDataFormat` or `@RequiresCamelJsonpathLanguage`. A bean annotated with one is only created when the Camel extension is on the classpath and not disabled. The switch that disables an extension depends on its kind, as in Camel Main:
+
+[configuration]
+----
+camel:
+  component:
+    seda:
+      enabled: false
+  dataformat:
+    jackson:
+      enabled: false
+  language:
+    jsonpath:
+      enabled: false
+----
+
+When an extension's own switch is not set, the switch of its kind applies, such as `camel.component.enabled=false` for all components, and an extension's own switch set to `true` enables it again:
 
 snippet::io.micronaut.camel.docs.configuration.QueueMonitor[tags="bean", indent=0, title="A bean that requires the SEDA component"]
 

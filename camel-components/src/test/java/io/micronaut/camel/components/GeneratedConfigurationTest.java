@@ -23,9 +23,14 @@ import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.component.seda.SedaComponent;
+import org.apache.camel.jsonpath.JsonPathLanguage;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -83,6 +88,54 @@ class GeneratedConfigurationTest {
             "spec.name", "GeneratedConfigurationTest",
             "camel.component.seda.enabled", "false"))) {
             assertFalse(context.containsBean(SedaIntegration.class));
+        }
+    }
+
+    @Test
+    void languageOptionsAreTheOnesCamelBinds() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "spec.name", "GeneratedConfigurationTest",
+            "camel.language.jsonpath.suppress-exceptions", "true",
+            "camel.language.jsonpath.write-as-string", "true"))) {
+
+            JsonpathLanguageConfiguration configuration = context.getBean(JsonpathLanguageConfiguration.class);
+            assertEquals(Boolean.TRUE, configuration.getSuppressExceptions());
+            assertEquals(Boolean.TRUE, configuration.getWriteAsString());
+
+            // camel-main fails on an option the language does not have, so each one is applied
+            JsonPathLanguage jsonPath = (JsonPathLanguage) context.getBean(CamelContext.class).resolveLanguage("jsonpath");
+            assertTrue(jsonPath.isSuppressExceptions());
+            assertTrue(jsonPath.isWriteAsString());
+        }
+        // the attributes of an expression in a route are not options of the language
+        assertEquals(Set.of("SuppressExceptions", "AllowSimple", "AllowEasyPredicate", "WriteAsString", "UnpackArray", "Enabled"),
+            properties(JsonpathLanguageConfiguration.class));
+        assertEquals(Set.of("Saxon", "ThreadSafety", "LogNamespaces", "PreCompile", "Enabled"),
+            properties(XpathLanguageConfiguration.class));
+        assertEquals(Set.of("Enabled"), properties(SimpleLanguageConfiguration.class));
+    }
+
+    private static Set<String> properties(Class<?> configuration) {
+        return Arrays.stream(configuration.getDeclaredMethods())
+            .map(Method::getName)
+            .filter(name -> name.startsWith("get"))
+            .map(name -> name.substring(3))
+            .collect(Collectors.toSet());
+    }
+
+    @Test
+    void requirementAnnotationsFollowTheSwitchOfTheGroup() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "spec.name", "GeneratedConfigurationTest",
+            "camel.component.enabled", "false"))) {
+            assertFalse(context.containsBean(SedaIntegration.class));
+        }
+        // the switch of the component wins over the switch of its group, as in camel-main
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "spec.name", "GeneratedConfigurationTest",
+            "camel.component.enabled", "false",
+            "camel.component.seda.enabled", "true"))) {
+            assertTrue(context.containsBean(SedaIntegration.class));
         }
     }
 
