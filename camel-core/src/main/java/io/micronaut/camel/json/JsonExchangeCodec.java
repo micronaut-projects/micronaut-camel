@@ -15,26 +15,34 @@
  */
 package io.micronaut.camel.json;
 
+import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.beans.BeanIntrospector;
+import io.micronaut.core.reflect.ClassUtils;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.json.tree.JsonNode;
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Endpoint;
 import org.apache.camel.Exchange;
+import org.apache.camel.ExchangePattern;
 import org.apache.camel.Message;
 import org.apache.camel.support.DefaultExchange;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -42,6 +50,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -58,7 +67,6 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -71,15 +79,24 @@ import java.util.function.Supplier;
  * their types. A value can be:</p>
  * <ul>
  *     <li>a JDK value type: strings, numbers, booleans, characters, {@code byte[]}, {@link UUID},
- *     {@link Date} and the {@code java.time} types</li>
- *     <li>a type introspected at compile time, such as a {@code @Serdeable} type with Micronaut
- *     Serialization</li>
+ *     {@link Date}, {@link Timestamp} and the {@code java.time} types</li>
+ *     <li>a type that Micronaut Serialization deserializes, introspected at compile time: a {@code @Serdeable}
+ *     ({@code @Serdeable.Deserializable}) type</li>
+ *     <li>a type of the {@value #ALLOWED_TYPES} list, such as an {@code @Introspected} type with
+ *     micronaut-jackson-databind</li>
  *     <li>a list, set or map with string keys of such values</li>
  * </ul>
  *
- * <p>Other types are never instantiated from the stored type names. The codec stores the exchange ID, the
- * body, the headers and the aggregation properties, like Camel's own codecs. Headers whose values cannot
- * be stored are left out, and a body that cannot be stored fails.</p>
+ * <p>Other types are never instantiated from the stored type names: the allowed types are indexed once, and an
+ * unknown type name fails without being looked up or remembered. The JSON read is bounded: at most
+ * {@value #MAX_SIZE} ({@value #DEFAULT_MAX_SIZE} bytes by default) and values nested at most {@value #MAX_DEPTH}
+ * ({@value #DEFAULT_MAX_DEPTH} by default) levels deep.</p>
+ *
+ * <p>The codec stores the exchange ID, the exchange pattern, the body, the headers, the variables and the
+ * aggregation properties, like Camel's own codecs. Headers and variables whose values cannot be stored are left
+ * out, and a body that cannot be stored fails. Sorted maps and sets keep their order, but are read back as
+ * {@link TreeMap} and {@link TreeSet} only when they use the natural order: those with a comparator are read back
+ * as {@link LinkedHashMap} and {@link LinkedHashSet}, in the order of the comparator.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -89,11 +106,37 @@ import java.util.function.Supplier;
 @Requires(beans = JsonMapper.class)
 public class JsonExchangeCodec {
 
+    /**
+     * The class names of the types, besides the JDK value types and the {@code @Serdeable} types, whose values
+     * are stored and read back.
+     */
+    public static final String ALLOWED_TYPES = "micronaut.camel.json.exchange-codec.allowed-types";
+    /**
+     * The maximum size in bytes of the JSON of an exchange that is read.
+     */
+    public static final String MAX_SIZE = "micronaut.camel.json.exchange-codec.max-size";
+    /**
+     * The maximum depth of the nested values of an exchange.
+     */
+    public static final String MAX_DEPTH = "micronaut.camel.json.exchange-codec.max-depth";
+    /**
+     * The default maximum size, 16 MiB.
+     */
+    public static final long DEFAULT_MAX_SIZE = 16L * 1024 * 1024;
+    /**
+     * The default maximum depth.
+     */
+    public static final int DEFAULT_MAX_DEPTH = 32;
+
     private static final Logger LOG = LoggerFactory.getLogger(JsonExchangeCodec.class);
 
+    private static final String DESERIALIZABLE = "io.micronaut.serde.annotation.Serdeable$Deserializable";
+
     private static final String EXCHANGE_ID = "exchangeId";
+    private static final String PATTERN = "pattern";
     private static final String BODY = "body";
     private static final String HEADERS = "headers";
+    private static final String VARIABLES = "variables";
     private static final String PROPERTIES = "properties";
     private static final String FROM_ENDPOINT = "fromEndpoint";
     private static final String TYPE = "type";
@@ -112,7 +155,7 @@ public class JsonExchangeCodec {
     private static final Map<String, Class<?>> VALUE_TYPES = valueTypes(
         String.class, Boolean.class, Character.class, Byte.class, Short.class, Integer.class, Long.class,
         Float.class, Double.class, BigInteger.class, BigDecimal.class, byte[].class, UUID.class, Date.class,
-        Instant.class, LocalDate.class, LocalTime.class, LocalDateTime.class, OffsetDateTime.class,
+        Timestamp.class, Instant.class, LocalDate.class, LocalTime.class, LocalDateTime.class, OffsetDateTime.class,
         ZonedDateTime.class, Duration.class
     );
 
@@ -129,20 +172,62 @@ public class JsonExchangeCodec {
     );
 
     private final JsonMapper jsonMapper;
-    private final Map<String, Optional<Class<?>>> introspectedTypes = new ConcurrentHashMap<>();
+    private final List<Class<?>> allowedTypes;
+    private final long maxSize;
+    private final int maxDepth;
+    // the deserializable types by name, indexed once, when first needed; misses are never remembered
+    private volatile @Nullable Map<String, Class<?>> typeIndex;
 
     /**
+     * A codec of the JDK value types and the {@code @Serdeable} types, with the default limits.
+     *
      * @param jsonMapper The JSON mapper
      */
     public JsonExchangeCodec(JsonMapper jsonMapper) {
+        this(jsonMapper, List.of(), DEFAULT_MAX_SIZE, DEFAULT_MAX_DEPTH);
+    }
+
+    /**
+     * @param jsonMapper   The JSON mapper
+     * @param allowedTypes The types, besides the JDK value types and the {@code @Serdeable} types, whose values are
+     *                     stored and read back
+     * @param maxSize      The maximum size in bytes of the JSON of an exchange that is read
+     * @param maxDepth     The maximum depth of the nested values of an exchange
+     */
+    public JsonExchangeCodec(JsonMapper jsonMapper, Collection<Class<?>> allowedTypes, long maxSize, int maxDepth) {
+        if (maxSize <= 0 || maxDepth <= 0) {
+            throw new IllegalArgumentException("The maximum size and depth must be positive");
+        }
         this.jsonMapper = jsonMapper;
+        this.allowedTypes = List.copyOf(allowedTypes);
+        this.maxSize = maxSize;
+        this.maxDepth = maxDepth;
+    }
+
+    /**
+     * The codec bean, configured with the {@value #ALLOWED_TYPES}, {@value #MAX_SIZE} and {@value #MAX_DEPTH}
+     * properties.
+     *
+     * @param jsonMapper   The JSON mapper
+     * @param allowedTypes The class names of the other types whose values are stored and read back
+     * @param maxSize      The maximum size in bytes of the JSON of an exchange that is read
+     * @param maxDepth     The maximum depth of the nested values of an exchange
+     */
+    @Inject
+    public JsonExchangeCodec(JsonMapper jsonMapper,
+                             @Property(name = ALLOWED_TYPES) @Nullable List<String> allowedTypes,
+                             @Property(name = MAX_SIZE) @Nullable Long maxSize,
+                             @Property(name = MAX_DEPTH) @Nullable Integer maxDepth) {
+        this(jsonMapper, classes(allowedTypes), maxSize != null ? maxSize : DEFAULT_MAX_SIZE,
+            maxDepth != null ? maxDepth : DEFAULT_MAX_DEPTH);
     }
 
     /**
      * Writes an exchange.
      *
      * @param exchange   The exchange
-     * @param allHeaders Whether to store the headers of any supported type, or only those of JDK value types
+     * @param allHeaders Whether to store the headers and variables of any supported type, or only those of JDK
+     *                   value types
      * @return The JSON
      * @throws IOException if the body cannot be stored
      */
@@ -151,10 +236,24 @@ public class JsonExchangeCodec {
     }
 
     /**
+     * Writes an exchange as a string, for the stores of strings.
+     *
+     * @param exchange   The exchange
+     * @param allHeaders Whether to store the headers and variables of any supported type, or only those of JDK
+     *                   value types
+     * @return The JSON
+     * @throws IOException if the body cannot be stored
+     */
+    public String encodeToString(Exchange exchange, boolean allHeaders) throws IOException {
+        return jsonMapper.writeValueAsString(Argument.of(JsonNode.class), toTree(exchange, allHeaders), StandardCharsets.UTF_8);
+    }
+
+    /**
      * Writes an exchange.
      *
      * @param exchange   The exchange
-     * @param allHeaders Whether to store the headers of any supported type, or only those of JDK value types
+     * @param allHeaders Whether to store the headers and variables of any supported type, or only those of JDK
+     *                   value types
      * @param out        The stream to write to
      * @throws IOException if the body cannot be stored
      */
@@ -168,63 +267,106 @@ public class JsonExchangeCodec {
      * @param camelContext The Camel context of the new exchange
      * @param data         The JSON
      * @return The exchange
-     * @throws IOException if the JSON cannot be read
+     * @throws IOException if the JSON cannot be read, is too large or holds types that are not allowed
      */
     public Exchange decode(CamelContext camelContext, byte[] data) throws IOException {
-        return fromTree(camelContext, jsonMapper.readValue(data, Argument.of(JsonNode.class)));
+        checkSize(data.length);
+        return read(camelContext, () -> jsonMapper.readValue(data, Argument.of(JsonNode.class)));
     }
 
     /**
      * Reads an exchange written by this codec.
      *
      * @param camelContext The Camel context of the new exchange
-     * @param in           The JSON
+     * @param json         The JSON
      * @return The exchange
-     * @throws IOException if the JSON cannot be read
+     * @throws IOException if the JSON cannot be read, is too large or holds types that are not allowed
      */
-    public Exchange decode(CamelContext camelContext, InputStream in) throws IOException {
-        return fromTree(camelContext, jsonMapper.readValue(in, Argument.of(JsonNode.class)));
+    public Exchange decode(CamelContext camelContext, String json) throws IOException {
+        // a char is at least one byte in UTF-8
+        checkSize(json.length());
+        return read(camelContext, () -> jsonMapper.readValue(json, Argument.of(JsonNode.class)));
     }
 
     /**
-     * Resolves a type name of the stored JSON to a type that may be read. By default, the JDK value types
-     * and the introspected types are allowed.
+     * Reads an exchange written by this codec. The stream is read up to the maximum size.
+     *
+     * @param camelContext The Camel context of the new exchange
+     * @param in           The JSON
+     * @return The exchange
+     * @throws IOException if the JSON cannot be read, is too large or holds types that are not allowed
+     */
+    public Exchange decode(CamelContext camelContext, InputStream in) throws IOException {
+        return read(camelContext, () -> jsonMapper.readValue(new BoundedInputStream(in, maxSize), Argument.of(JsonNode.class)));
+    }
+
+    /**
+     * Resolves a type name of the stored JSON to a type that may be read: a JDK value type, a
+     * {@code @Serdeable.Deserializable} type or an allowed type. Subclasses may allow more types, but should not
+     * instantiate arbitrary types from the stored names, and should not remember the names they do not allow.
      *
      * @param name The type name
      * @return The type, empty if values of the type may not be read
      */
     protected Optional<Class<?>> resolveType(String name) {
         Class<?> type = VALUE_TYPES.get(name);
-        if (type != null) {
-            return Optional.of(type);
+        if (type == null) {
+            type = typeIndex().get(name);
         }
-        return introspectedTypes.computeIfAbsent(name, n -> BeanIntrospector.SHARED
-            .findIntrospectedTypes(reference -> reference.isPresent() && reference.getName().equals(n))
-            .stream()
-            .findFirst());
+        return Optional.ofNullable(type);
     }
 
     /**
      * @param type A type
-     * @return Whether values of the type may be stored with all the headers or as the body
+     * @return Whether values of the type may be stored with all the headers or as the body, which are the types
+     * that {@link #resolveType(String)} reads back
      */
     protected boolean isSupported(Class<?> type) {
-        return VALUE_TYPES.containsKey(type.getName()) || BeanIntrospector.SHARED.findIntrospection(type).isPresent();
+        return resolveType(type.getName()).filter(resolved -> resolved == type).isPresent();
+    }
+
+    /**
+     * @return The {@code @Serdeable.Deserializable} and allowed types by name, indexed once
+     */
+    final Map<String, Class<?>> typeIndex() {
+        Map<String, Class<?>> index = typeIndex;
+        if (index == null) {
+            synchronized (this) {
+                index = typeIndex;
+                if (index == null) {
+                    Map<String, Class<?>> types = new HashMap<>();
+                    for (Class<?> type : BeanIntrospector.SHARED.findIntrospectedTypes(
+                        reference -> reference.isPresent() && reference.getAnnotationMetadata().hasStereotype(DESERIALIZABLE))) {
+                        types.put(type.getName(), type);
+                    }
+                    for (Class<?> type : allowedTypes) {
+                        types.put(type.getName(), type);
+                    }
+                    index = Map.copyOf(types);
+                    typeIndex = index;
+                }
+            }
+        }
+        return index;
     }
 
     private JsonNode toTree(Exchange exchange, boolean allHeaders) throws IOException {
         Map<String, JsonNode> root = new LinkedHashMap<>();
         root.put(EXCHANGE_ID, JsonNode.createStringNode(exchange.getExchangeId()));
+        root.put(PATTERN, JsonNode.createStringNode(exchange.getPattern().name()));
         Message message = exchange.getMessage();
         Object body = message.getBody();
-        JsonNode bodyNode = write(body, true);
+        JsonNode bodyNode = write(body, true, 0);
         if (bodyNode == null) {
             throw new IOException("The body of type " + body.getClass().getName() + " cannot be stored as JSON: "
-                + "use a JDK value type, a collection or a type introspected for serialization, such as a @Serdeable type");
+                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
         }
         root.put(BODY, bodyNode);
         if (message.hasHeaders()) {
             root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header"));
+        }
+        if (exchange.hasVariables()) {
+            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable"));
         }
         Map<String, Object> properties = new LinkedHashMap<>();
         for (String property : AGGREGATION_PROPERTIES) {
@@ -234,7 +376,8 @@ public class JsonExchangeCodec {
             }
         }
         if (!properties.isEmpty()) {
-            root.put(PROPERTIES, writeEntries(properties, false, "property"));
+            // a correlation key may be of a @Serdeable type
+            root.put(PROPERTIES, writeEntries(properties, true, "property"));
         }
         Endpoint from = exchange.getFromEndpoint();
         if (from != null) {
@@ -248,7 +391,7 @@ public class JsonExchangeCodec {
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             JsonNode node;
             try {
-                node = write(entry.getValue(), allTypes);
+                node = write(entry.getValue(), allTypes, 0);
             } catch (IOException | RuntimeException e) {
                 node = null;
             }
@@ -262,26 +405,30 @@ public class JsonExchangeCodec {
     }
 
     @SuppressWarnings("unchecked")
-    private @Nullable JsonNode write(@Nullable Object value, boolean allTypes) throws IOException {
+    private @Nullable JsonNode write(@Nullable Object value, boolean allTypes, int depth) throws IOException {
         if (value == null) {
             return JsonNode.nullNode();
+        }
+        if (depth >= maxDepth) {
+            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
         }
         if (value instanceof Map<?, ?> map) {
             Map<String, JsonNode> entries = new LinkedHashMap<>();
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                JsonNode node = entry.getKey() instanceof String key ? write(entry.getValue(), allTypes) : null;
+                JsonNode node = entry.getKey() instanceof String ? write(entry.getValue(), allTypes, depth + 1) : null;
                 if (node == null) {
                     return null;
                 }
                 entries.put((String) entry.getKey(), node);
             }
-            String type = value instanceof SortedMap<?, ?> ? TreeMap.class.getName() : LinkedHashMap.class.getName();
+            // a map sorted by a comparator, which is not stored, keeps its order as a linked map
+            String type = value instanceof SortedMap<?, ?> sorted && sorted.comparator() == null ? TreeMap.class.getName() : LinkedHashMap.class.getName();
             return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type), ENTRIES, JsonNode.createObjectNode(entries)));
         }
         if (value instanceof Collection<?> collection) {
             List<JsonNode> items = new ArrayList<>(collection.size());
             for (Object item : collection) {
-                JsonNode node = write(item, allTypes);
+                JsonNode node = write(item, allTypes, depth + 1);
                 if (node == null) {
                     return null;
                 }
@@ -294,6 +441,10 @@ public class JsonExchangeCodec {
             // as a string, which keeps the scale
             return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(value.toString())));
         }
+        if (value instanceof Timestamp timestamp) {
+            // as an instant, which keeps the nanoseconds
+            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(timestamp.toInstant().toString())));
+        }
         if (VALUE_TYPES.containsKey(type.getName()) || (allTypes && isSupported(type))) {
             JsonNode node = jsonMapper.writeValueToTree(Argument.of(type), value);
             return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, node));
@@ -302,8 +453,9 @@ public class JsonExchangeCodec {
     }
 
     private static String collectionType(Collection<?> collection) {
-        if (collection instanceof SortedSet<?>) {
-            return TreeSet.class.getName();
+        if (collection instanceof SortedSet<?> sorted) {
+            // a set sorted by a comparator, which is not stored, keeps its order as a linked set
+            return sorted.comparator() == null ? TreeSet.class.getName() : LinkedHashSet.class.getName();
         } else if (collection instanceof Set<?>) {
             return LinkedHashSet.class.getName();
         } else if (collection instanceof LinkedList<?>) {
@@ -321,18 +473,28 @@ public class JsonExchangeCodec {
         if (exchangeId != null && exchangeId.isString()) {
             exchange.setExchangeId(exchangeId.getStringValue());
         }
+        JsonNode pattern = root.get(PATTERN);
+        if (pattern != null && pattern.isString()) {
+            exchange.setPattern(pattern(pattern.getStringValue()));
+        }
         Message message = exchange.getMessage();
-        message.setBody(read(root.get(BODY)));
+        message.setBody(read(root.get(BODY), 0));
         JsonNode headers = root.get(HEADERS);
         if (headers != null) {
             for (Map.Entry<String, JsonNode> entry : headers.entries()) {
-                message.setHeader(entry.getKey(), read(entry.getValue()));
+                message.setHeader(entry.getKey(), read(entry.getValue(), 0));
+            }
+        }
+        JsonNode variables = root.get(VARIABLES);
+        if (variables != null) {
+            for (Map.Entry<String, JsonNode> entry : variables.entries()) {
+                exchange.setVariable(entry.getKey(), read(entry.getValue(), 0));
             }
         }
         JsonNode properties = root.get(PROPERTIES);
         if (properties != null) {
             for (Map.Entry<String, JsonNode> entry : properties.entries()) {
-                exchange.setProperty(entry.getKey(), read(entry.getValue()));
+                exchange.setProperty(entry.getKey(), read(entry.getValue(), 0));
             }
         }
         JsonNode from = root.get(FROM_ENDPOINT);
@@ -345,9 +507,21 @@ public class JsonExchangeCodec {
         return exchange;
     }
 
-    private @Nullable Object read(@Nullable JsonNode node) throws IOException {
+    private static ExchangePattern pattern(String name) throws IOException {
+        for (ExchangePattern pattern : ExchangePattern.values()) {
+            if (pattern.name().equals(name)) {
+                return pattern;
+            }
+        }
+        throw new IOException("Unknown exchange pattern: " + name);
+    }
+
+    private @Nullable Object read(@Nullable JsonNode node, int depth) throws IOException {
         if (node == null || node.isNull()) {
             return null;
+        }
+        if (depth >= maxDepth) {
+            throw new IOException("The stored values are nested more than " + maxDepth + " levels deep");
         }
         JsonNode typeNode = node.get(TYPE);
         if (typeNode == null || !typeNode.isString()) {
@@ -362,7 +536,7 @@ public class JsonExchangeCodec {
             }
             Collection<Object> collection = factory.get();
             for (JsonNode item : items.values()) {
-                collection.add(read(item));
+                collection.add(read(item, depth + 1));
             }
             return collection;
         }
@@ -374,12 +548,13 @@ public class JsonExchangeCodec {
             }
             Map<String, Object> map = factory.get();
             for (Map.Entry<String, JsonNode> entry : entries.entries()) {
-                map.put(entry.getKey(), read(entry.getValue()));
+                map.put(entry.getKey(), read(entry.getValue(), depth + 1));
             }
             return map;
         }
         Class<?> type = resolveType(typeName)
-            .orElseThrow(() -> new IOException("The stored type " + typeName + " is not allowed: only JDK value types and introspected types are read"));
+            .orElseThrow(() -> new IOException("The stored type " + typeName + " is not allowed: only JDK value types, "
+                + "types that Micronaut Serialization deserializes and the types of " + ALLOWED_TYPES + " are read"));
         JsonNode value = node.get(VALUE);
         if (value == null || value.isNull()) {
             return null;
@@ -387,8 +562,44 @@ public class JsonExchangeCodec {
             return new BigDecimal(value.getStringValue());
         } else if (type == BigInteger.class && value.isString()) {
             return new BigInteger(value.getStringValue());
+        } else if (type == Timestamp.class && value.isString()) {
+            try {
+                return Timestamp.from(Instant.parse(value.getStringValue()));
+            } catch (DateTimeParseException e) {
+                throw new IOException("Invalid timestamp: " + value.getStringValue(), e);
+            }
         }
         return jsonMapper.readValueFromTree(value, Argument.of(type));
+    }
+
+    private Exchange read(CamelContext camelContext, JsonReader reader) throws IOException {
+        try {
+            return fromTree(camelContext, reader.read());
+        } catch (RuntimeException e) {
+            // the JSON mappers may throw unchecked exceptions, such as those of Jackson 3, which wrap the I/O exceptions
+            throw new IOException("Cannot read the stored exchange: " + e.getMessage(), e);
+        }
+    }
+
+    private void checkSize(long size) throws IOException {
+        if (size > maxSize) {
+            throw new IOException("The stored exchange of " + size + " bytes is larger than " + maxSize + " bytes (" + MAX_SIZE + ")");
+        }
+    }
+
+    private static List<Class<?>> classes(@Nullable List<String> names) {
+        if (names == null) {
+            return List.of();
+        }
+        List<Class<?>> classes = new ArrayList<>(names.size());
+        for (String name : names) {
+            String trimmed = name.trim();
+            if (!trimmed.isEmpty()) {
+                classes.add(ClassUtils.forName(trimmed, JsonExchangeCodec.class.getClassLoader())
+                    .orElseThrow(() -> new ConfigurationException("The class " + trimmed + " of " + ALLOWED_TYPES + " is not on the classpath")));
+            }
+        }
+        return classes;
     }
 
     private static Map<String, Class<?>> valueTypes(Class<?>... types) {
@@ -397,5 +608,64 @@ public class JsonExchangeCodec {
             map.put(type.getName(), type);
         }
         return Map.copyOf(map);
+    }
+
+    /**
+     * Reads the JSON tree.
+     */
+    @FunctionalInterface
+    private interface JsonReader {
+        JsonNode read() throws IOException;
+    }
+
+    /**
+     * A stream that fails once more than a maximum number of bytes are read.
+     */
+    private static final class BoundedInputStream extends FilterInputStream {
+
+        private final long maxSize;
+        private long count;
+
+        BoundedInputStream(InputStream in, long maxSize) {
+            super(in);
+            this.maxSize = maxSize;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b >= 0) {
+                count(1);
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int read = super.read(b, off, len);
+            if (read > 0) {
+                count(read);
+            }
+            return read;
+        }
+
+        @Override
+        public long skip(long n) throws IOException {
+            long skipped = super.skip(n);
+            count(skipped);
+            return skipped;
+        }
+
+        @Override
+        public boolean markSupported() {
+            return false;
+        }
+
+        private void count(long read) throws IOException {
+            count += read;
+            if (count > maxSize) {
+                throw new IOException("The stored exchange is larger than " + maxSize + " bytes (" + MAX_SIZE + ")");
+            }
+        }
     }
 }

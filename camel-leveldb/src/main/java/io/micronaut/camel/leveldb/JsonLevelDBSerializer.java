@@ -32,8 +32,8 @@ import java.nio.charset.StandardCharsets;
  * with the Micronaut JSON mapper, instead of Java serialization or Jackson. Set it with
  * {@link LevelDBAggregationRepository#setSerializer(LevelDBSerializer)}.
  *
- * <p>The bodies and headers can be JDK value types, collections and types introspected for serialization,
- * such as {@code @Serdeable} types: see {@link JsonExchangeCodec}.</p>
+ * <p>The bodies and headers can be JDK value types, collections, {@code @Serdeable} types and the
+ * types the codec allows: see {@link JsonExchangeCodec}.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0

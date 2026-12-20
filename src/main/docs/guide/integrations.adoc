@@ -25,7 +25,7 @@ snippet::io.micronaut.camel.docs.integrations.ImportRepositories[tags="repositor
 
 === Aggregation repositories on Micronaut caches
 
-`MicronautCacheAggregationRepository` stores the exchanges that the aggregator EIP is aggregating in a Micronaut cache, as JSON written by the `JsonExchangeCodec` bean, which needs `micronaut-serde-jackson` or `micronaut-jackson-databind`. Bodies and headers can be JDK value types, collections of them, and types introspected at compile time, such as `@Serdeable` types, as for the <<transactions, JDBC aggregation repository>>.
+`MicronautCacheAggregationRepository` stores the exchanges that the aggregator EIP is aggregating in a Micronaut cache, as JSON written by the `JsonExchangeCodec` bean, which needs `micronaut-serde-jackson` or `micronaut-jackson-databind`. Bodies and headers can be JDK value types, collections of them, `@Serdeable` types and the types of `micronaut.camel.json.exchange-codec.allowed-types`, as for the <<transactions, JDBC aggregation repository>>.
 
 snippet::io.micronaut.camel.docs.integrations.BasketRepositories[tags="repository", indent=0, title="An aggregation repository on a cache", languages="java"]
 

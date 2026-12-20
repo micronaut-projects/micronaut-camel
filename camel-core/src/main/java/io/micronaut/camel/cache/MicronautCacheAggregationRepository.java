@@ -36,8 +36,8 @@ import java.util.concurrent.TimeUnit;
  * written by a {@link JsonExchangeCodec}: Caffeine, Redis, Hazelcast, Infinispan or any other
  * Micronaut Cache implementation.
  *
- * <p>The bodies and headers can be JDK value types, collections and types introspected for serialization,
- * such as {@code @Serdeable} types. With {@link #setUseRecovery(boolean) recovery}, which is enabled by
+ * <p>The bodies and headers can be JDK value types, collections, {@code @Serdeable} types and the
+ * types the codec allows. With {@link #setUseRecovery(boolean) recovery}, which is enabled by
  * default, completed exchanges are kept in the cache until the aggregator confirms them, so that they are
  * sent again when the route fails.</p>
  *

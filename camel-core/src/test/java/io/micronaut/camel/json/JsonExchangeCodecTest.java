@@ -15,26 +15,34 @@
  */
 package io.micronaut.camel.json;
 
+import io.micronaut.core.annotation.Introspected;
+import io.micronaut.json.JsonMapper;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
+import org.apache.camel.ExchangePattern;
 import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -42,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,6 +63,9 @@ class JsonExchangeCodecTest {
 
     @Inject
     JsonExchangeCodec codec;
+
+    @Inject
+    JsonMapper jsonMapper;
 
     @Test
     void storesTheBodyAndTheHeadersWithTheirTypes() throws IOException {
@@ -144,7 +156,115 @@ class JsonExchangeCodecTest {
         assertTrue(e.getMessage().contains("java.lang.ProcessBuilder"));
     }
 
+    @Test
+    void readsNoIntrospectedTypeThatIsNotDeserializable() {
+        byte[] json = ("{\"exchangeId\":\"1\",\"body\":{\"type\":\"" + Settings.class.getName() + "\",\"value\":{\"secret\":\"x\"}}}")
+            .getBytes(StandardCharsets.UTF_8);
+
+        IOException e = assertThrows(IOException.class, () -> codec.decode(camelContext, json));
+        assertTrue(e.getMessage().contains(Settings.class.getName()), e.getMessage());
+
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody(new Settings("x"));
+        assertThrows(IOException.class, () -> codec.encode(exchange, true), "a type that cannot be read back is not written");
+    }
+
+    @Test
+    void unknownTypeNamesAreNotRemembered() throws IOException {
+        int indexed = codec.typeIndex().size();
+        Map<String, Class<?>> index = codec.typeIndex();
+        for (int i = 0; i < 1000; i++) {
+            byte[] json = ("{\"exchangeId\":\"1\",\"body\":{\"type\":\"com.example.Unknown" + i + "\",\"value\":{}}}")
+                .getBytes(StandardCharsets.UTF_8);
+            assertThrows(IOException.class, () -> codec.decode(camelContext, json));
+        }
+
+        assertSame(index, codec.typeIndex());
+        assertEquals(indexed, codec.typeIndex().size());
+        assertTrue(index.containsKey(Order.class.getName()), "the @Serdeable types are indexed");
+        assertFalse(index.containsKey(Settings.class.getName()));
+    }
+
+    @Test
+    void readsTheAllowedTypes() throws IOException {
+        JsonExchangeCodec allowing = new JsonExchangeCodec(jsonMapper, List.of(URI.class), JsonExchangeCodec.DEFAULT_MAX_SIZE, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody(URI.create("https://example.com/orders"));
+
+        assertThrows(IOException.class, () -> codec.encode(exchange, true));
+        assertEquals(URI.create("https://example.com/orders"), allowing.decode(camelContext, allowing.encode(exchange, true)).getMessage().getBody());
+    }
+
+    @Test
+    void boundsTheSizeAndTheDepthOfWhatIsRead() throws IOException {
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 100, 4);
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody("x".repeat(200));
+        byte[] large = codec.encode(exchange, false);
+
+        assertThrows(IOException.class, () -> bounded.decode(camelContext, large));
+        assertThrows(IOException.class, () -> bounded.decode(camelContext, new String(large, StandardCharsets.UTF_8)));
+        assertThrows(IOException.class, () -> bounded.decode(camelContext, new ByteArrayInputStream(large)));
+
+        String nested = "{\"type\":\"java.lang.String\",\"value\":\"a\"}";
+        for (int i = 0; i < 10; i++) {
+            nested = "{\"type\":\"java.util.ArrayList\",\"items\":[" + nested + "]}";
+        }
+        byte[] deep = ("{\"exchangeId\":\"1\",\"body\":" + nested + "}").getBytes(StandardCharsets.UTF_8);
+        JsonExchangeCodec shallow = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 4);
+        assertThrows(IOException.class, () -> shallow.decode(camelContext, deep));
+        assertTrue(codec.decode(camelContext, deep).getMessage().getBody() instanceof List<?>);
+
+        exchange.getMessage().setBody(List.of(List.of(List.of(List.of(List.of("a"))))));
+        assertThrows(IOException.class, () -> shallow.encode(exchange, false));
+    }
+
+    @Test
+    void storesThePatternTheVariablesAndTheCorrelationKey() throws IOException {
+        Exchange exchange = new DefaultExchange(camelContext, ExchangePattern.InOut);
+        exchange.getMessage().setBody("hello");
+        exchange.setVariable("customer", "Fred");
+        exchange.setVariable("order", new Order("pen", 1));
+        exchange.setProperty(Exchange.AGGREGATED_CORRELATION_KEY, new Order("basket", 1));
+
+        Exchange restored = codec.decode(camelContext, codec.encodeToString(exchange, true));
+
+        assertEquals(ExchangePattern.InOut, restored.getPattern());
+        assertEquals("Fred", restored.getVariable("customer"));
+        assertEquals(new Order("pen", 1), restored.getVariable("order"));
+        assertEquals(new Order("basket", 1), restored.getProperty(Exchange.AGGREGATED_CORRELATION_KEY));
+
+        Exchange restoredValuesOnly = codec.decode(camelContext, codec.encode(exchange, false));
+        assertEquals("Fred", restoredValuesOnly.getVariable("customer"));
+        assertNull(restoredValuesOnly.getVariable("order"));
+    }
+
+    @Test
+    void storesTimestampsAndSortedCollections() throws IOException {
+        Timestamp timestamp = Timestamp.from(Instant.parse("2026-10-10T10:15:30.123456789Z"));
+        TreeMap<String, Integer> reversed = new TreeMap<>(Comparator.reverseOrder());
+        reversed.putAll(Map.of("a", 1, "b", 2, "c", 3));
+        TreeSet<String> reversedSet = new TreeSet<>(Comparator.reverseOrder());
+        reversedSet.addAll(List.of("a", "b", "c"));
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody(timestamp);
+        exchange.getMessage().setHeader("reversed", reversed);
+        exchange.getMessage().setHeader("reversedSet", reversedSet);
+        exchange.getMessage().setHeader("natural", new TreeSet<>(List.of("b", "a")));
+
+        Exchange restored = codec.decode(camelContext, codec.encode(exchange, false));
+
+        assertEquals(timestamp, restored.getMessage().getBody());
+        assertEquals(List.of("c", "b", "a"), List.copyOf(restored.getMessage().getHeader("reversed", Map.class).keySet()));
+        assertEquals(List.of("c", "b", "a"), List.copyOf(restored.getMessage().getHeader("reversedSet", Set.class)));
+        assertInstanceOf(TreeSet.class, restored.getMessage().getHeader("natural"));
+    }
+
     @Serdeable
     public record Order(String item, int quantity) {
+    }
+
+    @Introspected
+    public record Settings(String secret) {
     }
 }

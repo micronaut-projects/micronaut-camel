@@ -33,9 +33,9 @@ import java.io.OutputStream;
  * Micronaut JSON mapper, instead of Java serialization. Set it with
  * {@link JdbcAggregationRepository#setJdbcCamelCodec(JdbcCamelCodec)}.
  *
- * <p>The bodies and headers can be JDK value types, collections and types introspected for serialization,
- * such as {@code @Serdeable} types: see {@link JsonExchangeCodec}. The repository's
- * {@code allowSerializedHeaders} option stores the headers of introspected types too, and its
+ * <p>The bodies and headers can be JDK value types, collections, {@code @Serdeable} types and the
+ * types the codec allows: see {@link JsonExchangeCodec}. The repository's
+ * {@code allowSerializedHeaders} option stores the headers of {@code @Serdeable} and allowed types too, and its
  * {@code deserializationFilter} does not apply, as no Java serialization is involved.</p>
  *
  * @author Graeme Rocher
