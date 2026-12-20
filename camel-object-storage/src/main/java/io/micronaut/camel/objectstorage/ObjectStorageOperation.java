@@ -26,14 +26,15 @@ import java.util.Locale;
 public enum ObjectStorageOperation {
 
     /**
-     * Stores the message body (also {@code put}). The key is set by the {@code CamelObjectStorageKey}
+     * Stores the message body (also {@code put}); a file body, such as the body of the {@code file} consumer, is
+     * streamed from the disk. The key is set by the {@code CamelObjectStorageKey}
      * header, the {@code key} option or the {@code CamelFileName} header.
      */
     UPLOAD,
 
     /**
-     * Reads an object into the message body as a byte array, or {@code null} when there is no such object
-     * (also {@code get}).
+     * Reads an object into the message body as a byte array, or as a stream with the {@code streaming} option, or
+     * {@code null} when there is no such object (also {@code get}).
      */
     RETRIEVE,
 

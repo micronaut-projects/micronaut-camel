@@ -37,6 +37,7 @@ public class ObjectStorageEndpoint extends DefaultEndpoint {
     private final String name;
     private ObjectStorageOperation operation = ObjectStorageOperation.UPLOAD;
     private @Nullable String key;
+    private boolean streaming;
     private @Nullable ObjectStorageOperations<?, ?, ?> operations;
 
     /**
@@ -89,6 +90,22 @@ public class ObjectStorageEndpoint extends DefaultEndpoint {
      */
     public void setKey(@Nullable String key) {
         this.key = key;
+    }
+
+    /**
+     * @return Whether the {@code retrieve} operation sets the body to the stream of the object instead of its bytes
+     */
+    public boolean isStreaming() {
+        return streaming;
+    }
+
+    /**
+     * @param streaming Whether the {@code retrieve} operation sets the body to the {@link java.io.InputStream} of the
+     *                  object, which the route reads and which is closed when the exchange completes, instead of
+     *                  reading the whole object into a byte array. Defaults to {@code false}.
+     */
+    public void setStreaming(boolean streaming) {
+        this.streaming = streaming;
     }
 
     /**

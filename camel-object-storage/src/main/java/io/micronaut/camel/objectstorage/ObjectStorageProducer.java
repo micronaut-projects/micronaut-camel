@@ -21,9 +21,18 @@ import io.micronaut.objectstorage.request.UploadRequest;
 import io.micronaut.objectstorage.response.UploadResponse;
 import org.apache.camel.Exchange;
 import org.apache.camel.Message;
+import org.apache.camel.WrappedFile;
 import org.apache.camel.support.DefaultProducer;
+import org.apache.camel.support.SynchronizationAdapter;
+import org.apache.camel.util.IOHelper;
+import org.jspecify.annotations.Nullable;
 
+import java.io.File;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -50,7 +59,7 @@ final class ObjectStorageProducer extends DefaultProducer {
         ObjectStorageOperations<?, ?, ?> operations = getEndpoint().getOperations();
         switch (operation(message)) {
             case UPLOAD -> upload(operations, message);
-            case RETRIEVE -> retrieve(operations, message);
+            case RETRIEVE -> retrieve(operations, exchange);
             case DELETE -> operations.delete(key(message));
             case EXISTS -> message.setBody(operations.exists(key(message)));
             case LIST -> message.setBody(operations.listObjects());
@@ -82,7 +91,7 @@ final class ObjectStorageProducer extends DefaultProducer {
             throw new IllegalArgumentException("No object key: set the " + ObjectStorageConstants.KEY
                 + " header, the key option or the " + Exchange.FILE_NAME + " header");
         }
-        return key;
+        return ObjectKeys.check(key);
     }
 
     private static String destinationKey(Message message) {
@@ -90,47 +99,81 @@ final class ObjectStorageProducer extends DefaultProducer {
         if (key == null) {
             throw new IllegalArgumentException("No destination key: set the " + ObjectStorageConstants.DESTINATION_KEY + " header");
         }
-        return key;
+        return ObjectKeys.check(key);
     }
 
     private void upload(ObjectStorageOperations<?, ?, ?> operations, Message message) throws Exception {
         String key = key(message);
-        byte[] bytes = message.getMandatoryBody(byte[].class);
         String contentType = message.getHeader(ObjectStorageConstants.CONTENT_TYPE, String.class);
         if (contentType == null) {
             contentType = message.getHeader(Exchange.CONTENT_TYPE, String.class);
         }
-        Map<String, String> metadata = metadata(message);
-        UploadRequest request = contentType == null
-            ? UploadRequest.fromBytes(bytes, key)
-            : UploadRequest.fromBytes(bytes, key, contentType);
-        if (!metadata.isEmpty()) {
-            request.setMetadata(metadata);
+        Map<String, String> metadata = ObjectKeys.metadata(message.getHeader(ObjectStorageConstants.METADATA));
+        Path file = file(message.getBody());
+        UploadResponse<?> response;
+        if (file != null) {
+            // a file is streamed from the disk, with its size, instead of being read into memory
+            try (InputStream stream = Files.newInputStream(file)) {
+                UploadRequest request = contentType == null
+                    ? UploadRequest.fromInputStream(stream, key, Files.size(file))
+                    : UploadRequest.fromInputStream(stream, key, contentType, Files.size(file));
+                response = operations.upload(withMetadata(request, metadata));
+            }
+        } else {
+            byte[] bytes = message.getMandatoryBody(byte[].class);
+            UploadRequest request = contentType == null
+                ? UploadRequest.fromBytes(bytes, key)
+                : UploadRequest.fromBytes(bytes, key, contentType);
+            response = operations.upload(withMetadata(request, metadata));
         }
-        UploadResponse<?> response = operations.upload(request);
         message.setHeader(ObjectStorageConstants.KEY, response.getKey());
         message.setHeader(ObjectStorageConstants.E_TAG, response.getETag());
     }
 
-    private void retrieve(ObjectStorageOperations<?, ?, ?> operations, Message message) throws Exception {
+    private static UploadRequest withMetadata(UploadRequest request, Map<String, String> metadata) {
+        if (!metadata.isEmpty()) {
+            request.setMetadata(metadata);
+        }
+        return request;
+    }
+
+    /**
+     * @param body The body of the message
+     * @return The file of a body that is a file, such as the body of the {@code file} consumer, if any
+     */
+    private static @Nullable Path file(@Nullable Object body) {
+        Object value = body instanceof WrappedFile<?> wrapped ? wrapped.getFile() : body;
+        Path path = value instanceof Path p ? p : value instanceof File f ? f.toPath() : null;
+        return path != null && Files.isRegularFile(path) ? path : null;
+    }
+
+    private void retrieve(ObjectStorageOperations<?, ?, ?> operations, Exchange exchange) throws Exception {
+        Message message = exchange.getMessage();
         Optional<ObjectStorageEntry<?>> entry = operations.retrieve(key(message));
         if (entry.isEmpty()) {
             message.setBody(null);
             return;
         }
         ObjectStorageEntry<?> object = entry.get();
-        try (InputStream stream = object.getInputStream()) {
-            message.setBody(stream.readAllBytes());
+        if (getEndpoint().isStreaming()) {
+            InputStream stream = object.getInputStream();
+            // the route reads the stream; it is closed when the exchange completes
+            exchange.getExchangeExtension().addOnCompletion(new SynchronizationAdapter() {
+                @Override
+                public void onDone(Exchange done) {
+                    IOHelper.close(stream);
+                }
+            });
+            message.setBody(stream);
+        } else {
+            try (InputStream stream = object.getInputStream()) {
+                message.setBody(stream.readAllBytes());
+            }
         }
         object.getContentType().ifPresent(type -> message.setHeader(ObjectStorageConstants.CONTENT_TYPE, type));
-        if (!object.getMetadata().isEmpty()) {
-            message.setHeader(ObjectStorageConstants.METADATA, object.getMetadata());
+        Map<String, String> metadata = object.getMetadata();
+        if (!metadata.isEmpty()) {
+            message.setHeader(ObjectStorageConstants.METADATA, Collections.unmodifiableMap(new LinkedHashMap<>(metadata)));
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, String> metadata(Message message) {
-        Object metadata = message.getHeader(ObjectStorageConstants.METADATA);
-        return metadata instanceof Map<?, ?> map ? (Map<String, String>) map : Map.of();
     }
 }
