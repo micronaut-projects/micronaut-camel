@@ -16,8 +16,10 @@
 package io.micronaut.camel.inject;
 
 import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.ArgumentInjectionPoint;
+import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.FieldInjectionPoint;
 import io.micronaut.inject.InjectionPoint;
 import org.apache.camel.CamelContext;
@@ -53,11 +55,21 @@ public final class CamelInjections {
         }
         boolean binding = metadata.booleanValue(CamelEndpoint.class, "binding").orElse(true);
         Object value = new CamelPostProcessorHelper(camelContext)
-            .getInjectionValue(type, uri, null, name(injectionPoint), null, null, binding);
+            .getInjectionValue(type, uri, null, name(injectionPoint), null, beanName(injectionPoint), binding);
         if (value == null) {
             throw new IllegalStateException("Camel cannot inject " + type.getName() + " for " + uri + " into " + injectionPoint);
         }
         return value;
+    }
+
+    /**
+     * @param injectionPoint The injection point
+     * @return The name of the bean that declares the injection point, as Camel names a bean: its
+     * {@code @Named} qualifier, otherwise its type name
+     */
+    private static String beanName(InjectionPoint<?> injectionPoint) {
+        BeanDefinition<?> declaringBean = injectionPoint.getDeclaringBean();
+        return declaringBean.stringValue(AnnotationUtil.NAMED).orElse(declaringBean.getBeanType().getName());
     }
 
     private static String name(InjectionPoint<?> injectionPoint) {
