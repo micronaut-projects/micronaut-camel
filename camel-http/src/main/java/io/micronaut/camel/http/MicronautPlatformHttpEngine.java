@@ -16,6 +16,7 @@
 package io.micronaut.camel.http;
 
 import io.micronaut.context.env.Environment;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.server.exceptions.NotAcceptableException;
@@ -32,14 +33,15 @@ import org.apache.camel.component.platform.http.spi.PlatformHttpConsumer;
 import org.apache.camel.component.platform.http.spi.PlatformHttpEngine;
 import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The Camel {@link PlatformHttpEngine} of a Micronaut application: the {@code platform-http} component,
@@ -60,7 +62,8 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     private static final Comparator<MicronautPlatformHttpConsumer> BY_SPECIFICITY =
         Comparator.comparing(MicronautPlatformHttpConsumer::getHttpPath, PlatformHttpPath.SPECIFICITY);
 
-    private final List<MicronautPlatformHttpConsumer> consumers = new CopyOnWriteArrayList<>();
+    private final Object lock = new Object();
+    private volatile Routes routes = Routes.EMPTY;
     private volatile int port;
 
     /**
@@ -88,7 +91,7 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @return The consumers currently serving requests, most specific path first
      */
     public List<PlatformHttpConsumer> getConsumers() {
-        return List.copyOf(consumers);
+        return List.copyOf(routes.all());
     }
 
     /**
@@ -105,9 +108,10 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @param consumer A started consumer
      */
     void register(MicronautPlatformHttpConsumer consumer) {
-        synchronized (consumers) {
-            consumers.add(consumer);
-            consumers.sort(BY_SPECIFICITY);
+        synchronized (lock) {
+            List<MicronautPlatformHttpConsumer> all = new ArrayList<>(routes.all());
+            all.add(consumer);
+            routes = Routes.of(all);
         }
     }
 
@@ -115,14 +119,19 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @param consumer A stopped consumer
      */
     void unregister(MicronautPlatformHttpConsumer consumer) {
-        consumers.remove(consumer);
+        synchronized (lock) {
+            List<MicronautPlatformHttpConsumer> all = new ArrayList<>(routes.all());
+            if (all.remove(consumer)) {
+                routes = Routes.of(all);
+            }
+        }
     }
 
     /**
      * @return Whether any consumer is registered
      */
     boolean hasConsumers() {
-        return !consumers.isEmpty();
+        return !routes.all().isEmpty();
     }
 
     /**
@@ -134,61 +143,182 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @throws NotAllowedException       if consumers serve the path, but not with the request method
      * @throws UnsupportedMediaException if no consumer serving the path and method consumes the content type
      * @throws NotAcceptableException    if no consumer serving the path and method produces an acceptable type
+     * @throws io.micronaut.http.exceptions.HttpStatusException with status {@code 400} if a path parameter
+     *                                   is malformed
      */
     @Nullable Dispatch resolve(HttpRequest<?> request, String path) {
-        String method = request.getMethodName();
-        Set<String> allowed = new LinkedHashSet<>();
-        Set<String> consumable = new LinkedHashSet<>();
-        Set<String> producible = new LinkedHashSet<>();
-        boolean pathMatched = false;
-        MediaType contentType = request.getContentType().orElse(null);
-        Collection<MediaType> accept = request.accept();
-        for (MicronautPlatformHttpConsumer consumer : consumers) {
-            Map<String, String> pathParameters = consumer.getHttpPath().match(path);
-            if (pathParameters == null) {
-                continue;
-            }
-            pathMatched = true;
-            if (!consumer.allowsMethod(method)) {
-                allowed.addAll(consumer.getAllowedMethods());
-                continue;
-            }
-            if (consumer.isServerRequestValidation()) {
-                if (contentType != null && !accepts(consumer.getConsumes(), List.of(contentType))) {
-                    consumer.getConsumes().forEach(m -> consumable.add(m.toString()));
-                    continue;
-                }
-                if (!accept.isEmpty() && !accepts(consumer.getProduces(), accept)) {
-                    consumer.getProduces().forEach(m -> producible.add(m.toString()));
-                    continue;
+        String normalized = PlatformHttpPath.normalize(path);
+        Routes current = routes;
+        Resolution resolution = new Resolution(request);
+        List<MicronautPlatformHttpConsumer> exact = current.statics().get(normalized);
+        if (exact != null) {
+            for (MicronautPlatformHttpConsumer consumer : exact) {
+                if (resolution.accepts(consumer)) {
+                    return new Dispatch(consumer, Map.of());
                 }
             }
-            return new Dispatch(consumer, pathParameters);
         }
-        if (!pathMatched) {
-            return null;
+        for (MicronautPlatformHttpConsumer consumer : current.dynamic()) {
+            Map<String, String> pathParameters = consumer.getHttpPath().match(normalized);
+            if (pathParameters != null && resolution.accepts(consumer)) {
+                return new Dispatch(consumer, pathParameters);
+            }
         }
-        if (!consumable.isEmpty()) {
-            throw new UnsupportedMediaException(String.valueOf(contentType), new ArrayList<>(consumable));
-        }
-        if (!producible.isEmpty()) {
-            throw new NotAcceptableException(accept.stream().map(MediaType::toString).toList(), new ArrayList<>(producible));
-        }
-        throw new NotAllowedException(method, request.getUri(), allowed);
+        resolution.reject();
+        return null;
     }
 
-    private static boolean accepts(List<MediaType> supported, Collection<MediaType> requested) {
-        if (supported.isEmpty()) {
+    /**
+     * Whether a produced type is acceptable: a type of the {@code Accept} header matches it with a quality
+     * above zero, and no type with the same name refuses it with {@code q=0}.
+     */
+    private static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
+        boolean acceptable = false;
+        for (MediaType requested : accept) {
+            boolean refused = requested.getQualityAsNumber().compareTo(BigDecimal.ZERO) <= 0;
+            if (refused) {
+                if (requested.getName().equalsIgnoreCase(produced.getName())) {
+                    return false;
+                }
+            } else if (produced.matches(requested) || requested.matches(produced)) {
+                acceptable = true;
+            }
+        }
+        return acceptable;
+    }
+
+    private static boolean hasBody(HttpRequest<?> request) {
+        return request.getContentLength() > 0 || request.getHeaders().contains(HttpHeaders.TRANSFER_ENCODING);
+    }
+
+    /**
+     * The consumers of a request that do not serve it, and why.
+     */
+    private static final class Resolution {
+
+        private final HttpRequest<?> request;
+        private final String method;
+        private boolean pathMatched;
+        private @Nullable Set<String> allowed;
+        private @Nullable Set<String> consumable;
+        private @Nullable Set<String> producible;
+        private @Nullable MediaType contentType;
+        private boolean contentTypeRead;
+        private @Nullable Collection<MediaType> accept;
+
+        Resolution(HttpRequest<?> request) {
+            this.request = request;
+            this.method = request.getMethodName();
+        }
+
+        boolean accepts(MicronautPlatformHttpConsumer consumer) {
+            pathMatched = true;
+            if (!consumer.allowsMethod(method)) {
+                if (allowed == null) {
+                    allowed = new LinkedHashSet<>();
+                }
+                allowed.addAll(consumer.getAllowedMethods());
+                return false;
+            }
+            if (!consumer.isServerRequestValidation()) {
+                return true;
+            }
+            List<MediaType> consumes = consumer.getConsumes();
+            if (!consumes.isEmpty() && !consumes(consumes)) {
+                if (consumable == null) {
+                    consumable = new LinkedHashSet<>();
+                }
+                consumes.forEach(m -> consumable.add(m.toString()));
+                return false;
+            }
+            List<MediaType> produces = consumer.getProduces();
+            if (!produces.isEmpty() && !produces(produces)) {
+                if (producible == null) {
+                    producible = new LinkedHashSet<>();
+                }
+                produces.forEach(m -> producible.add(m.toString()));
+                return false;
+            }
             return true;
         }
-        for (MediaType s : supported) {
-            for (MediaType r : requested) {
-                if (s.matches(r) || r.matches(s)) {
+
+        private boolean consumes(List<MediaType> consumes) {
+            if (!contentTypeRead) {
+                contentType = request.getContentType().orElse(null);
+                contentTypeRead = true;
+            }
+            if (contentType == null) {
+                // a body without a type is not one of the consumed types
+                return !hasBody(request);
+            }
+            for (MediaType type : consumes) {
+                if (type.matches(contentType) || contentType.matches(type)) {
                     return true;
                 }
             }
+            return false;
         }
-        return false;
+
+        private boolean produces(List<MediaType> produces) {
+            if (accept == null) {
+                accept = request.accept();
+            }
+            if (accept.isEmpty()) {
+                return true;
+            }
+            for (MediaType type : produces) {
+                if (isAcceptable(type, accept)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void reject() {
+            if (!pathMatched) {
+                return;
+            }
+            if (consumable != null) {
+                throw new UnsupportedMediaException(String.valueOf(contentType), new ArrayList<>(consumable));
+            }
+            if (producible != null) {
+                throw new NotAcceptableException(accept == null ? List.of() : accept.stream().map(MediaType::toString).toList(),
+                    new ArrayList<>(producible));
+            }
+            throw new NotAllowedException(method, request.getUri(), allowed == null ? Set.of() : allowed);
+        }
+    }
+
+    /**
+     * A snapshot of the registered consumers, replaced as a whole when a consumer is registered or removed,
+     * so the requests always see a sorted list.
+     *
+     * @param all     Every consumer, most specific path first
+     * @param statics The consumers of static paths, by path
+     * @param dynamic The consumers of paths with placeholders or prefix paths, most specific path first
+     */
+    private record Routes(List<MicronautPlatformHttpConsumer> all,
+                          Map<String, List<MicronautPlatformHttpConsumer>> statics,
+                          List<MicronautPlatformHttpConsumer> dynamic) {
+
+        static final Routes EMPTY = new Routes(List.of(), Map.of(), List.of());
+
+        static Routes of(List<MicronautPlatformHttpConsumer> consumers) {
+            List<MicronautPlatformHttpConsumer> sorted = new ArrayList<>(consumers);
+            sorted.sort(BY_SPECIFICITY);
+            Map<String, List<MicronautPlatformHttpConsumer>> statics = new HashMap<>();
+            List<MicronautPlatformHttpConsumer> dynamic = new ArrayList<>();
+            for (MicronautPlatformHttpConsumer consumer : sorted) {
+                PlatformHttpPath path = consumer.getHttpPath();
+                if (path.isStatic()) {
+                    statics.computeIfAbsent(path.path(), k -> new ArrayList<>()).add(consumer);
+                } else {
+                    dynamic.add(consumer);
+                }
+            }
+            statics.replaceAll((k, v) -> List.copyOf(v));
+            return new Routes(List.copyOf(sorted), Map.copyOf(statics), List.copyOf(dynamic));
+        }
     }
 
     /**
