@@ -9,7 +9,7 @@ snippet::io.micronaut.camel.docs.integrations.OrderEventRoutes[tags="routes", in
 <1> Publishes the body as an `OrderPlaced` event, which `@EventListener` methods receive.
 <2> Receives the `OrderPlaced` events, published by any bean with `ApplicationEventPublisher`.
 
-Consumers receive the events on the thread that publishes them.
+Consumers receive the events on the thread that publishes them. A route that is suspended receives no events until it is resumed.
 
 === Scheduling polling consumers
 

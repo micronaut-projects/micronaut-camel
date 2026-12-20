@@ -22,8 +22,6 @@ import org.apache.camel.Endpoint;
 import org.apache.camel.support.DefaultComponent;
 
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
  * The {@code micronaut-event} Camel component. Its producers publish the message body as a Micronaut
@@ -43,13 +41,15 @@ public class MicronautEventComponent extends DefaultComponent {
     public static final String SCHEME = "micronaut-event";
 
     private final ApplicationEventPublisher<Object> publisher;
-    private final Set<MicronautEventConsumer> consumers = new CopyOnWriteArraySet<>();
+    private final MicronautEventDispatcher dispatcher;
 
     /**
      * @param publisher The application event publisher
+     * @param dispatcher The dispatcher of the application events to the consumers
      */
-    public MicronautEventComponent(ApplicationEventPublisher<Object> publisher) {
+    MicronautEventComponent(ApplicationEventPublisher<Object> publisher, MicronautEventDispatcher dispatcher) {
         this.publisher = publisher;
+        this.dispatcher = dispatcher;
     }
 
     @Override
@@ -66,22 +66,7 @@ public class MicronautEventComponent extends DefaultComponent {
         return publisher;
     }
 
-    final void register(MicronautEventConsumer consumer) {
-        consumers.add(consumer);
-    }
-
-    final void unregister(MicronautEventConsumer consumer) {
-        consumers.remove(consumer);
-    }
-
-    /**
-     * Delivers an application event to the consumers of its type.
-     *
-     * @param event The event
-     */
-    final void dispatch(Object event) {
-        for (MicronautEventConsumer consumer : consumers) {
-            consumer.onEvent(event);
-        }
+    final MicronautEventDispatcher dispatcher() {
+        return dispatcher;
     }
 }
