@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.docs.transactions;
 
+import io.micronaut.context.annotation.Property;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @MicronautTest(transactional = false)
+// with micronaut-jackson-databind, the @Introspected types the codec stores are allowed by name
+@Property(name = "micronaut.camel.json.exchange-codec.allowed-types", value = "io.micronaut.camel.docs.transactions.OrderAggregationsTest$Line")
 class OrderAggregationsTest {
 
     @Inject

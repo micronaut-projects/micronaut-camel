@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.docs.integrations;
 
+import io.micronaut.context.annotation.Property;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -30,6 +31,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @MicronautTest
+// with micronaut-jackson-databind, the @Introspected types the codec stores are allowed by name
+@Property(name = "micronaut.camel.json.exchange-codec.allowed-types", value = "io.micronaut.camel.docs.integrations.BasketRepositoriesTest$Item")
 class BasketRepositoriesTest {
 
     @Inject
