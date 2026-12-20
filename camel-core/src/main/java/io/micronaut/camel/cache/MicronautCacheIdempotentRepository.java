@@ -25,23 +25,37 @@ import org.apache.camel.support.service.ServiceSupport;
  * consumer, that stores the keys in a Micronaut cache: Caffeine, Redis, Hazelcast, Infinispan and
  * the other micronaut-cache implementations.
  *
+ * <p>{@link SyncCache} has no conditional removal, so the repository locks a key while it adds or
+ * removes it: a removal cannot invalidate a key that another thread added after the removal looked
+ * the key up, for example after the cache evicted it. The lock is local to the application; with a
+ * cache that several applications share, a key one application adds while another removes it may
+ * still be invalidated.</p>
+ *
  * @author Graeme Rocher
  * @since 1.0.0
  */
 public class MicronautCacheIdempotentRepository extends ServiceSupport implements IdempotentRepository {
 
+    private static final int LOCK_STRIPES = 64;
+
     private final SyncCache<?> cache;
+    private final Object[] locks = new Object[LOCK_STRIPES];
 
     /**
      * @param cache The cache that stores the keys
      */
     public MicronautCacheIdempotentRepository(SyncCache<?> cache) {
         this.cache = cache;
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new Object();
+        }
     }
 
     @Override
     public boolean add(String key) {
-        return cache.putIfAbsent(key, Boolean.TRUE).isEmpty();
+        synchronized (lock(key)) {
+            return cache.putIfAbsent(key, Boolean.TRUE).isEmpty();
+        }
     }
 
     @Override
@@ -51,9 +65,13 @@ public class MicronautCacheIdempotentRepository extends ServiceSupport implement
 
     @Override
     public boolean remove(String key) {
-        boolean present = contains(key);
-        cache.invalidate(key);
-        return present;
+        synchronized (lock(key)) {
+            boolean present = contains(key);
+            if (present) {
+                cache.invalidate(key);
+            }
+            return present;
+        }
     }
 
     @Override
@@ -65,5 +83,9 @@ public class MicronautCacheIdempotentRepository extends ServiceSupport implement
     @ManagedOperation(description = "Clears the cache")
     public void clear() {
         cache.invalidateAll();
+    }
+
+    private Object lock(String key) {
+        return locks[Math.floorMod(key.hashCode(), locks.length)];
     }
 }
