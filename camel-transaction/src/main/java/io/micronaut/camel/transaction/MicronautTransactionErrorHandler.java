@@ -176,10 +176,12 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         // a transaction is bound to the thread, so the exchange is processed synchronously
         try {
             process(exchange);
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // an error must complete the exchange too, or the caller waits for it forever
             exchange.setException(e);
+        } finally {
+            callback.done(true);
         }
-        callback.done(true);
         return true;
     }
 
@@ -240,7 +242,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         } catch (TransactionRollbackException e) {
             // only thrown to roll the transaction back
             logTransactionRollback(redelivered, ids, null, true);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             exchange.setException(e);
             logTransactionRollback(redelivered, ids, e, false);
         } finally {

@@ -19,7 +19,10 @@ import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import io.micronaut.transaction.TransactionCallback;
+import io.micronaut.transaction.TransactionDefinition;
 import io.micronaut.transaction.TransactionOperations;
+import io.micronaut.transaction.TransactionStatus;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
@@ -42,9 +45,11 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -55,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest(transactional = false)
@@ -213,6 +219,59 @@ class TransactedRouteTest {
         assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody("direct:requires-new-outer", "Outer"));
 
         assertEquals(List.of("Inner"), horses());
+    }
+
+    @Test
+    void errorOfTheTransactionManagerFailsTheExchange() {
+        CamelExecutionException e = assertTimeoutPreemptively(Duration.ofSeconds(10),
+            () -> assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody("direct:erroring", "Varenne")));
+
+        assertInstanceOf(AssertionError.class, e.getCause());
+        assertEquals(List.of(), horses());
+    }
+
+    @Test
+    void unknownExecutorServiceOfTheErrorHandlerFails() {
+        Exception e = assertThrows(Exception.class, () -> camelContext.addRoutes(new RouteBuilder() {
+            @Override
+            public void configure() {
+                errorHandler(new MicronautTransactionErrorHandlerDefinition().executorServiceRef("missingExecutor"));
+
+                from("direct:missing-executor")
+                    .routeId("missing-executor")
+                    .transacted()
+                    .to("direct:insert");
+            }
+        }));
+
+        Throwable cause = e;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        assertInstanceOf(IllegalArgumentException.class, cause);
+        assertTrue(cause.getMessage().contains("missingExecutor"), cause.getMessage());
+    }
+
+    @Test
+    void camelCannotCloseTheConnectionOfTheTransaction() {
+        DataSource camelDataSource = camelContext.getComponent("sql", SqlComponent.class).getDataSource();
+
+        transactionOperations.executeWrite(status -> {
+            try {
+                Connection connection = camelDataSource.getConnection();
+                assertSame(connection, connection.unwrap(Connection.class));
+                assertTrue(connection.isWrapperFor(Connection.class));
+
+                connection.close();
+
+                assertTrue(connection.isClosed());
+                assertThrows(SQLException.class, connection::createStatement);
+                assertTrue(!status.getConnection().isClosed());
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+            return null;
+        });
     }
 
     @Test
@@ -435,7 +494,13 @@ class TransactedRouteTest {
                 .filter(header("fail"))
                     .throwException(new IllegalStateException("Forced failure"));
 
+            // a transaction manager failing with an error
+            from("direct:erroring")
+                .policy(new MicronautTransactionPolicy(new ErroringTransactionOperations()))
+                .to("sql:insert into horses(name) values (:#${body})");
+
             from("direct:mandatory")
+
                 .transacted("PROPAGATION_MANDATORY")
                 .to("sql:insert into horses(name) values (:#${body})");
 
@@ -490,6 +555,37 @@ class TransactedRouteTest {
                 .transacted("PROPAGATION_REQUIRES_NEW")
                 .to("sql:insert into horses(name) values (:#${body})");
 
+        }
+    }
+
+    /**
+     * Fails with an error when it runs a transaction.
+     */
+    static final class ErroringTransactionOperations implements TransactionOperations<Connection> {
+
+        @Override
+        public Connection getConnection() {
+            throw new AssertionError("No connection");
+        }
+
+        @Override
+        public boolean hasConnection() {
+            return false;
+        }
+
+        @Override
+        public Optional<TransactionStatus<Connection>> findTransactionStatus() {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean managesTransaction(TransactionStatus<Connection> status) {
+            return false;
+        }
+
+        @Override
+        public <R> R execute(TransactionDefinition definition, TransactionCallback<Connection, R> callback) {
+            throw new AssertionError("Forced transaction manager error");
         }
     }
 }

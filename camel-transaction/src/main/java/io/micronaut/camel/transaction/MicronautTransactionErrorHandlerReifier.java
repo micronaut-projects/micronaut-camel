@@ -149,10 +149,13 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
         if (answer == null) {
             ExecutorServiceManager manager = camelContext.getExecutorServiceManager();
             ThreadPoolProfile profile = manager.getThreadPoolProfile(executorServiceRef);
-            answer = manager.newScheduledThreadPool(this, executorServiceRef, profile);
+            if (profile != null) {
+                answer = manager.newScheduledThreadPool(this, executorServiceRef, profile);
+            }
         }
         if (answer == null) {
-            throw new IllegalArgumentException("ExecutorService " + executorServiceRef + " not found in registry.");
+            throw new IllegalArgumentException("ExecutorService " + executorServiceRef
+                + " not found in registry, nor as a thread pool profile.");
         }
         return answer;
     }
