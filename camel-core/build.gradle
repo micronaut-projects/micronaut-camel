@@ -14,6 +14,7 @@ dependencies {
     // integrations that apply when the Micronaut module is present
     compileOnly(mn.micronaut.json.core)
     compileOnly(mnCache.micronaut.cache.core)
+    compileOnly(libs.camel.hashicorp.vault)
 
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
@@ -29,6 +30,7 @@ dependencies {
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
     testImplementation(libs.camel.file)
+    testImplementation(libs.camel.hashicorp.vault)
     testImplementation(mnCache.micronaut.cache.caffeine)
     testImplementation(mnSerde.micronaut.serde.jackson)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)

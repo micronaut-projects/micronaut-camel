@@ -39,4 +39,6 @@ snippet::io.micronaut.camel.docs.integrations.IntegrationRoutes[tags="routes", i
 
 Micronaut's distributed configuration loads secrets into the environment at startup, from AWS Secrets Manager and Parameter Store, Google Cloud Secret Manager, Azure Key Vault, Oracle Cloud Vault, HashiCorp Vault and Kubernetes. Camel's `{{...}}` placeholders resolve against the environment, so routes can use these secrets without Camel's own vault support.
 
-When the Micronaut Vault client is configured, with `vault.client.uri` and `vault.client.token`, Camel's HashiCorp Vault support uses the same server, so `{{hashicorp:...}}` placeholders and the `hashicorp-vault` component work without `camel.vault.hashicorp.*` options. Options set under `camel.vault.hashicorp` take precedence.
+When the Micronaut Vault client is configured, with `vault.client.uri` and `vault.client.token`, and `camel-hashicorp-vault` is on the classpath, Camel's HashiCorp Vault support uses the same server, so `{{hashicorp:...}}` placeholders and the `hashicorp-vault` component work without `camel.vault.hashicorp.*` options. A `vault.client.uri` without a port uses port 443 for `https` and 80 for `http`. A `camel.vault.hashicorp.token` takes precedence over `vault.client.token`.
+
+When any of `camel.vault.hashicorp.host`, `port`, `scheme`, `cloud` or `namespace` is set, Camel uses a Vault server of its own and nothing is taken from the Micronaut Vault client configuration, so its token is never sent to another server: set `camel.vault.hashicorp.token` too.
