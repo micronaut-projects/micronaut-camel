@@ -104,7 +104,8 @@ jobs:
           GH_TOKEN_PUBLIC_REPOS_READONLY: ${{ secrets.GH_TOKEN_PUBLIC_REPOS_READONLY }}
           GH_USERNAME: ${{ secrets.GH_USERNAME }}
         run: |
-          ./gradlew check jacocoReport --no-daemon --continue
+          # publishGuide builds the guide on pull requests too, so a broken snippet or include fails the check
+          ./gradlew check jacocoReport publishGuide --no-daemon --continue
 
       - name: "🔎 Run static analysis"
         id: sonar
@@ -122,7 +123,8 @@ jobs:
         uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6
         with:
           check_name: Java CI / Test Report (${{ matrix.java }})
-          report_paths: '**/build/test-results/test/TEST-*.xml'
+          # every test task, including custom JvmTestSuite tasks, writes its results under test-results/<task>
+          report_paths: '**/build/test-results/*/TEST-*.xml'
           check_retries: 'true'
 
       - name: "📜 Upload binary compatibility check results"
