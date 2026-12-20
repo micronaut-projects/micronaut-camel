@@ -15,9 +15,11 @@
  */
 package io.micronaut.camel.servlet;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.reflect.ClassUtils;
 import io.micronaut.core.util.StringUtils;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
@@ -26,15 +28,26 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletRegistration;
 import org.apache.camel.component.servlet.CamelHttpTransportServlet;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.Serial;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Registers Camel's servlet with the servlet containers of Micronaut Servlet, which run the
  * {@link ServletContainerInitializer} beans of the application. The routes that consume from
  * {@code servlet:} endpoints, and the REST DSL with the {@code servlet} component, are then served
  * by the container, next to the Micronaut servlet.
+ *
+ * <p>The container hands the requests below the mapping of the servlet, {@code /camel/*} by
+ * default, to Camel's servlet directly: the Micronaut server filters, such as those of Micronaut
+ * Security, CORS and tracing, do not apply to them, and the Micronaut routes below the mapping are
+ * not reachable. The initializer fails when the mapping is already the mapping of another servlet,
+ * and logs a warning for the Micronaut routes that the mapping hides.</p>
  *
  * <p>The {@code camel.servlet.mapping.*} options of Camel Spring Boot configure the registration.
  * They are not {@code @ConfigurationProperties}: the module holds the generated configuration of
@@ -55,32 +68,58 @@ final class CamelServletInitializer implements ServletContainerInitializer {
      */
     static final String PREFIX = "camel.servlet.mapping";
 
+    private static final Logger LOG = LoggerFactory.getLogger(CamelServletInitializer.class);
+    private static final String ROUTER = "io.micronaut.web.router.Router";
+
     private final String contextPath;
     private final String servletName;
-    private volatile @Nullable OwnedServlet servlet;
+    private final String micronautMapping;
+    private final BeanContext beanContext;
+    private final AtomicReference<@Nullable OwnedServlet> servlet = new AtomicReference<>();
 
     /**
      * @param contextPath The URL mapping of the servlet, below the context path of the server
      * @param servletName The name of the servlet, which is the {@code servletName} of the endpoints it serves
+     * @param micronautMapping The URL mapping of the Micronaut servlet
+     * @param beanContext The bean context, to find the Micronaut routes that the mapping hides
      */
     CamelServletInitializer(@Value("${" + PREFIX + ".context-path:/camel/*}") String contextPath,
-                            @Value("${" + PREFIX + ".servlet-name:CamelServlet}") String servletName) {
+                            @Value("${" + PREFIX + ".servlet-name:CamelServlet}") String servletName,
+                            @Value("${micronaut.servlet.mapping:/*}") String micronautMapping,
+                            BeanContext beanContext) {
         this.contextPath = contextPath;
         this.servletName = servletName;
+        this.micronautMapping = micronautMapping;
+        this.beanContext = beanContext;
     }
 
     @Override
     public void onStartup(@Nullable Set<Class<?>> classes, ServletContext servletContext) {
+        if (contextPath.equals(micronautMapping)) {
+            // the containers report the conflict to the servlet registered second, which may be the Micronaut servlet
+            throw conflict(Set.of(contextPath));
+        }
         OwnedServlet camelServlet = new OwnedServlet();
         ServletRegistration.Dynamic registration = servletContext.addServlet(servletName, camelServlet);
         if (registration == null) {
             throw new IllegalStateException("A servlet named " + servletName + " is already registered: set "
                 + PREFIX + ".servlet-name");
         }
-        registration.addMapping(contextPath);
+        Set<String> conflicts = registration.addMapping(contextPath);
+        if (!conflicts.isEmpty()) {
+            // the container then maps none of the patterns: the Camel servlet would serve nothing
+            throw conflict(conflicts);
+        }
         registration.setLoadOnStartup(1);
         registration.setAsyncSupported(true);
-        servlet = camelServlet;
+        servlet.set(camelServlet);
+        warnOfHiddenRoutes();
+    }
+
+    private IllegalStateException conflict(Set<String> mappings) {
+        return new IllegalStateException("The mapping " + mappings + " of the Camel servlet " + servletName
+            + " is the mapping of another servlet, such as the Micronaut servlet: set " + PREFIX
+            + ".context-path to another mapping, such as /camel/*");
     }
 
     /**
@@ -89,10 +128,25 @@ final class CamelServletInitializer implements ServletContainerInitializer {
      */
     @PreDestroy
     void destroyServlet() {
-        OwnedServlet camelServlet = servlet;
-        servlet = null;
+        OwnedServlet camelServlet = servlet.getAndSet(null);
         if (camelServlet != null) {
             camelServlet.destroy();
+        }
+    }
+
+    private void warnOfHiddenRoutes() {
+        if (!LOG.isWarnEnabled() || !ClassUtils.isPresent(ROUTER, getClass().getClassLoader())) {
+            return;
+        }
+        try {
+            List<String> hidden = MicronautRoutes.hiddenBy(beanContext, contextPath);
+            if (!hidden.isEmpty()) {
+                LOG.warn("The Camel servlet {}, mapped to {}, receives the requests to these Micronaut routes, which "
+                        + "Micronaut then does not serve: {}. Set {}.context-path to another mapping to serve them",
+                    servletName, contextPath, hidden, PREFIX);
+            }
+        } catch (RuntimeException e) {
+            LOG.debug("Could not list the Micronaut routes below the mapping {} of the Camel servlet", contextPath, e);
         }
     }
 
@@ -104,12 +158,12 @@ final class CamelServletInitializer implements ServletContainerInitializer {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private volatile boolean destroyed;
+        private final AtomicBoolean destroyed = new AtomicBoolean();
 
         @Override
         public void destroy() {
-            if (!destroyed && getServletConfig() != null) {
-                destroyed = true;
+            // the container and the initializer may both destroy the servlet, concurrently
+            if (getServletConfig() != null && destroyed.compareAndSet(false, true)) {
                 super.destroy();
             }
         }

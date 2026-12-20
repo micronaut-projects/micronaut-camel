@@ -10,6 +10,8 @@ dependencies {
     api(libs.camel.servlet)
     // provided by the servlet container of the application, such as micronaut-http-server-jetty
     compileOnly(mnServlet.servlet.api)
+    // to warn of the Micronaut routes that the mapping hides, when the application has the router
+    compileOnly(mn.micronaut.router)
 
     testAnnotationProcessor(mn.micronaut.inject.java)
     testImplementation(mnTest.micronaut.test.junit5)
@@ -21,7 +23,8 @@ dependencies {
     testImplementation(libs.camel.rest)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
-    testRuntimeOnly(mnLogging.logback.classic)
+    // compile scope for the tests that assert what the initializer logs
+    testImplementation(mnLogging.logback.classic)
 }
 
 testing {
@@ -49,7 +52,7 @@ testing {
                     implementation(libs.camel.direct)
                     implementation(libs.camel.jackson)
                     implementation(libs.camel.rest)
-                    runtimeOnly(mnLogging.logback.classic)
+                    implementation(mnLogging.logback.classic)
                 }
                 targets.configureEach {
                     testTask.configure { systemProperty('servlet.server', server) }
