@@ -53,6 +53,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -186,10 +187,15 @@ class TransactedRouteTest {
     @Test
     void configuredErrorHandlerRedeliversInTheTransaction() {
         RedeliveringRoutes.ATTEMPTS.set(0);
+        RedeliveringRoutes.TRANSACTIONS.clear();
 
         producerTemplate.sendBody("direct:redelivered", "Varenne");
 
         assertEquals(3, RedeliveringRoutes.ATTEMPTS.get());
+        // each attempt runs in the transaction of the first one
+        assertEquals(3, RedeliveringRoutes.TRANSACTIONS.size());
+        assertInstanceOf(Connection.class, RedeliveringRoutes.TRANSACTIONS.get(0));
+        RedeliveringRoutes.TRANSACTIONS.forEach(transaction -> assertSame(RedeliveringRoutes.TRANSACTIONS.get(0), transaction));
         assertEquals(List.of("Varenne"), horses());
     }
 
@@ -219,6 +225,16 @@ class TransactedRouteTest {
         assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody("direct:requires-new-outer", "Outer"));
 
         assertEquals(List.of("Inner"), horses());
+    }
+
+    @Test
+    void failedRollbackOfOnlyTheLastTransactionFailsTheExchange() {
+        CamelExecutionException e = assertThrows(CamelExecutionException.class,
+            () -> producerTemplate.sendBody("direct:failing-rollback", "Seabiscuit"));
+
+        assertInstanceOf(IllegalStateException.class, e.getCause());
+        assertEquals("Rollback failed", e.getCause().getMessage());
+        assertEquals(List.of(), horses());
     }
 
     @Test
@@ -387,6 +403,13 @@ class TransactedRouteTest {
     static class RedeliveringRoutes extends RouteBuilder {
 
         static final AtomicInteger ATTEMPTS = new AtomicInteger();
+        static final List<Object> TRANSACTIONS = new CopyOnWriteArrayList<>();
+
+        private final TransactionOperations<Connection> transactionOperations;
+
+        RedeliveringRoutes(TransactionOperations<Connection> transactionOperations) {
+            this.transactionOperations = transactionOperations;
+        }
 
         @Override
         public void configure() {
@@ -399,6 +422,9 @@ class TransactedRouteTest {
                 .transacted()
                 .to("sql:insert into horses(name) values (:#${body})")
                 .process(exchange -> {
+                    TRANSACTIONS.add(transactionOperations.findTransactionStatus()
+                        .<Object>map(TransactionStatus::getConnection)
+                        .orElse("no transaction"));
                     if (ATTEMPTS.incrementAndGet() < 3) {
                         throw new IllegalStateException("Attempt " + ATTEMPTS.get());
                     }
@@ -436,6 +462,12 @@ class TransactedRouteTest {
     @Singleton
     @Requires(property = "spec.name", value = "TransactedRouteTest")
     static class Routes extends RouteBuilder {
+
+        private final TransactionOperations<Connection> transactionOperations;
+
+        Routes(TransactionOperations<Connection> transactionOperations) {
+            this.transactionOperations = transactionOperations;
+        }
 
         @Override
         public void configure() {
@@ -493,6 +525,12 @@ class TransactedRouteTest {
                 .to("jdbc:default?useHeadersAsParameters=true&resetAutoCommit=false")
                 .filter(header("fail"))
                     .throwException(new IllegalStateException("Forced failure"));
+
+            // a transaction manager whose rollback fails
+            from("direct:failing-rollback")
+                .policy(new MicronautTransactionPolicy(new FailingRollbackTransactionOperations(transactionOperations)))
+                .to("sql:insert into horses(name) values (:#${body})")
+                .markRollbackOnlyLast();
 
             // a transaction manager failing with an error
             from("direct:erroring")
@@ -555,6 +593,41 @@ class TransactedRouteTest {
                 .transacted("PROPAGATION_REQUIRES_NEW")
                 .to("sql:insert into horses(name) values (:#${body})");
 
+        }
+    }
+
+    /**
+     * Rolls back with a transaction manager, then fails as if the rollback had failed.
+     */
+    record FailingRollbackTransactionOperations(TransactionOperations<Connection> delegate) implements TransactionOperations<Connection> {
+
+        @Override
+        public Connection getConnection() {
+            return delegate.getConnection();
+        }
+
+        @Override
+        public boolean hasConnection() {
+            return delegate.hasConnection();
+        }
+
+        @Override
+        public Optional<TransactionStatus<Connection>> findTransactionStatus() {
+            return delegate.findTransactionStatus();
+        }
+
+        @Override
+        public boolean managesTransaction(TransactionStatus<Connection> status) {
+            return delegate.managesTransaction(status);
+        }
+
+        @Override
+        public <R> R execute(TransactionDefinition definition, TransactionCallback<Connection, R> callback) {
+            try {
+                return delegate.execute(definition, callback);
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("Rollback failed", e);
+            }
         }
     }
 

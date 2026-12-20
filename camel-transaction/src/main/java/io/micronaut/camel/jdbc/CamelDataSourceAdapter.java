@@ -59,6 +59,8 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
     private static final Argument<ConnectionOperations<Connection>> CONNECTION_OPERATIONS =
         (Argument) Argument.of(ConnectionOperations.class, Connection.class);
 
+    private static final String DEFAULT = "default";
+
     private final BeanContext beanContext;
     private final Map<DataSource, DataSource> dataSources = new ConcurrentHashMap<>();
 
@@ -93,6 +95,9 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
      * {@code DataSource} bean of an application factory, is registered as {@code Primary}, and its
      * connection operations are qualified by its bean definition.</p>
      *
+     * <p>The operations of the default data source are only used for the default data source, so that a
+     * secondary data source never gets the connection of a transaction of the default one.</p>
+     *
      * @param registration The registration of the data source bean
      * @return The connection operations, if Micronaut Data declares them for the data source
      */
@@ -106,17 +111,17 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
             }
         }
         String name = registration.getIdentifier().getName();
-        if (!name.equalsIgnoreCase("primary")) {
-            Optional<ConnectionOperations<Connection>> named = beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(name));
-            if (named.isPresent()) {
-                return named;
-            }
+        boolean defaultDataSource = name.equalsIgnoreCase("primary") || name.equalsIgnoreCase(DEFAULT) || dataSourceDefinition.isPrimary();
+        if (!defaultDataSource) {
+            // only the operations of this data source: the ones of another data source would give Camel the
+            // connection of that data source, and send the statements to its database
+            return beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(name));
         }
-        Optional<ConnectionOperations<Connection>> defaultOperations = beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName("default"));
+        Optional<ConnectionOperations<Connection>> defaultOperations = beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(DEFAULT));
         if (defaultOperations.isPresent()) {
             return defaultOperations;
         }
-        if (candidates.size() == 1) {
+        if (candidates.size() == 1 && beanContext.getBeanDefinitions(DataSource.class).size() == 1) {
             // the only data source
             return Optional.of(beanContext.getBean(candidates.iterator().next()));
         }
