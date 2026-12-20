@@ -1,4 +1,4 @@
-Besides the beans that Camel autowires from the Micronaut application context, Micronaut Camel adds the following integrations with Micronaut features. Each applies only when the Micronaut feature it uses is on the classpath.
+Besides the beans that Camel autowires from the Micronaut application context, Micronaut Camel adds the following integrations with Micronaut features. The integrations of `micronaut-camel-core` apply only when the Micronaut feature they use is on the classpath; the others are modules of their own, `micronaut-camel-<name>`, named in their section.
 
 === Application events
 
@@ -57,7 +57,13 @@ micronaut:
           - isAuthenticated()
 ----
 
-A request to `/admin/stats` without credentials receives a `401 Unauthorized` response before it reaches Camel. Within routes, `MicronautSecurityAuthorizationPolicy` authorizes exchanges with the roles of the Micronaut `Authentication`, as `SpringSecurityAuthorizationPolicy` of camel-spring-security does with Spring Security. Declare a policy as a named bean:
+A request to `/admin/stats` without credentials receives a `401 Unauthorized` response before it reaches Camel; this needs no module of Micronaut Camel.
+
+Within routes, `MicronautSecurityAuthorizationPolicy` authorizes exchanges with the roles of the Micronaut `Authentication`, as `SpringSecurityAuthorizationPolicy` of camel-spring-security does with Spring Security. It is in the security module of Micronaut Camel, which adds Micronaut Security:
+
+dependency:io.micronaut.camel:micronaut-camel-security[]
+
+Declare a policy as a named bean:
 
 snippet::io.micronaut.camel.docs.integrations.SecurityPolicies[tags="policies", indent=0, title="An authorization policy", languages="java"]
 
@@ -74,7 +80,13 @@ The policy finds the authentication in the `CamelAuthentication` header (an `Aut
 
 === Redis
 
-Camel's `spring-redis` component needs a Spring Data Redis `RedisTemplate`. When the application has https://micronaut-projects.github.io/micronaut-redis/latest/guide/[Micronaut Redis] (`micronaut-redis-lettuce`), `camel-spring-redis` and its `redis.uri` configuration, Micronaut Camel creates a `redisConnectionFactory` bean, a Lettuce connection factory to the same server that shares the client resources of the Micronaut Redis client, and a `redisTemplate` bean, which Camel autowires into the component:
+Camel's `spring-redis` component needs a Spring Data Redis `RedisTemplate`. Add the Redis module of Micronaut Camel, which adds `camel-spring-redis`, and https://micronaut-projects.github.io/micronaut-redis/latest/guide/[Micronaut Redis]:
+
+dependency:io.micronaut.camel:micronaut-camel-spring-redis[]
+
+dependency:io.micronaut.redis:micronaut-redis-lettuce[]
+
+With a `redis.uri` configuration, Micronaut Camel creates a `redisConnectionFactory` bean, a Lettuce connection factory to the same server that shares the client resources of the Micronaut Redis client, and a `redisTemplate` bean, which Camel autowires into the component:
 
 [configuration]
 ----
@@ -103,7 +115,9 @@ snippet::io.micronaut.camel.docs.integrations.TicketRoutes[tags="routes", indent
 
 === Object storage
 
-The `object-storage` component stores and reads objects with https://micronaut-projects.github.io/micronaut-object-storage/latest/guide/[Micronaut Object Storage], so the same route works with AWS S3, Azure Blob Storage, Google Cloud Storage, Oracle Cloud Object Storage or the local file system. It is part of `micronaut-camel-core`, and is active when the application has a Micronaut Object Storage module:
+The `object-storage` component stores and reads objects with https://micronaut-projects.github.io/micronaut-object-storage/latest/guide/[Micronaut Object Storage], so the same route works with AWS S3, Azure Blob Storage, Google Cloud Storage, Oracle Cloud Object Storage or the local file system. It is in the object storage module of Micronaut Camel, which is used with a Micronaut Object Storage provider, here the local file system:
+
+dependency:io.micronaut.camel:micronaut-camel-object-storage[]
 
 dependency:io.micronaut.objectstorage:micronaut-object-storage-local[]
 
@@ -125,7 +139,11 @@ The `operation` option, or the `CamelObjectStorageOperation` header, is one of `
 
 === HTTP client
 
-The `micronaut-http` component sends the message as an HTTP request with the Micronaut HTTP client. Requests to a service ID use Micronaut's service discovery and load balancing, the configuration of the service (`micronaut.http.services.<id>.*`), the client filters and tracing. It is part of `micronaut-camel-core`, and is active when the application has the Micronaut HTTP client:
+The `micronaut-http` component sends the message as an HTTP request with the Micronaut HTTP client. Requests to a service ID use Micronaut's service discovery and load balancing, the configuration of the service (`micronaut.http.services.<id>.*`), the client filters and tracing. It is in the HTTP client module of Micronaut Camel, which is used with the Micronaut HTTP client:
+
+dependency:io.micronaut.camel:micronaut-camel-http-client[]
+
+dependency:io.micronaut:micronaut-http-client[]
 
 [configuration]
 ----
@@ -144,11 +162,9 @@ The method is the `CamelHttpMethod` header, the `httpMethod` option, or `POST` w
 
 === MCP server
 
-Camel exposes the `ai-tool` routes as the tools of a https://modelcontextprotocol.io[Model Context Protocol] server. When the application has the MCP server of https://micronaut-projects.github.io/micronaut-mcp/latest/guide/[Micronaut MCP] and `camel-mcp-server-api`, the tools are published by the Micronaut MCP server, next to the tools of the application, instead of the Vert.x server of `camel-mcp-server`:
+Camel exposes the `ai-tool` routes as the tools of a https://modelcontextprotocol.io[Model Context Protocol] server. With the MCP module of Micronaut Camel, which adds the MCP server of https://micronaut-projects.github.io/micronaut-mcp/latest/guide/[Micronaut MCP] and `camel-mcp-server-api`, the tools are published by the Micronaut MCP server, next to the tools of the application, instead of the Vert.x server of `camel-mcp-server`:
 
-dependency:io.micronaut.mcp:micronaut-mcp-server-java-sdk[]
-
-dependency:org.apache.camel:camel-mcp-server-api[]
+dependency:io.micronaut.camel:micronaut-camel-mcp[]
 
 As with Camel Main, `camel.server.mcp-enabled` enables the server and `camel.server.mcp-tags` selects the tags of the tools to expose; `camel.server.mcp-tool-timeout` limits the time of a call. The `micronaut.mcp.server.*` configuration configures the server, including its transport and endpoint:
 

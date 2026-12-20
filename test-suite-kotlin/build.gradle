@@ -35,6 +35,7 @@ dependencies {
     testImplementation(platform(mnTest.boms.testcontainers))
     testImplementation(libs.testcontainers.kafka)
     testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(projects.micronautCamelObjectStorage)
     testImplementation(mnObjectStorage.micronaut.object.storage.local)
     testRuntimeOnly(mnLogging.logback.classic)
     testRuntimeOnly(mn.micronaut.json.core)

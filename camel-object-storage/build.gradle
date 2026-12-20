@@ -1,0 +1,21 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(mnObjectStorage.micronaut.object.storage.core)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(mnObjectStorage.micronaut.object.storage.local)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.file)
+    // micronaut-object-storage-local brings the HTTP server, whose error responses need it
+    testRuntimeOnly(mn.micronaut.json.core)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+}

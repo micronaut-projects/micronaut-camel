@@ -18,15 +18,6 @@ dependencies {
     // the GraalVM feature, only used when building a native image
     compileOnly(mn.graalvm.nativeimage)
 
-    // ecosystem integrations, active only when the application adds these modules
-    compileOnly(mn.micronaut.http.client.core)
-    compileOnly(mnSecurity.micronaut.security)
-    compileOnly(mnRedis.micronaut.redis.lettuce.core)
-    compileOnly(libs.camel.spring.redis)
-    compileOnly(mnObjectStorage.micronaut.object.storage.core)
-    compileOnly(mnMcp.micronaut.mcp.server.java.sdk)
-    compileOnly(libs.camel.mcp.server.api)
-
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testImplementation(mnTest.micronaut.test.junit5)
@@ -48,10 +39,6 @@ dependencies {
     testImplementation(mnSerde.micronaut.serde.jackson)
     testAnnotationProcessor(mnSerde.micronaut.serde.processor)
     testImplementation(mn.micronaut.jackson.databind)
-    testImplementation(mnObjectStorage.micronaut.object.storage.local)
-    testImplementation(mnMcp.micronaut.mcp.server.java.sdk)
-    testImplementation(libs.camel.ai.tool)
-    testImplementation(libs.camel.mcp.server.api)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
     testRuntimeOnly(mnLogging.logback.classic)
