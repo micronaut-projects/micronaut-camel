@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.examples.docling;
 
+import io.micronaut.camel.examples.TemporaryDirectories;
 import io.micronaut.core.io.socket.SocketUtils;
 import io.micronaut.json.JsonMapper;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -24,9 +25,8 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.builder.NotifyBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,8 +57,12 @@ class DoclingServeTest implements TestPropertyProvider {
 
     private static final byte[] PDF = "%PDF-1.4 sample".getBytes(StandardCharsets.US_ASCII);
 
-    private final Path documents = createTempDirectory("documents");
-    private final Path output = createTempDirectory("output");
+    // deleted once the extension has closed the application context
+    @RegisterExtension
+    static final TemporaryDirectories TEMPORARY = new TemporaryDirectories();
+
+    private final Path documents = TEMPORARY.create("camel-docling-documents");
+    private final Path output = TEMPORARY.create("camel-docling-output");
 
     @Inject
     CamelContext camelContext;
@@ -111,13 +115,5 @@ class DoclingServeTest implements TestPropertyProvider {
         Map<?, ?> source = (Map<?, ?>) ((List<?>) request.get("sources")).get(0);
         assertEquals(Base64.getEncoder().encodeToString(PDF), source.get("base64_string"));
         assertTrue(((List<?>) ((Map<?, ?>) request.get("options")).get("to_formats")).contains(format), request.toString());
-    }
-
-    private static Path createTempDirectory(String prefix) {
-        try {
-            return Files.createTempDirectory("camel-docling-" + prefix);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

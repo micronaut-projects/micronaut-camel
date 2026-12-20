@@ -27,8 +27,7 @@ import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * This example shows how a reactive stream framework can asynchronously request data to a Camel stream
@@ -50,7 +49,8 @@ public class BasicReactorToCamelInOutExample {
     public static class BasicReactorToCamelInOutExampleStreams {
         private static final Logger LOG = LoggerFactory.getLogger(BasicReactorToCamelInOutExample.class);
 
-        final List<String> received = new CopyOnWriteArrayList<>();
+        // the latest result only, which the test reads: not every result of the application lifetime
+        final AtomicReference<String> latest = new AtomicReference<>();
 
         private final CamelReactiveStreamsService camel;
 
@@ -67,7 +67,7 @@ public class BasicReactorToCamelInOutExample {
                     .flatMap(camel.toStream("sqrt", Double.class)) // call Camel and continue
                     .map(d -> "BasicReactorToCamelInOut - sqrt=" + d)
                     .doOnNext(LOG::info)
-                    .doOnNext(received::add)
+                    .doOnNext(latest::set)
                     .subscribe();
 
         }

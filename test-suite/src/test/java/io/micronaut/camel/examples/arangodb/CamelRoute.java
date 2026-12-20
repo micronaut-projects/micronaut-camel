@@ -29,6 +29,8 @@ public class CamelRoute extends RouteBuilder {
     public void configure() throws Exception {
 
       from("timer://foo?period=10000&repeatCount=1").routeId("arangodb")
+                // the test starts the route once it listens for the exchange of the single timer event
+                .autoStartup("{{example.arangodb.auto-startup:true}}")
                 .bean(MyBeanService.class, "createDocument")
                 .to("arangodb:myDatabase?operation=SAVE_DOCUMENT")
                 .bean(MyBeanService.class, "readDocument")
