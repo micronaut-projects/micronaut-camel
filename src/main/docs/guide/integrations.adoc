@@ -13,7 +13,7 @@ Consumers receive the events on the thread that publishes them.
 
 === Scheduling polling consumers
 
-Camel's polling consumers, such as the `file`, `ftp` and `sql` consumers, can run on the Micronaut task scheduler with `scheduler=micronaut`, which replaces the `spring` scheduler of Spring Boot. With `scheduler.cron`, the consumer polls on a cron expression (with `+` for the spaces in a URI, and an optional `scheduler.zoneId`); otherwise it polls with the consumer's `initialDelay` and `delay`.
+Camel's polling consumers, such as the `file`, `ftp` and `sql` consumers, can run on the Micronaut task scheduler with `scheduler=micronaut`, which replaces the `spring` scheduler of Spring Boot. With `scheduler.cron`, the consumer polls on a cron expression (with `+` for the spaces in a URI, and an optional `scheduler.zoneId`); otherwise it polls with the consumer's `initialDelay` and `delay`. As with Camel's default scheduler, a negative `initialDelay` polls after one second and a `delay` that is not positive polls every 500 milliseconds. The Micronaut task scheduler counts in milliseconds, so a delay of a fraction of a millisecond (with `timeUnit=MICROSECONDS` or `NANOSECONDS`) is rounded up to one millisecond. Without `scheduler.zoneId`, or with a blank one, the cron expression uses the system time zone.
 
 === Idempotent repositories on Micronaut caches
 

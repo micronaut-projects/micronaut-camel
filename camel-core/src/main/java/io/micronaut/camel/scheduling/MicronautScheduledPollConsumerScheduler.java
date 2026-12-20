@@ -28,12 +28,16 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Schedules a Camel polling consumer, such as the {@code file} or {@code sql} consumer, on the
  * Micronaut task scheduler. Select it with {@code scheduler=micronaut}. With
  * {@code scheduler.cron=...} the consumer polls on a cron expression, optionally in
- * {@code scheduler.zoneId}; otherwise it polls with the consumer's initial delay and delay.
+ * {@code scheduler.zoneId}; otherwise it polls with the consumer's initial delay and delay. As with Camel's
+ * default scheduler, a negative initial delay polls after one second and a delay that is not positive
+ * polls every half second. The Micronaut task scheduler counts in milliseconds, so a delay of a
+ * fraction of a millisecond is rounded up to a millisecond.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -47,13 +51,16 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
      */
     public static final String NAME = "micronaut";
 
+    private static final Duration DEFAULT_INITIAL_DELAY = Duration.ofSeconds(1);
+    private static final Duration DEFAULT_DELAY = Duration.ofMillis(500);
+
     private final TaskScheduler taskScheduler;
     private @Nullable CamelContext camelContext;
-    private @Nullable Consumer consumer;
-    private @Nullable Runnable task;
-    private @Nullable ScheduledFuture<?> future;
-    private @Nullable String cron;
-    private @Nullable String zoneId;
+    private volatile @Nullable Consumer consumer;
+    private volatile @Nullable Runnable task;
+    private volatile @Nullable ScheduledFuture<?> future;
+    private volatile @Nullable String cron;
+    private volatile @Nullable String zoneId;
 
     /**
      * @param taskScheduler The task scheduler
@@ -84,7 +91,7 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
     }
 
     /**
-     * @param zoneId The time zone of the cron expression, such as {@code Europe/Paris}
+     * @param zoneId The time zone of the cron expression, such as {@code Europe/Paris}, the system time zone when blank
      */
     public void setZoneId(@Nullable String zoneId) {
         this.zoneId = zoneId;
@@ -102,29 +109,57 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
 
     @Override
     public void unscheduleTask() {
-        if (future != null) {
-            future.cancel(false);
+        ScheduledFuture<?> scheduled;
+        synchronized (this) {
+            scheduled = future;
             future = null;
+        }
+        if (scheduled != null) {
+            scheduled.cancel(false);
         }
     }
 
     @Override
-    public void startScheduler() {
-        if (future != null || task == null) {
+    public synchronized void startScheduler() {
+        Runnable command = task;
+        if (future != null || command == null) {
             return;
         }
-        if (cron != null && !cron.isBlank()) {
+        String expression = cron;
+        if (expression != null && !expression.isBlank()) {
+            String zone = zoneId;
             // Camel URIs use + for the spaces of a cron expression
-            future = taskScheduler.schedule(cron.replace('+', ' '), zoneId, task);
+            future = taskScheduler.schedule(expression.replace('+', ' '), zone == null || zone.isBlank() ? null : zone.trim(), command);
         } else if (consumer instanceof ScheduledPollConsumer polling) {
-            Duration initialDelay = Duration.ofMillis(polling.getTimeUnit().toMillis(polling.getInitialDelay()));
-            Duration delay = Duration.ofMillis(polling.getTimeUnit().toMillis(polling.getDelay()));
+            TimeUnit unit = polling.getTimeUnit() != null ? polling.getTimeUnit() : TimeUnit.MILLISECONDS;
+            Duration initialDelay = polling.getInitialDelay() < 0
+                ? DEFAULT_INITIAL_DELAY
+                : toMillis(polling.getInitialDelay(), unit);
+            Duration delay = polling.getDelay() <= 0
+                ? DEFAULT_DELAY
+                : toMillis(polling.getDelay(), unit);
             future = polling.isUseFixedDelay()
-                ? taskScheduler.scheduleWithFixedDelay(initialDelay, delay, task)
-                : taskScheduler.scheduleAtFixedRate(initialDelay, delay, task);
+                ? taskScheduler.scheduleWithFixedDelay(initialDelay, delay, command)
+                : taskScheduler.scheduleAtFixedRate(initialDelay, delay, command);
         } else {
             throw new IllegalStateException("Set scheduler.cron to schedule " + consumer + " with the Micronaut scheduler");
         }
+    }
+
+    /**
+     * Converts a delay to a whole number of milliseconds, rounding a fraction of a millisecond up, as
+     * the Micronaut task scheduler counts in milliseconds and would make a delay below a millisecond zero.
+     *
+     * @param amount The delay, not negative
+     * @param unit The unit of the delay
+     * @return The delay
+     */
+    static Duration toMillis(long amount, TimeUnit unit) {
+        long millis = unit.toMillis(amount);
+        if (millis < Long.MAX_VALUE && unit.toNanos(amount) > TimeUnit.MILLISECONDS.toNanos(millis)) {
+            millis++;
+        }
+        return Duration.ofMillis(millis);
     }
 
     @Override
