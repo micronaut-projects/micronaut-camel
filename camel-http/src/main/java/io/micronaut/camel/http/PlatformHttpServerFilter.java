@@ -18,6 +18,8 @@ package io.micronaut.camel.http;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -26,17 +28,24 @@ import io.micronaut.http.ServerHttpRequest;
 import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ServerFilter;
 import io.micronaut.http.body.ByteBody;
+import io.micronaut.http.body.CloseableAvailableByteBody;
 import io.micronaut.http.exceptions.HttpStatusException;
 import io.micronaut.http.filter.ServerFilterPhase;
 import io.micronaut.http.server.HttpServerConfiguration;
+import io.micronaut.http.server.exceptions.NotAllowedException;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.web.router.RouteAttributes;
 import jakarta.inject.Named;
+import org.apache.camel.util.IOHelper;
 import org.jspecify.annotations.Nullable;
 
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.io.InputStream;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -92,6 +101,14 @@ final class PlatformHttpServerFilter implements Ordered {
         MicronautPlatformHttpEngine.Dispatch dispatch;
         try {
             dispatch = engine.resolve(request, path);
+        } catch (NotAllowedException e) {
+            if (isPreflight(request)) {
+                // a CORS preflight request is answered with the methods of the path, as Micronaut does for its routes
+                Set<String> allowed = new TreeSet<>(e.getAllowedMethods());
+                allowed.add(HttpMethod.OPTIONS.name());
+                return CompletableFuture.completedFuture(HttpResponse.ok().header(HttpHeaders.ALLOW, String.join(",", allowed)));
+            }
+            return CompletableFuture.failedFuture(e);
         } catch (HttpStatusException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -100,17 +117,56 @@ final class PlatformHttpServerFilter implements Ordered {
         }
         MicronautPlatformHttpConsumer consumer = dispatch.consumer();
         PropagatedContext propagatedContext = PropagatedContext.getOrEmpty();
-        CompletableFuture<@Nullable MutableHttpResponse<?>> response = readBody(request, consumer.isUseStreaming())
-            .thenComposeAsync(body -> {
-                try (PropagatedContext.Scope ignored = propagatedContext.propagate()) {
-                    return consumer.handle(request, path, dispatch.pathParameters(), body);
+        long start = System.nanoTime();
+        CompletableFuture<@Nullable Object> body = readBody(request, consumer.isUseStreaming());
+        CompletableFuture<@Nullable MutableHttpResponse<?>> response = new CompletableFuture<>();
+        body.whenComplete((read, error) -> {
+            if (error != null) {
+                response.completeExceptionally(error);
+                return;
+            }
+            try {
+                executor.execute(() -> {
+                    try (PropagatedContext.Scope ignored = propagatedContext.propagate()) {
+                        consumer.handle(request, path, dispatch.pathParameters(), read, executor, start)
+                            .whenComplete((result, failure) -> {
+                                if (failure != null) {
+                                    response.completeExceptionally(failure);
+                                } else if (!response.complete(result)) {
+                                    // timed out meanwhile: release a streamed response body
+                                    discard(result);
+                                }
+                            });
+                    } catch (RuntimeException | Error e) {
+                        response.completeExceptionally(e);
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                if (read instanceof InputStream stream) {
+                    IOHelper.close(stream);
                 }
-            }, executor);
+                response.completeExceptionally(e);
+            }
+        });
         long timeout = consumer.getRequestTimeout();
         if (timeout > 0) {
-            response = response.completeOnTimeout(HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE), timeout, TimeUnit.MILLISECONDS);
+            // also covers reading the request body
+            return response.completeOnTimeout(HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE), timeout, TimeUnit.MILLISECONDS);
         }
         return response;
+    }
+
+    private static void discard(MutableHttpResponse<?> response) {
+        if (response.getBody().orElse(null) instanceof InputStream stream) {
+            IOHelper.close(stream);
+        }
+    }
+
+    private static boolean isPreflight(HttpRequest<?> request) {
+        HttpHeaders headers = request.getHeaders();
+        return request.getMethod() == HttpMethod.OPTIONS
+            && headers.contains(HttpHeaders.ORIGIN)
+            && headers.contains(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD);
     }
 
     private @Nullable String applicationPath(HttpRequest<?> request) {
@@ -143,8 +199,10 @@ final class PlatformHttpServerFilter implements Ordered {
             return CompletableFuture.completedFuture(body.split(ByteBody.SplitBackpressureMode.FASTEST).toInputStream());
         }
         return body.split(ByteBody.SplitBackpressureMode.FASTEST).buffer().thenApply(buffered -> {
-            byte[] bytes = buffered.toByteArray();
-            return bytes.length == 0 ? null : bytes;
+            try (CloseableAvailableByteBody available = buffered) {
+                byte[] bytes = available.toByteArray();
+                return bytes.length == 0 ? null : bytes;
+            }
         });
     }
 
