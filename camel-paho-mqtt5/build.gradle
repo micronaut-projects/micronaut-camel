@@ -7,11 +7,14 @@ dependencies {
 
     api(projects.micronautCamelCore)
     api(libs.camel.paho.mqtt5)
+    // the SSL settings of Micronaut MQTT, when the application uses it
+    compileOnly(mnMqtt.micronaut.mqtt.core)
 
     testAnnotationProcessor(mn.micronaut.inject.java)
     testImplementation(mnTest.micronaut.test.junit5)
     testImplementation(libs.camel.direct)
     testImplementation(libs.camel.mock)
+    testImplementation(mnMqtt.micronaut.mqtt.core)
     testImplementation(platform(mnTest.boms.testcontainers))
     testImplementation(libs.testcontainers.hivemq)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
