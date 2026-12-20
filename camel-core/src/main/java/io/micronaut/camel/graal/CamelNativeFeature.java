@@ -28,11 +28,14 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -192,9 +195,10 @@ public final class CamelNativeFeature implements Feature {
     }
 
     /**
-     * Whether a JAR may contain Camel service files or native metadata files, so that the entries of the
-     * JARs that do not, most of the class path, are not read one by one. A JAR that records its directories,
-     * as Maven and Gradle build them, contains them only if it records their directories.
+     * Whether a JAR contains Camel service files or native metadata files, so that the entries of the JARs
+     * that do not, most of the class path, are not read. A JAR that records the directories of these files,
+     * as Maven and Gradle build them, is found by those directories. A JAR need not record its directories,
+     * or may record only some, such as {@code META-INF/}, so otherwise the names of its entries are searched.
      *
      * @param zip The JAR
      * @return Whether its entries need to be read
@@ -203,8 +207,7 @@ public final class CamelNativeFeature implements Feature {
         if (zip.getEntry(SERVICES) != null || zip.getEntry(NATIVE_METADATA) != null) {
             return true;
         }
-        // a JAR without directory entries can only be searched entry by entry
-        return zip.getEntry("META-INF/") == null;
+        return zip.stream().map(ZipEntry::getName).anyMatch(name -> name.startsWith(SERVICES) || name.startsWith(NATIVE_METADATA));
     }
 
     /**
@@ -297,7 +300,11 @@ public final class CamelNativeFeature implements Feature {
         registerType(type, registrar);
         registerMembers(type::getDeclaredConstructors, registrar);
         registerMembers(type::getDeclaredMethods, registrar);
-        registerMembers(type::getMethods, registrar);
+        if (!registerMembers(type::getMethods, registrar)) {
+            // a public method of the class refers to a missing class, so the JVM cannot list its public
+            // methods, nor look one up: the public methods it inherits can still be reached, one ancestor at a time
+            registerInheritedPublicMethods(type, registrar);
+        }
         Field[] fields = isolated(type::getDeclaredFields);
         if (fields != null) {
             for (Field field : fields) {
@@ -309,14 +316,57 @@ public final class CamelNativeFeature implements Feature {
         }
     }
 
-    private static void registerMembers(Supplier<? extends Executable[]> members, Registrar registrar) {
+    /**
+     * @return Whether the members could be listed
+     */
+    private static boolean registerMembers(Supplier<? extends Executable[]> members, Registrar registrar) {
         Executable[] executables = isolated(members);
-        if (executables != null) {
-            for (Executable executable : executables) {
-                isolated(() -> {
-                    registrar.register(executable);
-                    return null;
-                });
+        if (executables == null) {
+            return false;
+        }
+        for (Executable executable : executables) {
+            isolated(() -> {
+                registrar.register(executable);
+                return null;
+            });
+        }
+        return true;
+    }
+
+    /**
+     * Registers the public methods that the superclasses and interfaces of a class declare, each type on its
+     * own, so that a type whose methods cannot be listed does not prevent the registration of the others.
+     */
+    private static void registerInheritedPublicMethods(Class<?> type, Registrar registrar) {
+        Set<Class<?>> ancestors = new LinkedHashSet<>();
+        Deque<Class<?>> pending = new ArrayDeque<>();
+        pending.add(type);
+        while (!pending.isEmpty()) {
+            Class<?> current = pending.poll();
+            Class<?> superclass = isolated(current::getSuperclass);
+            if (superclass != null && ancestors.add(superclass)) {
+                pending.add(superclass);
+            }
+            Class<?>[] interfaces = isolated(current::getInterfaces);
+            if (interfaces != null) {
+                for (Class<?> anInterface : interfaces) {
+                    if (ancestors.add(anInterface)) {
+                        pending.add(anInterface);
+                    }
+                }
+            }
+        }
+        for (Class<?> ancestor : ancestors) {
+            Executable[] methods = isolated(ancestor::getDeclaredMethods);
+            if (methods != null) {
+                for (Executable method : methods) {
+                    if (Modifier.isPublic(method.getModifiers())) {
+                        isolated(() -> {
+                            registrar.register(method);
+                            return null;
+                        });
+                    }
+                }
             }
         }
     }

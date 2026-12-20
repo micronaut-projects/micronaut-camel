@@ -31,6 +31,9 @@ import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.component.seda.SedaComponent;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -51,6 +54,12 @@ class NativeCamelTest {
     @Inject
     Shop shop;
 
+    @Inject
+    ReceiptConsumer receiptConsumer;
+
+    @Inject
+    OrderTaker orderTaker;
+
     @Test
     void routesAndConfigurationWork() {
         assertEquals("native", camelContext.getName());
@@ -69,6 +78,24 @@ class NativeCamelTest {
     }
 
     @Test
+    void aConsumerWithoutInjectionsReceivesMessages() {
+        // the class has an @Consume method only, so it gets no injection factory
+        producerTemplate.sendBody("direct:receipts", "receipt-1");
+
+        assertEquals(List.of("receipt-1"), receiptConsumer.received);
+    }
+
+    @Test
+    void aGroovyBeanProducesThroughAnInterfaceProxy() throws Exception {
+        MockEndpoint groovyOrders = camelContext.getEndpoint("mock:groovy-orders", MockEndpoint.class);
+        groovyOrders.expectedBodiesReceived("cup");
+
+        orderTaker.order("cup");
+
+        groovyOrders.assertIsSatisfied();
+    }
+
+    @Test
     void camelAnnotationsWork() throws Exception {
         priced.expectedBodiesReceived(new Price("pen", 3));
 
@@ -80,6 +107,13 @@ class NativeCamelTest {
 
     public interface Orders {
         void send(String order);
+    }
+
+    /**
+     * Implemented by a Groovy bean, which Java code cannot refer to.
+     */
+    public interface OrderTaker {
+        void order(String order);
     }
 
     public record Price(String item, int amount) {
@@ -108,6 +142,17 @@ class NativeCamelTest {
         @Consume("direct:orders")
         public void receive(Price price) {
             priced.sendBody(price);
+        }
+    }
+
+    @Singleton
+    public static class ReceiptConsumer {
+
+        final List<String> received = new CopyOnWriteArrayList<>();
+
+        @Consume("direct:receipts")
+        public void receive(String receipt) {
+            received.add(receipt);
         }
     }
 

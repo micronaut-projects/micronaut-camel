@@ -1,6 +1,8 @@
 // Runs Camel routes in a native image: ./gradlew :test-suite-graal:nativeTest
 plugins {
     id 'java-library'
+    // a Groovy bean, whose Camel annotations Camel's post-processor applies at runtime
+    id 'groovy'
     id 'io.micronaut.build.internal.camel-tests'
     id 'org.graalvm.buildtools.native'
 }
@@ -9,6 +11,9 @@ dependencies {
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(mn.micronaut.graal)
     testAnnotationProcessor(projects.micronautCamelProcessor)
+    testCompileOnly(mn.micronaut.inject.groovy)
+    testCompileOnly(projects.micronautCamelProcessor)
+    testImplementation(mn.groovy)
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelTest)
     testImplementation(projects.micronautCamelHttp)

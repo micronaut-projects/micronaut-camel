@@ -169,6 +169,24 @@ class CamelNativeFeatureTest {
     }
 
     @Test
+    void scansAJarThatRecordsOnlySomeOfItsDirectories(@TempDir Path directory) throws IOException {
+        Path jar = directory.resolve("mixed.jar");
+        try (OutputStream out = Files.newOutputStream(jar); ZipOutputStream zip = new ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("META-INF/"));
+            zip.closeEntry();
+            // no entries for META-INF/services/ and the directories below it
+            zip.putNextEntry(new ZipEntry("META-INF/services/org/apache/camel/component/seda"));
+            zip.write("class=example.SedaComponent\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+
+        CamelNativeFeature.Registrations registrations = new CamelNativeFeature.Registrations();
+        CamelNativeFeature.scan(jar, registrations);
+
+        assertEquals(Set.of("example.SedaComponent"), registrations.reflective);
+    }
+
+    @Test
     void registersTheConstructorsOfTheClassesCamelOnlyInstantiates() {
         RecordingRegistrar registrar = new RecordingRegistrar();
 
@@ -181,6 +199,8 @@ class CamelNativeFeatureTest {
     void registersTheOtherMembersWhenSomeReferToMissingClasses() throws Exception {
         Class<?> partial = new HidingClassLoader().loadClass(Partial.class.getName());
         assertThrows(NoClassDefFoundError.class, partial::getDeclaredMethods);
+        // a public method refers to the missing class, so the JVM cannot list the public methods either
+        assertThrows(NoClassDefFoundError.class, partial::getMethods);
         RecordingRegistrar registrar = new RecordingRegistrar();
 
         CamelNativeFeature.registerAll(partial, registrar);
@@ -188,6 +208,8 @@ class CamelNativeFeatureTest {
         assertTrue(registrar.registered.contains("class Partial"), registrar.registered.toString());
         assertTrue(registrar.registered.contains("constructor Partial"), registrar.registered.toString());
         assertTrue(registrar.registered.contains("field available"), registrar.registered.toString());
+        // the public method it inherits is reached through the class that declares it
+        assertTrue(registrar.registered.contains("method setName"), registrar.registered.toString());
     }
 
     @Test
@@ -257,13 +279,22 @@ class CamelNativeFeatureTest {
      * A class with a method whose signature refers to a class that {@link HidingClassLoader} hides, as the
      * classes of optional dependencies that are not on the class path.
      */
-    static final class Partial {
+    static final class Partial extends PartialBase {
         int available;
 
         Partial() {
         }
 
-        void unavailable(Missing missing) {
+        public void unavailable(Missing missing) {
+        }
+    }
+
+    /**
+     * The superclass of {@link Partial}, whose methods refer to no missing class. It is public, as
+     * {@link Partial} is defined by another class loader, so in another runtime package.
+     */
+    public static class PartialBase {
+        public void setName(String name) {
         }
     }
 
