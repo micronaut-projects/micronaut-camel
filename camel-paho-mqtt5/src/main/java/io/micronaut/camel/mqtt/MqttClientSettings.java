@@ -18,6 +18,7 @@ package io.micronaut.camel.mqtt;
 import io.micronaut.context.env.Environment;
 import io.micronaut.core.annotation.Internal;
 
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -49,8 +50,11 @@ final class MqttClientSettings {
      * @param environment The environment
      * @param property    The name of the setting in Micronaut MQTT
      * @param setter      Sets the option of the component
+     * @return Whether the setting is configured, and so applied
      */
-    static void apply(Environment environment, String property, Consumer<String> setter) {
-        environment.getProperty(property, String.class).ifPresent(setter);
+    static boolean apply(Environment environment, String property, Consumer<String> setter) {
+        Optional<String> value = environment.getProperty(property, String.class);
+        value.ifPresent(setter);
+        return value.isPresent();
     }
 }

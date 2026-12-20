@@ -31,6 +31,7 @@ micronaut-jms = "5.1.0"
 micronaut-kafka = "6.2.0"
 micronaut-nats = "5.1.0"
 micronaut-rabbitmq = "5.1.0"
+micronaut-mqtt = "4.2.0"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
 
@@ -52,6 +53,7 @@ micronaut-jms = { module = "io.micronaut.jms:micronaut-jms-bom", version.ref = "
 micronaut-kafka = { module = "io.micronaut.kafka:micronaut-kafka-bom", version.ref = "micronaut-kafka" }
 micronaut-nats = { module = "io.micronaut.nats:micronaut-nats-bom", version.ref = "micronaut-nats" }
 micronaut-rabbitmq = { module = "io.micronaut.rabbitmq:micronaut-rabbitmq-bom", version.ref = "micronaut-rabbitmq" }
+micronaut-mqtt = { module = "io.micronaut.mqtt:micronaut-mqtt-bom", version.ref = "micronaut-mqtt" }
 
 #
 # Managed dependencies appear in the BOM

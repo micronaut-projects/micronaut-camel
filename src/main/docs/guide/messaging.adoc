@@ -39,7 +39,7 @@ Each integration is a module, `micronaut-camel-<component>`, which adds the Came
 |`paho-mqtt5`
 |`micronaut-camel-paho-mqtt5`
 |Micronaut MQTT
-|`brokerUrl`, `userName` and `password` from `+mqtt.client.*+`
+|`brokerUrl` from `mqtt.client.server-uri`, and then `userName`, `password` and the SSL settings of the Micronaut MQTT client
 |`micronaut.camel.mqtt.enabled`
 |===
 
@@ -133,7 +133,10 @@ With `micronaut-camel-nats` and Micronaut NATS, the `nats` component uses the NA
 
 === MQTT
 
-With `micronaut-camel-paho-mqtt5`, the `paho-mqtt5` component connects to the server configured for Micronaut MQTT, whether or not Micronaut MQTT itself is used: when `mqtt.client.server-uri` is set, it sets `brokerUrl`, and `mqtt.client.user-name` and `mqtt.client.password` set `userName` and `password`. The client id is not shared, as an MQTT server accepts one connection per client id, so each endpoint keeps its own `clientId`.
+With `micronaut-camel-paho-mqtt5`, the `paho-mqtt5` component connects to the server configured for Micronaut MQTT, whether or not Micronaut MQTT itself is used: when `mqtt.client.server-uri` is set, it sets `brokerUrl`. Then, as they belong to that server, `mqtt.client.user-name` and `mqtt.client.password` set `userName` and `password`, and with the Paho client of Micronaut MQTT (`micronaut-mqttv5` or `micronaut-mqttv3`) its SSL settings set `socketFactory` (created from `+mqtt.client.ssl.*+` by `micronaut-mqtt-ssl`), `sslClientProps` and `sslHostnameVerifier`. The client id is not shared, as an MQTT server accepts one connection per client id, so each endpoint keeps its own `clientId`.
+
+A component that connects elsewhere is left unchanged: one with a `brokerUrl` other than Camel's default, `serverURIs` or a `client`, whether set with `+camel.component.<name>.*+`, on a second component declared with `+camel.beans.*+` or in code. An endpoint that sets its own `brokerUrl`, `serverURIs` or `client` does not inherit the credentials and SSL settings of Micronaut's server from the component.
+
 
 [configuration]
 ----
