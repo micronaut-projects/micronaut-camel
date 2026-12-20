@@ -24,12 +24,14 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.data.connection.ConnectionOperations;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
-import io.micronaut.inject.BeanIdentifier;
+import io.micronaut.inject.BeanDefinition;
+import io.micronaut.inject.qualifiers.EachBeanQualifier;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import jakarta.inject.Singleton;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -76,18 +78,48 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
     }
 
     private DataSource transactionAware(DataSource dataSource) {
-        String name = beanContext.findBeanRegistration(dataSource)
-            .map(BeanRegistration::getIdentifier)
-            .map(BeanIdentifier::getName)
-            .filter(n -> !n.equalsIgnoreCase("primary"))
-            .orElse("default");
+        Optional<BeanRegistration<DataSource>> registration = beanContext.findBeanRegistration(dataSource);
         return new TransactionAwareDataSource(
             DelegatingDataSource.unwrapDataSource(dataSource),
-            () -> findConnectionOperations(name)
+            () -> registration.flatMap(this::findConnectionOperations)
         );
     }
 
-    private Optional<ConnectionOperations<Connection>> findConnectionOperations(String name) {
-        return beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(name));
+    /**
+     * Finds the connection operations of a data source bean, which Micronaut Data declares for each
+     * data source.
+     *
+     * <p>The name of a data source bean is not enough: a data source without a name, for example a
+     * {@code DataSource} bean of an application factory, is registered as {@code Primary}, and its
+     * connection operations are qualified by its bean definition.</p>
+     *
+     * @param registration The registration of the data source bean
+     * @return The connection operations, if Micronaut Data declares them for the data source
+     */
+    private Optional<ConnectionOperations<Connection>> findConnectionOperations(BeanRegistration<DataSource> registration) {
+        Collection<BeanDefinition<ConnectionOperations<Connection>>> candidates = beanContext.getBeanDefinitions(CONNECTION_OPERATIONS);
+        BeanDefinition<DataSource> dataSourceDefinition = registration.getBeanDefinition();
+        for (BeanDefinition<ConnectionOperations<Connection>> candidate : candidates) {
+            if (candidate.getDeclaredQualifier() instanceof EachBeanQualifier<?> qualifier
+                && qualifier.getBeanDefinition().equals(dataSourceDefinition)) {
+                return Optional.of(beanContext.getBean(candidate));
+            }
+        }
+        String name = registration.getIdentifier().getName();
+        if (!name.equalsIgnoreCase("primary")) {
+            Optional<ConnectionOperations<Connection>> named = beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(name));
+            if (named.isPresent()) {
+                return named;
+            }
+        }
+        Optional<ConnectionOperations<Connection>> defaultOperations = beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName("default"));
+        if (defaultOperations.isPresent()) {
+            return defaultOperations;
+        }
+        if (candidates.size() == 1) {
+            // the only data source
+            return Optional.of(beanContext.getBean(candidates.iterator().next()));
+        }
+        return Optional.empty();
     }
 }
