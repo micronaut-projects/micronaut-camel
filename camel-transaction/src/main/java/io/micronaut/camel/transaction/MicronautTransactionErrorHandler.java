@@ -59,6 +59,8 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     private final String transactionKey;
     private final LoggingLevel rollbackLoggingLevel;
     private final Set<Exchange> inflightTransactedExchanges = ConcurrentHashMap.newKeySet();
+    // preparingShutdown is also set by a graceful shutdown, which lets in-flight exchanges complete
+    private volatile boolean forcedShutdown;
 
     @SuppressWarnings("java:S107") // mirrors the constructor of RedeliveryErrorHandler
     MicronautTransactionErrorHandler(CamelContext camelContext, Processor output, CamelLogger logger,
@@ -121,12 +123,25 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         }
         super.prepareShutdown(suspendOnly, forced);
         if (forced) {
+            forcedShutdown = true;
             // roll back in-flight transactions before the connection pools are closed
             for (Exchange exchange : inflightTransactedExchanges) {
                 LOG.debug("Marking in-flight transacted exchange for rollback due to forced shutdown: {}", exchange.getExchangeId());
                 exchange.setRollbackOnly(true);
             }
         }
+    }
+
+    @Override
+    protected void doStart() throws Exception {
+        forcedShutdown = false;
+        super.doStart();
+    }
+
+    @Override
+    protected void doResume() throws Exception {
+        forcedShutdown = false;
+        super.doResume();
     }
 
     @Override
@@ -174,7 +189,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     private void processInTransactionTemplate(Exchange exchange) {
         transactionPolicy.execute(status -> {
             processByErrorHandler(exchange);
-            if (preparingShutdown) {
+            if (forcedShutdown) {
                 LOG.debug("Forced shutdown in progress, marking exchange for rollback: {}", exchange.getExchangeId());
                 exchange.setRollbackOnly(true);
             }
