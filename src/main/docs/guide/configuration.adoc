@@ -37,7 +37,9 @@ camel:
       Access-Control-Max-Age: 3600
 ----
 
-Camel's own `camel.rest.cors-headers[Access-Control-Max-Age]` syntax also works in property files.
+Camel's own `camel.rest.cors-headers[Access-Control-Max-Age]` syntax also works in property files and system properties, the keys in brackets kept as written. The option can be written in kebab case or in camel case (`camel.rest.apiProperties`), and the settings of a thread pool profile too.
+
+An entry set in several property sources takes the value of the property source that wins in Micronaut, whatever its form: `-Dcamel.rest.apiProperties.api.title=Payments` overrides `api.title` of the `application.yml` above, and leaves its other entries. Within one property source, Camel's bracket syntax wins over the dotted form, and kebab case over camel case. The JVM system properties are read as the Micronaut property source they are, so camel-main does not read them a second time (it would bind the dotted entries of a map as nested options): set `camel.main.auto-configuration-system-properties-enabled` to `true` to have camel-main read them too. The `CAMEL_*` environment variables of the process are still read by camel-main.
 
 === Several instances of a component
 
