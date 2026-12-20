@@ -45,7 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * which the example starts with {@code camel infra run arangodb}, is started by Testcontainers, and the test
  * creates the {@code myDatabase} database and its {@code myCollection} collection before the application starts,
  * as the component does not create them. The test is skipped without a container runtime. It checks that the
- * route reads back the document it saved, and that the document is in ArangoDB.
+ * route reads back the document it saved, and that the document is in ArangoDB. As the timer fires once, the test starts
+ * the route, which {@code example.arangodb.auto-startup=false} keeps from starting with the application, once it
+ * listens for the exchange.
  * {@code camel.main.run-controller} was dropped: Micronaut owns the application lifecycle.
  */
 @MicronautTest(environments = "example-arangodb")
@@ -78,7 +80,9 @@ class ArangoDbTest implements TestPropertyProvider {
         client.db("myDatabase").createCollection("myCollection");
         return Map.of(
             "camel.component.arangodb.host", arangodb.getHost(),
-            "camel.component.arangodb.port", String.valueOf(arangodb.getMappedPort(ARANGODB_PORT)));
+            "camel.component.arangodb.port", String.valueOf(arangodb.getMappedPort(ARANGODB_PORT)),
+            // the timer fires once: the test starts the route once it listens for the exchange
+            "example.arangodb.auto-startup", "false");
     }
 
     @AfterAll
@@ -88,13 +92,15 @@ class ArangoDbTest implements TestPropertyProvider {
     }
 
     @Test
-    void savesAndReadsTheDocument() {
+    void savesAndReadsTheDocument() throws Exception {
         NotifyBuilder notify = new NotifyBuilder(camelContext).fromRoute("arangodb")
             .whenAnyDoneMatches(exchange -> {
                 BaseDocument document = exchange.getMessage().getBody(BaseDocument.class);
                 return document != null && "bar".equals(document.getAttribute("foo"));
             })
             .create();
+
+        camelContext.getRouteController().startRoute("arangodb");
 
         assertTrue(notify.matches(20, TimeUnit.SECONDS));
         BaseDocument saved = client.db("myDatabase").collection("myCollection").getDocument(MyBeanService.KEY, BaseDocument.class);

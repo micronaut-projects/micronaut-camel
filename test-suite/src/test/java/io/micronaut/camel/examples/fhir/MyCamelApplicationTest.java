@@ -16,6 +16,7 @@
 package io.micronaut.camel.examples.fhir;
 
 import io.micronaut.camel.examples.Containers;
+import io.micronaut.camel.examples.TemporaryDirectories;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
@@ -27,13 +28,12 @@ import org.hl7.fhir.r4.model.Patient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -63,7 +63,11 @@ class MyCamelApplicationTest implements TestPropertyProvider {
 
     private static final int FHIR_PORT = 8080;
 
-    private final Path input = createTempDirectory();
+    // deleted once the extension has closed the application context
+    @RegisterExtension
+    static final TemporaryDirectories TEMPORARY = new TemporaryDirectories();
+
+    private final Path input = TEMPORARY.create("camel-fhir-example");
 
     private GenericContainer<?> fhir;
 
@@ -103,13 +107,5 @@ class MyCamelApplicationTest implements TestPropertyProvider {
 
         mock.assertIsSatisfied();
         assertEquals("Freeman", mock.getExchanges().get(0).getIn().getBody(Patient.class).getName().get(0).getFamily());
-    }
-
-    private static Path createTempDirectory() {
-        try {
-            return Files.createTempDirectory("camel-fhir-example");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

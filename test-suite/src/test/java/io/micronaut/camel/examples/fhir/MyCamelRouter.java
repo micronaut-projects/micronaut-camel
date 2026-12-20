@@ -61,14 +61,15 @@ public class MyCamelRouter extends RouteBuilder {
                     patient.setId(patientId);
                     exchange.getIn().setBody(patient);
                 })
-                // marshall to JSON for logging
+                // marshall to JSON for the FHIR server
                 .marshal().fhirJson("{{fhirVersion}}")
                 .convertBodyTo(String.class)
-                .log("Inserting Patient: ${body}")
+                // the patient is not logged: it holds personal data
+                .log("Inserting the patient of ${file:name}")
                 // create Patient in our FHIR server
                 .to("fhir://create/resource?inBody=resourceAsString&serverUrl={{serverUrl}}&fhirVersion={{fhirVersion}}")
-                // log the outcome
-                .log("Patient created successfully: ${body}");
+                // log the outcome: the ID of the patient, not the patient
+                .log("Patient created successfully: ${body.id}");
     }
 
 }

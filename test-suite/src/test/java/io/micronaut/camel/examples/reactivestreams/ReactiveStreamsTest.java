@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.examples.reactivestreams;
 
+import io.micronaut.camel.examples.TemporaryDirectories;
 import io.micronaut.camel.test.MockEndpoints;
 import io.micronaut.core.io.socket.SocketUtils;
 import io.micronaut.http.HttpStatus;
@@ -29,19 +30,20 @@ import org.apache.camel.builder.NotifyBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.component.reactive.streams.api.CamelReactiveStreams;
 import org.apache.camel.component.reactive.streams.api.CamelReactiveStreamsService;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-import static org.apache.camel.builder.Builder.body;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -59,7 +61,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code examples.client-api.input} directory, a temporary directory in the test, instead of {@code input}.
  * <p>
  * The test checks each example: the pairs of the Camel streams that Reactor zips, the elements of Reactor that
- * Camel logs, the user that Reactor builds for Camel, the square roots that Camel computes for Reactor, the REST
+ * Camel logs, the user that Reactor builds for Camel, the square roots that Camel computes for Reactor, on whichever
+ * emissions follow, as the streams run since the application started, the REST
  * endpoints of the README and the files that the workflow sends.
  */
 @MicronautTest(environments = "example-reactive-streams")
@@ -67,7 +70,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReactiveStreamsTest implements TestPropertyProvider {
 
-    private final Path input = createTempDirectory();
+    private static final Pattern PAIR = Pattern.compile("BasicCamelToReactor - (\\d+) -> Hello World \\1!");
+    private static final Pattern SQUARE_ROOT = Pattern.compile("BasicReactorToCamelInOut - sqrt=(.+)");
+    private static final Pattern ELEMENT = Pattern.compile("BasicReactorToCamel - Camel received element \\d+");
+    private static final Pattern USER_INFO = Pattern.compile("UserInfo\\{id=(\\d+), name='Name\\1', address='Address\\1'}");
+
+    // deleted once the extension has closed the application context
+    @RegisterExtension
+    static final TemporaryDirectories TEMPORARY = new TemporaryDirectories();
+
+    private final Path input = TEMPORARY.create("camel-reactive-streams");
 
     @Inject
     CamelContext camelContext;
@@ -99,18 +111,21 @@ class ReactiveStreamsTest implements TestPropertyProvider {
 
     @Test
     void reactorAndCamelExchangeData() throws Exception {
+        // the streams run since the application started: the next emissions are checked, whichever they are
         NotifyBuilder elements = new NotifyBuilder(camelContext)
-            .whenAnyDoneMatches(body().isEqualTo("BasicReactorToCamel - Camel received element 0"))
+            .whenAnyDoneMatches(exchange -> matches(ELEMENT, exchange.getMessage().getBody(String.class)))
             .create();
         NotifyBuilder userInfo = new NotifyBuilder(camelContext)
             .fromRoute("camel-to-reactor-in-out")
-            .whenAnyDoneMatches(body().convertToString().isEqualTo("UserInfo{id=1, name='Name1', address='Address1'}"))
+            .whenAnyDoneMatches(exchange -> matches(USER_INFO, exchange.getMessage().getBody(String.class)))
             .create();
 
-        await(() -> camelToReactor.received, "BasicCamelToReactor - 1 -> Hello World 1!");
-        await(() -> reactorToCamelInOut.received, "BasicReactorToCamelInOut - sqrt=1.0");
-        assertTrue(elements.matches(15, TimeUnit.SECONDS));
-        assertTrue(userInfo.matches(15, TimeUnit.SECONDS));
+        // the pairs of numbers and strings that Reactor zips have the same counter
+        await(camelToReactor.latest::get, result -> matches(PAIR, result), PAIR.pattern());
+        // the square root of a whole number that Reactor sent to Camel
+        await(reactorToCamelInOut.latest::get, ReactiveStreamsTest::isSquareRoot, "the square root of a whole number");
+        assertTrue(elements.matches(20, TimeUnit.SECONDS));
+        assertTrue(userInfo.matches(20, TimeUnit.SECONDS));
     }
 
     @Test
@@ -144,21 +159,28 @@ class ReactiveStreamsTest implements TestPropertyProvider {
         send.assertIsSatisfied();
     }
 
-    private static void await(Supplier<List<String>> received, String expected) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(15);
-        while (!received.get().contains(expected)) {
-            if (System.currentTimeMillis() > deadline) {
-                throw new AssertionError("Expected " + expected + " in " + received.get());
-            }
-            Thread.sleep(100);
-        }
+    private static boolean matches(Pattern pattern, @Nullable String value) {
+        return value != null && pattern.matcher(value).matches();
     }
 
-    private static Path createTempDirectory() {
-        try {
-            return Files.createTempDirectory("camel-reactive-streams");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    private static boolean isSquareRoot(@Nullable String result) {
+        Matcher matcher = result == null ? null : SQUARE_ROOT.matcher(result);
+        if (matcher == null || !matcher.matches()) {
+            return false;
+        }
+        double root = Double.parseDouble(matcher.group(1));
+        double square = root * root;
+        return square >= 1 && Math.abs(square - Math.rint(square)) < 1e-9;
+    }
+
+    private static void await(Supplier<@Nullable String> latest, Predicate<@Nullable String> expected, String description)
+        throws InterruptedException {
+        long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(20);
+        while (!expected.test(latest.get())) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new AssertionError("Expected " + description + " but was " + latest.get());
+            }
+            Thread.sleep(100);
         }
     }
 }

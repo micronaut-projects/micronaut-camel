@@ -28,8 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * This example shows how a reactive stream framework can subscribe to events published
@@ -51,7 +50,8 @@ public class BasicCamelToReactorExample {
     public static class BasicCamelToReactorExampleStreams {
         private static final Logger LOG = LoggerFactory.getLogger(BasicCamelToReactorExample.class);
 
-        final List<String> received = new CopyOnWriteArrayList<>();
+        // the latest result only, which the test reads: not every result of the application lifetime
+        final AtomicReference<String> latest = new AtomicReference<>();
 
         private final CamelReactiveStreamsService camel;
 
@@ -71,7 +71,7 @@ public class BasicCamelToReactorExample {
                     .zipWith(strings) // emit items in pairs
                     .map(tuple -> "BasicCamelToReactor - " + tuple.getT1() + " -> " + tuple.getT2())
                     .doOnNext(LOG::info)
-                    .doOnNext(received::add)
+                    .doOnNext(latest::set)
                     .subscribe();
         }
 

@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.examples.master;
 
+import io.micronaut.camel.examples.TemporaryDirectories;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
@@ -24,10 +25,9 @@ import org.apache.camel.cluster.CamelClusterService;
 import org.apache.camel.component.file.cluster.FileLockClusterService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -49,6 +49,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MasterNodeTest implements TestPropertyProvider {
 
+    // deleted once the extension has closed the application context
+    @RegisterExtension
+    static final TemporaryDirectories TEMPORARY = new TemporaryDirectories();
+
+    private final Path clusterRoot = TEMPORARY.create("camel-master");
+
     @Inject
     CamelContext camelContext;
 
@@ -57,11 +63,7 @@ class MasterNodeTest implements TestPropertyProvider {
 
     @Override
     public Map<String, String> getProperties() {
-        try {
-            return Map.of("cluster.file.root", Files.createTempDirectory("camel-master").toString());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return Map.of("cluster.file.root", clusterRoot.toString());
     }
 
     @Test
