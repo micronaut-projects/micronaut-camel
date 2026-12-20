@@ -17,7 +17,7 @@ package io.micronaut.camel;
 
 import io.micronaut.camel.registry.CamelInternal;
 import io.micronaut.context.ApplicationContext;
-import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Secondary;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.runtime.ApplicationConfiguration;
 import io.micronaut.runtime.EmbeddedApplication;
@@ -28,8 +28,11 @@ import jakarta.inject.Singleton;
  * HTTP server would. Camel's own threads are daemon threads, so without it the JVM would exit as
  * soon as startup completes.
  *
- * <p>It is only a fallback: an application that has its own {@link EmbeddedApplication}, such as
- * an HTTP server, starts that one instead.</p>
+ * <p>It is only a fallback: it is a {@link Secondary} bean, so an application that has its own
+ * {@link EmbeddedApplication}, such as an HTTP server, starts that one instead. It is not
+ * conditional on the absence of another embedded application, as an embedded application that is
+ * itself conditional on the absence of one, such as the messaging application of Micronaut
+ * Messaging, would make each condition evaluate the other.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -37,7 +40,7 @@ import jakarta.inject.Singleton;
 @Singleton
 @CamelInternal
 @Internal
-@Requires(missingBeans = EmbeddedApplication.class)
+@Secondary
 final class CamelApplication implements EmbeddedApplication<CamelApplication> {
 
     private final ApplicationContext applicationContext;

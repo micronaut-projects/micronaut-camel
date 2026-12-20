@@ -13,6 +13,8 @@ dependencies {
 
     testAnnotationProcessor(mn.micronaut.inject.java)
     testImplementation(mnTest.micronaut.test.junit5)
+    // its MessagingApplication is an embedded application that is only a bean without another
+    testImplementation(mn.micronaut.messaging)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
     testImplementation(libs.camel.endpointdsl)

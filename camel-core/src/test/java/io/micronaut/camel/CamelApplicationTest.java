@@ -17,6 +17,7 @@ package io.micronaut.camel;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.messaging.MessagingApplication;
 import io.micronaut.runtime.ApplicationConfiguration;
 import io.micronaut.runtime.EmbeddedApplication;
 import io.micronaut.runtime.Micronaut;
@@ -46,8 +47,20 @@ class CamelApplicationTest {
 
             assertInstanceOf(BatchApplication.class, application);
             assertTrue(application.isRunning());
-            assertFalse(context.containsBean(CamelApplication.class));
+            assertFalse(context.getBean(CamelApplication.class).isRunning());
             assertEquals(ServiceStatus.Started, context.getBean(CamelContext.class).getStatus());
+        }
+    }
+
+    @Test
+    void camelApplicationIsTheEmbeddedApplicationAlongsideMicronautMessaging() {
+        // MessagingApplication is only a bean without another embedded application: CamelApplication
+        // must not be conditional on the absence of one, or each condition evaluates the other
+        // (not started: Micronaut.run() would wait for the application to be shut down)
+        try (ApplicationContext context = ApplicationContext.run()) {
+
+            assertInstanceOf(CamelApplication.class, context.getBean(EmbeddedApplication.class));
+            assertFalse(context.containsBean(MessagingApplication.class));
         }
     }
 
@@ -99,4 +112,5 @@ class CamelApplicationTest {
             return this;
         }
     }
+
 }
