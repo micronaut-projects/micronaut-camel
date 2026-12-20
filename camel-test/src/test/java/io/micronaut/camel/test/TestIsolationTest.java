@@ -21,12 +21,15 @@ import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.main.BaseMainSupport;
+import org.apache.camel.main.MainListenerSupport;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,6 +73,18 @@ class TestIsolationTest {
     @Test
     void aFailedStartupOfAnAdvisedTestDoesNotStopTheNextContextFromStarting() {
         assertThrows(RuntimeException.class, () -> run(AdvisedTest.class, "failing").close());
+        assertFalse(DefaultCamelContext.isNoStart());
+
+        try (ApplicationContext context = run(PlainTest.class, "orders")) {
+            assertTrue(context.getBean(CamelContext.class).isStarted());
+        }
+    }
+
+    @Test
+    void aStartupThatFailsAfterTheContextIsLeftStoppedDoesNotStopTheNextContextFromStarting() {
+        FailingStart.SAW_NO_START.set(false);
+        assertThrows(RuntimeException.class, () -> run(AdvisedTest.class, "failing-start").close());
+        assertTrue(FailingStart.SAW_NO_START.get(), "the start failed while the context was to be left stopped");
         assertFalse(DefaultCamelContext.isNoStart());
 
         try (ApplicationContext context = run(PlainTest.class, "orders")) {
@@ -153,6 +168,24 @@ class TestIsolationTest {
         @Override
         public void configure() {
             throw new IllegalStateException("The routes cannot be configured");
+        }
+    }
+
+    /**
+     * Fails the start of Camel after the listener of {@link UseAdviceWith} has set Camel's no-start
+     * option, and before it restores the option once the context is left stopped.
+     */
+    @Singleton
+    @Requires(property = "camel.test.routes", value = "failing-start")
+    static class FailingStart extends MainListenerSupport {
+        static final AtomicBoolean SAW_NO_START = new AtomicBoolean();
+
+        @Override
+        public void afterStart(BaseMainSupport main) {
+            if (DefaultCamelContext.isNoStart()) {
+                SAW_NO_START.set(true);
+                throw new IllegalStateException("Camel failed to start");
+            }
         }
     }
 }
