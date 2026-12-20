@@ -17,12 +17,18 @@ package io.micronaut.camel.management;
 
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.exceptions.HttpStatusException;
 import io.micronaut.management.endpoint.annotation.Delete;
 import io.micronaut.management.endpoint.annotation.Endpoint;
 import io.micronaut.management.endpoint.annotation.Read;
 import io.micronaut.management.endpoint.annotation.Selector;
 import io.micronaut.management.endpoint.annotation.Sensitive;
 import io.micronaut.management.endpoint.annotation.Write;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Route;
 import org.apache.camel.RuntimeCamelException;
@@ -41,33 +47,37 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Exposes the {@link CamelContext} and its routes, and controls the routes, at {@code /camel}.
+ * Exposes the {@link CamelContext} and its routes, and controls the routes, at {@code /camelroutes}, like
+ * the {@code camelroutes} actuator endpoint of Camel Spring Boot.
  *
  * <ul>
- *     <li>{@code GET /camel} returns the context and its routes.</li>
- *     <li>{@code GET /camel/{routeId}} returns a route.</li>
- *     <li>{@code POST /camel/{routeId}/{action}} starts, stops, suspends or resumes a route, or resets its
- *     statistics, with the action {@code start}, {@code stop}, {@code suspend}, {@code resume} or
- *     {@code reset}, and returns the route.</li>
- *     <li>{@code DELETE /camel/{routeId}} stops and removes a route.</li>
+ *     <li>{@code GET /camelroutes} returns the context and its routes.</li>
+ *     <li>{@code GET /camelroutes/{routeId}} returns a route.</li>
+ *     <li>{@code POST /camelroutes/{routeId}/{action}}, with a JSON body, starts, stops, suspends or resumes
+ *     a route, or resets its statistics, with the action {@code start}, {@code stop}, {@code suspend},
+ *     {@code resume} or {@code reset}, and returns the route.</li>
+ *     <li>{@code DELETE /camelroutes/{routeId}} stops and removes a route.</li>
  * </ul>
  *
  * <p>Exchange statistics are included when Camel's JMX management ({@code camel-management}) is enabled.
  * The endpoint is sensitive, and the operations that change routes stay sensitive when the endpoint is
- * not, unless {@code endpoints.camel.write-sensitive} is {@code false}.</p>
+ * not, unless {@code endpoints.camelroutes.write-sensitive} is {@code false}. The operations run on the
+ * blocking executor, since stopping a route waits for its inflight exchanges.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
 @Endpoint(id = CamelEndpoint.NAME, defaultSensitive = CamelEndpoint.DEFAULT_SENSITIVE)
 @Requires(classes = Endpoint.class)
+@Requires(beans = CamelContext.class)
+@ExecuteOn(TaskExecutors.BLOCKING)
 @Internal
 final class CamelEndpoint {
 
     /**
      * The endpoint id.
      */
-    static final String NAME = "camel";
+    static final String NAME = "camelroutes";
 
     /**
      * The endpoint is sensitive by default.
@@ -107,13 +117,21 @@ final class CamelEndpoint {
     /**
      * Starts, stops, suspends or resumes a route, or resets its statistics.
      *
+     * <p>The request must have a JSON content type, so that a browser cannot send it from another origin
+     * as a simple request, without a CORS preflight.</p>
+     *
      * @param routeId The route id
      * @param action  The action
+     * @param request The HTTP request
      * @return The route, or {@code null} when there is no such route
      */
-    @Write(consumes = {})
+    @Write
     @Sensitive(property = "write-sensitive")
-    @Nullable Map<String, Object> control(@Selector String routeId, @Selector RouteAction action) {
+    @Nullable Map<String, Object> control(@Selector String routeId, @Selector RouteAction action, HttpRequest<?> request) {
+        boolean json = request.getContentType().filter(type -> type.matches(MediaType.APPLICATION_JSON_TYPE)).isPresent();
+        if (!json) {
+            throw new HttpStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Route operations require the content type " + MediaType.APPLICATION_JSON);
+        }
         Route route = camelContext.getRoute(routeId);
         if (route == null) {
             return null;
@@ -139,7 +157,9 @@ final class CamelEndpoint {
         } catch (Exception e) {
             throw RuntimeCamelException.wrapRuntimeCamelException(e);
         }
-        return routeInfo(route);
+        // the state after the operation, from the route the context holds now
+        Route current = camelContext.getRoute(routeId);
+        return routeInfo(current != null ? current : route);
     }
 
     /**
