@@ -180,7 +180,8 @@ public final class MicronautBeanRepository implements BeanRepository {
     /**
      * The bean a lookup by name selects among candidates: the only one, or else the only one whose
      * qualifier is the name, as an explicit {@code @Named} qualifier wins over a match on the class
-     * name, or else the only one whose name is exactly the name. Micronaut's name qualifier also
+     * name, or else the only one whose name is exactly the name, or else the only one without a
+     * qualifier whose name is the name ignoring case. Micronaut's name qualifier also
      * matches a class name that is the name followed by the type looked up, so {@code fast} matches
      * both {@code Fast} and {@code FastCodec} for the type {@code Codec}, and the bean that
      * {@link #findByTypeWithName(Class)} names {@code fast} wins.
@@ -206,6 +207,15 @@ public final class MicronautBeanRepository implements BeanRepository {
                 .toList();
             if (exact.size() == 1) {
                 return Optional.of(exact.get(0));
+            }
+            if (exact.isEmpty()) {
+                // a bean without a qualifier is found by its class name ignoring case, so Fast finds Fast
+                List<BeanDefinition<T>> ignoringCase = candidates.stream()
+                    .filter(d -> qualifiedName(d).isEmpty() && nameOf(d).equalsIgnoreCase(name))
+                    .toList();
+                if (ignoringCase.size() == 1) {
+                    return Optional.of(ignoringCase.get(0));
+                }
             }
         }
         return Optional.empty();

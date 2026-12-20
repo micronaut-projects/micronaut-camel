@@ -130,6 +130,8 @@ class MicronautBeanRepositoryTest {
         Map<String, Codec> codecs = repository.findByTypeWithName(Codec.class);
         assertEquals(Set.of("fast", "fastCodec"), codecs.keySet());
         assertInstanceOf(Fast.class, repository.lookupByNameAndType("fast", Codec.class));
+        assertInstanceOf(Fast.class, repository.lookupByNameAndType("Fast", Codec.class));
+        assertInstanceOf(FastCodec.class, repository.lookupByNameAndType("FastCodec", Codec.class));
         assertInstanceOf(FastCodec.class, repository.lookupByNameAndType("fastCodec", Codec.class));
         assertNull(repository.lookupByName("reporter#9"));
         assertNull(repository.lookupByNameAndType("reporter#1", Pricer.class));
