@@ -104,8 +104,9 @@ jobs:
           GH_TOKEN_PUBLIC_REPOS_READONLY: ${{ secrets.GH_TOKEN_PUBLIC_REPOS_READONLY }}
           GH_USERNAME: ${{ secrets.GH_USERNAME }}
         run: |
-          # publishGuide builds the guide on pull requests too, so a broken snippet or include fails the check
-          ./gradlew check jacocoReport publishGuide --no-daemon --continue
+          # the guide is built on pull requests too: publishGuide fails on a missing snippet sample or tag
+          # (verifyGuideSnippets), and validateAssembleDocs on an unresolved include
+          ./gradlew check jacocoReport publishGuide validateAssembleDocs --no-daemon --continue
 
       - name: "🔎 Run static analysis"
         id: sonar

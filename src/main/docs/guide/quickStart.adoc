@@ -29,8 +29,8 @@ camel:
   main:
     name: greeter
   component:
-    timer:
-      include-metadata: true
+    direct:
+      timeout: 5000
 ----
 
-With `include-metadata` set, the https://camel.apache.org/components/next/timer-component.html[Timer] component adds the name of the timer, its counter, its period and the time it fired to each exchange as the exchange properties `CamelTimerName`, `CamelTimerCounter`, `CamelTimerPeriod` and `CamelTimerFiredTime`. A route reads them with `${exchangeProperty.CamelTimerCounter}`, not as headers. The firing time is also set as the `CamelTimerFiredTime` message header.
+The `CamelContext` of the application is named `greeter`. A message sent to a `direct:` endpoint whose route has not started, such as `direct:greet` while the application starts, waits for the route; the `timeout` option of the Direct component limits that wait to 5 seconds, instead of 30.

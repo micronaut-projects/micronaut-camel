@@ -1,3 +1,51 @@
 plugins {
     id "io.micronaut.build.internal.parent"
 }
+
+// The guide's snippet macro only logs a warning for a sample it cannot find, and leaves it out of the
+// guide: fail instead when a sample, or one of its tags, is missing from a test suite
+def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
+    description = 'Checks that every snippet of the guide exists, with its tags, in each language test suite'
+    group = 'documentation'
+    def guide = file('src/main/docs/guide')
+    def suites = [java: [file('test-suite'), 'java', 'java'],
+                  kotlin: [file('test-suite-kotlin'), 'kotlin', 'kt'],
+                  groovy: [file('test-suite-groovy'), 'groovy', 'groovy'],
+                  python: [file('test-suite-python'), 'python', 'py']]
+    def defaultLanguages = ['java', 'kotlin', 'groovy']
+    inputs.dir(guide)
+    suites.values().each { suite -> inputs.files(fileTree(new File(suite[0], 'src/test'))) }
+    doLast {
+        def missing = []
+        guide.eachFileRecurse { adoc ->
+            if (!adoc.name.endsWith('.adoc')) {
+                return
+            }
+            (adoc.text =~ /(?m)^\s*snippet::([^\[]+)\[([^\]]*)]/).each { match ->
+                String target = match[1].trim()
+                String attributes = match[2]
+                def languages = (attributes =~ /languages="([^"]*)"/).with { it.find() ? it.group(1).split(',')*.trim() : defaultLanguages }
+                def tags = (attributes =~ /tags="([^"]*)"/).with { it.find() ? it.group(1).split(',')*.trim() : [] }
+                languages.each { language ->
+                    def suite = suites[language]
+                    def source = new File(suite[0], "src/test/${suite[1]}/${target.replace('.', '/')}.${suite[2]}")
+                    if (!source.file) {
+                        missing << "${adoc.name}: ${target} has no ${language} sample (${source})"
+                    } else {
+                        tags.each { tag ->
+                            if (!source.text.contains("tag::${tag}[]")) {
+                                missing << "${adoc.name}: the ${language} sample of ${target} has no tag ${tag}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (missing) {
+            throw new GradleException("Snippets of the guide are missing:\n  " + missing.join('\n  '))
+        }
+    }
+}
+tasks.named('publishGuide') {
+    dependsOn(verifyGuideSnippets)
+}

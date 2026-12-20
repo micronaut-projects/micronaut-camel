@@ -20,7 +20,7 @@ import jakarta.inject.Named
 import jakarta.inject.Singleton
 
 @Singleton
-@Named('greeter') // <1>
+@Named('welcome') // <1>
 class Greeter {
 
     String greet(String name) {

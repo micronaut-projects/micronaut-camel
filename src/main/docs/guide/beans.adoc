@@ -5,10 +5,11 @@ Camel's registry is the Micronaut application context. When a route refers to a 
 
 snippet::io.micronaut.camel.docs.registry.Greeter[tags="bean", indent=0, title="A named bean"]
 
+<1> The `@Named` qualifier is the name used by routes.
+
 snippet::io.micronaut.camel.docs.registry.GreeterRoutes[tags="routes", indent=0, title="Calling the bean by name"]
 
-<1> The `@Named` qualifier is the name used by routes.
-<2> The `bean:` endpoint invokes the `greet` method of the `greeter` bean.
+<1> The `bean:` endpoint invokes the `greet` method of the bean named `welcome`. The name differs from the class name, so only the qualifier finds the bean.
 
 === Autowiring
 

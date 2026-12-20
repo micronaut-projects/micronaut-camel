@@ -1,6 +1,6 @@
 Routes are tested with `@MicronautTest`: the test starts the application context, and so Camel. The Camel templates and Camel's `MockEndpoint` and `NotifyBuilder` work as usual.
 
-The `micronaut-camel-test` dependency adds the annotations of Camel's Spring Boot test support to `@MicronautTest` tests:
+The `micronaut-camel-test` dependency adds the annotations of Camel's Spring Boot test support to `@MicronautTest` tests. They are in the `io.micronaut.camel.test` package: when migrating a test, replace the imports of the annotations from `org.apache.camel.test.spring.junit6` (or `junit5`), which Micronaut Camel ignores:
 
 dependency:io.micronaut.camel:micronaut-camel-test[scope="testImplementation"]
 

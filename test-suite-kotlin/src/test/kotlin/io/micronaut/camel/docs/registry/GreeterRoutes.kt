@@ -24,7 +24,7 @@ class GreeterRoutes : RouteBuilder() {
 
     override fun configure() {
         from("direct:hi")
-            .to("bean:greeter?method=greet") // <1>
+            .to("bean:welcome?method=greet") // <1>
     }
 }
 // end::routes[]
