@@ -31,6 +31,7 @@ import io.micronaut.core.optim.StaticOptimizations;
 import javax.lang.model.element.Modifier;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.net.JarURLConnection;
 import java.net.URISyntaxException;
@@ -42,6 +43,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -58,7 +60,12 @@ import java.util.stream.Stream;
  * built: the class names of the components, data formats, languages, configurers and the other extensions
  * that Camel resolves by name, and the lists of type converter loaders. The generated code loads the index
  * as a {@link CamelServiceIndex} static optimization, which Micronaut Camel uses instead of looking up the
- * service files on the classpath, and falls back to the classpath for the files that are not in the index.
+ * service files on the classpath: see {@link CamelServiceIndex}.
+ *
+ * <p>The service files are read with the class loader of the application that Micronaut AOT analyzes, from every
+ * directory and jar of its class path that has them, including the jars that have no directory entries, which
+ * {@link ClassLoader#getResources(String)} cannot find by their directory: the jars are also found by their manifest
+ * and by the files that every Camel jar has. A service file that is not a valid properties file is skipped.</p>
  *
  * <p>Enable it with the {@code camel.service.index.enabled} option of Micronaut AOT.</p>
  *
@@ -84,20 +91,30 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
 
     private static final String ROOT = CamelServiceIndex.ROOT;
     private static final Set<String> LIST_FILES = Set.of("TypeConverterLoader", "UberTypeConverterLoader", "FallbackTypeConverter");
+    // the files by which the jars without directory entries are found: the manifest, and the files of Camel's jars
+    private static final List<String> JAR_MARKERS = List.of("META-INF/MANIFEST.MF", ROOT + "component.properties",
+        ROOT + "dataformat.properties", ROOT + "language.properties", ROOT + "other.properties", ROOT + "TypeConverterLoader",
+        ROOT + "UberTypeConverterLoader", ROOT + "FallbackTypeConverter");
     // the entries per generated method, which keeps the methods under the size limit of the JVM
     private static final int CHUNK_SIZE = 250;
 
     @Override
     public void generate(AOTContext context) {
-        Index index = scan(classLoader());
+        Index index = scan(classLoader(context));
         context.registerGeneratedSourceFile(context.javaFile(loader(index)));
         context.registerServiceImplementation(StaticOptimizations.Loader.class, context.getPackageName() + "." + LOADER);
         context.addDiagnostics(ID, "Indexed " + index.classes.size() + " Camel service files and " + index.lists.size() + " lists");
+        for (String skipped : index.skipped) {
+            context.addDiagnostics(ID, "Skipped the malformed service file " + skipped);
+        }
     }
 
-    private ClassLoader classLoader() {
-        ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-        return classLoader != null ? classLoader : CamelServiceIndexGenerator.class.getClassLoader();
+    /**
+     * @param context The AOT context
+     * @return The class loader of the application that Micronaut AOT analyzes, rather than the thread's
+     */
+    static ClassLoader classLoader(AOTContext context) {
+        return context.getAnalyzer().getApplicationContext().getEnvironment().getClassLoader();
     }
 
     /**
@@ -108,23 +125,13 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
      */
     static Index scan(ClassLoader classLoader) {
         Index index = new Index();
+        Set<String> jars = new HashSet<>();
         try {
+            // the directories, and the jars that record their directories
             Enumeration<URL> roots = classLoader.getResources(ROOT.substring(0, ROOT.length() - 1));
             while (roots.hasMoreElements()) {
                 URL root = roots.nextElement();
-                URLConnection connection = root.openConnection();
-                if (connection instanceof JarURLConnection jar) {
-                    connection.setUseCaches(false);
-                    try (JarFile file = jar.getJarFile()) {
-                        for (JarEntry entry : file.stream().toList()) {
-                            if (!entry.isDirectory() && entry.getName().startsWith(ROOT)) {
-                                try (InputStream in = file.getInputStream(entry)) {
-                                    index.read(entry.getName().substring(ROOT.length()), in);
-                                }
-                            }
-                        }
-                    }
-                } else if ("file".equals(root.getProtocol())) {
+                if ("file".equals(root.getProtocol())) {
                     Path directory = Path.of(root.toURI());
                     try (Stream<Path> files = Files.walk(directory)) {
                         for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
@@ -133,6 +140,15 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                             }
                         }
                     }
+                } else {
+                    scanJar(root, jars, index);
+                }
+            }
+            // the jars without directory entries, by their manifest or the files of Camel's jars
+            for (String marker : JAR_MARKERS) {
+                Enumeration<URL> files = classLoader.getResources(marker);
+                while (files.hasMoreElements()) {
+                    scanJar(files.nextElement(), jars, index);
                 }
             }
         } catch (IOException e) {
@@ -141,6 +157,26 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
             throw new IllegalStateException("Cannot index the Camel service files", e);
         }
         return index;
+    }
+
+    /**
+     * Reads the service files of the jar of a resource, once per jar.
+     */
+    private static void scanJar(URL resource, Set<String> jars, Index index) throws IOException {
+        URLConnection connection = resource.openConnection();
+        if (!(connection instanceof JarURLConnection jar) || !jars.add(jar.getJarFileURL().toString())) {
+            return;
+        }
+        connection.setUseCaches(false);
+        try (JarFile file = jar.getJarFile()) {
+            for (JarEntry entry : file.stream().toList()) {
+                if (!entry.isDirectory() && entry.getName().startsWith(ROOT)) {
+                    try (InputStream in = file.getInputStream(entry)) {
+                        index.read(entry.getName().substring(ROOT.length()), in);
+                    }
+                }
+            }
+        }
     }
 
     private static TypeSpec loader(Index index) {
@@ -187,6 +223,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
     static final class Index {
         final Map<String, String> classes = new TreeMap<>();
         final Map<String, List<String>> lists = new LinkedHashMap<>();
+        final List<String> skipped = new ArrayList<>();
         private final Map<String, Set<String>> listEntries = new LinkedHashMap<>();
         private final Set<String> read = new LinkedHashSet<>();
 
@@ -203,7 +240,13 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
             } else if (read.add(path)) {
                 // the first file on the class path wins, as with ClassLoader.getResource
                 Properties properties = new Properties();
-                properties.load(in);
+                try {
+                    properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+                } catch (IllegalArgumentException e) {
+                    // a malformed Unicode escape: not a service file of Camel
+                    skipped.add(path);
+                    return;
+                }
                 String className = properties.getProperty("class");
                 if (className != null && !className.isBlank()) {
                     classes.put(path, className.trim());

@@ -24,13 +24,18 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Camel's type converter, which finds the type converter loaders in a {@link CamelServiceIndex}.
+ * Camel's type converter, which finds the type converter loaders and the fallback type converters in a
+ * {@link CamelServiceIndex}. The lists of the index are those of every jar of the application when it was built,
+ * the jars without directory entries included, so the type converter does not read the list files of the classpath
+ * when the index has them, unless the lists of the classpath are merged with those of the index, for jars added to
+ * the classpath after the build. The class names are added once.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -39,31 +44,53 @@ import java.util.function.Supplier;
 final class IndexedTypeConverter extends DefaultTypeConverter {
 
     private final Supplier<@Nullable CamelServiceIndex> index;
+    private final boolean scanClasspath;
 
-    IndexedTypeConverter(Supplier<@Nullable CamelServiceIndex> index, CamelContext camelContext, PackageScanClassResolver resolver,
-                         Injector injector, boolean loadTypeConverters, boolean statisticsEnabled) {
+    IndexedTypeConverter(Supplier<@Nullable CamelServiceIndex> index, boolean scanClasspath, CamelContext camelContext,
+                         PackageScanClassResolver resolver, Injector injector, boolean loadTypeConverters, boolean statisticsEnabled) {
         super(camelContext, resolver, injector, loadTypeConverters, statisticsEnabled);
         this.index = index;
+        this.scanClasspath = scanClasspath;
     }
 
     @Override
     protected void findTypeConverterLoaderClasses(Collection<String> loaders, String basePath) throws IOException {
-        Optional<List<String>> indexed = indexed(basePath);
-        if (indexed.isPresent()) {
-            loaders.addAll(indexed.get());
-        } else {
+        List<String> indexed = indexed(basePath);
+        if (indexed == null || scanClasspath) {
             super.findTypeConverterLoaderClasses(loaders, basePath);
+        }
+        if (indexed != null) {
+            Set<String> present = new HashSet<>(loaders);
+            for (String loader : indexed) {
+                if (present.add(loader)) {
+                    loaders.add(loader);
+                }
+            }
         }
     }
 
     @Override
     protected Collection<String> findFallbackTypeConverterClasses() throws IOException {
-        Optional<List<String>> indexed = indexed(META_INF_SERVICES_FALLBACK_TYPE_CONVERTER);
-        return indexed.<Collection<String>>map(LinkedHashSet::new).orElse(super.findFallbackTypeConverterClasses());
+        List<String> indexed = indexed(META_INF_SERVICES_FALLBACK_TYPE_CONVERTER);
+        if (indexed == null) {
+            return super.findFallbackTypeConverterClasses();
+        }
+        Set<String> converters = new LinkedHashSet<>(indexed);
+        if (scanClasspath) {
+            converters.addAll(super.findFallbackTypeConverterClasses());
+        }
+        return converters;
     }
 
-    private Optional<List<String>> indexed(String path) {
+    /**
+     * @return Whether the list files of the classpath are merged with the lists of the index
+     */
+    boolean isScanClasspath() {
+        return scanClasspath;
+    }
+
+    private @Nullable List<String> indexed(String path) {
         CamelServiceIndex serviceIndex = index.get();
-        return serviceIndex != null ? serviceIndex.list(path) : Optional.empty();
+        return serviceIndex != null ? serviceIndex.list(path).orElse(null) : null;
     }
 }

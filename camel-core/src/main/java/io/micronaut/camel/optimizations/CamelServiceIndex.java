@@ -27,8 +27,10 @@ import java.util.Optional;
  * (micronaut-camel-aot), and loaded as a Micronaut static optimization.
  *
  * <p>With the index, Camel finds its components, data formats, languages, configurers and type converter
- * loaders without looking up the service files on the classpath. Camel still looks up the service files
- * that are not in the index, such as those of classes loaded at runtime.</p>
+ * loaders without looking up the service files on the classpath. Camel still looks up on the classpath the service
+ * files of the extensions that are not in the index, such as those of jars added after the build. The lists of type
+ * converter loaders and fallback type converters of the index replace those of the classpath, unless
+ * {@code micronaut.camel.service-index.scan-classpath} is {@code true}.</p>
  *
  * @param classes The class names of the service files that name a class, by path relative to
  *                {@value #ROOT}

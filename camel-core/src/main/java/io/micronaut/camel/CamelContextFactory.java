@@ -62,7 +62,8 @@ final class CamelContextFactory {
     MicronautCamelMain camelMain(BeanContext beanContext, Environment environment, ConversionService conversionService) {
         // the index of Camel's service files, when Micronaut AOT computed it with micronaut-camel-aot
         DefaultCamelContext camelContext = CamelServiceIndex.find()
-            .<DefaultCamelContext>map(IndexedCamelContext::new)
+            .<DefaultCamelContext>map(index -> new IndexedCamelContext(index,
+                environment.getProperty(IndexedCamelContext.SCAN_CLASSPATH, Boolean.class, false)))
             .orElseGet(() -> new DefaultCamelContext(false));
         // camel-main sets the name once the context is built, too late for the names of Camel's threads
         environment.getProperty("camel.main.name", String.class).ifPresent(camelContext.getCamelContextExtension()::setName);

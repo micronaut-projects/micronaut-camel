@@ -31,16 +31,35 @@ import org.jspecify.annotations.Nullable;
 @Internal
 public final class IndexedCamelContext extends DefaultCamelContext {
 
+    /**
+     * Whether the type converter merges the type converter lists of the classpath with those of the index, for the
+     * jars added to the classpath after the index was built: {@code false} by default.
+     */
+    public static final String SCAN_CLASSPATH = "micronaut.camel.service-index.scan-classpath";
+
     private final CamelServiceIndex index;
+    private final boolean scanClasspath;
 
     /**
-     * Creates a context that is not initialized.
+     * Creates a context that is not initialized, whose type converter reads only the type converter lists of the index.
      *
      * @param index The index of Camel's service files
      */
     public IndexedCamelContext(CamelServiceIndex index) {
+        this(index, false);
+    }
+
+    /**
+     * Creates a context that is not initialized.
+     *
+     * @param index         The index of Camel's service files
+     * @param scanClasspath Whether the type converter merges the type converter lists of the classpath with those of
+     *                      the index
+     */
+    public IndexedCamelContext(CamelServiceIndex index, boolean scanClasspath) {
         super(false);
         this.index = index;
+        this.scanClasspath = scanClasspath;
     }
 
     /**
@@ -58,7 +77,7 @@ public final class IndexedCamelContext extends DefaultCamelContext {
 
     @Override
     protected TypeConverter createTypeConverter() {
-        return new IndexedTypeConverter(this::getIndex, getCamelContextReference(), PluginHelper.getPackageScanClassResolver(this),
+        return new IndexedTypeConverter(this::getIndex, scanClasspath, getCamelContextReference(), PluginHelper.getPackageScanClassResolver(this),
             getInjector(), isLoadTypeConverters(), isTypeConverterStatisticsEnabled());
     }
 }

@@ -24,7 +24,6 @@ import org.apache.camel.spi.FactoryFinderResolver;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -57,17 +56,14 @@ final class IndexedFactoryFinderResolver implements FactoryFinderResolver {
         return new IndexedBootstrapFactoryFinder(index, classResolver, resourcePath);
     }
 
-    private static Optional<Class<?>> find(Supplier<@Nullable CamelServiceIndex> indexSupplier, ClassResolver classResolver,
-                                           String path, String key, Function<String, Optional<Class<?>>> fallback) {
+    /**
+     * @return The class of a service file in the index, resolved, or null if the index does not have the file
+     */
+    private static @Nullable Class<?> indexed(Supplier<@Nullable CamelServiceIndex> indexSupplier, ClassResolver classResolver,
+                                            String path, String key) {
         CamelServiceIndex index = indexSupplier.get();
         Optional<String> className = index != null ? index.className(path + key) : Optional.empty();
-        if (className.isPresent()) {
-            Class<?> type = classResolver.resolveClass(className.get());
-            if (type != null) {
-                return Optional.of(type);
-            }
-        }
-        return fallback.apply(key);
+        return className.map(classResolver::resolveClass).orElse(null);
     }
 
     /**
@@ -84,12 +80,27 @@ final class IndexedFactoryFinderResolver implements FactoryFinderResolver {
 
         @Override
         public Optional<Class<?>> findClass(String key) {
-            return find(index, classResolver, getResourcePath(), key, super::findClass);
+            Class<?> type = cachedOrIndexed(key);
+            return type != null ? Optional.of(type) : super.findClass(key);
         }
 
         @Override
         public Optional<Class<?>> findOptionalClass(String key) {
-            return find(index, classResolver, getResourcePath(), key, super::findOptionalClass);
+            Class<?> type = cachedOrIndexed(key);
+            return type != null ? Optional.of(type) : super.findOptionalClass(key);
+        }
+
+        /**
+         * The class of a key in the class map of the finder, which caches the classes it found, or in the index,
+         * added to the class map, as the finder does with the classes of the classpath.
+         */
+        private @Nullable Class<?> cachedOrIndexed(String key) {
+            Class<?> cached = classMap.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            Class<?> type = indexed(index, classResolver, getResourcePath(), key);
+            return type != null ? addToClassMap(key, () -> type) : null;
         }
     }
 
@@ -107,12 +118,23 @@ final class IndexedFactoryFinderResolver implements FactoryFinderResolver {
 
         @Override
         public Optional<Class<?>> findClass(String key) {
-            return find(index, classResolver, getResourcePath(), key, super::findClass);
+            Class<?> type = cachedOrIndexed(key);
+            return type != null ? Optional.of(type) : super.findClass(key);
         }
 
         @Override
         public Optional<Class<?>> findOptionalClass(String key) {
-            return find(index, classResolver, getResourcePath(), key, super::findOptionalClass);
+            Class<?> type = cachedOrIndexed(key);
+            return type != null ? Optional.of(type) : super.findOptionalClass(key);
+        }
+
+        private @Nullable Class<?> cachedOrIndexed(String key) {
+            Class<?> cached = classMap.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            Class<?> type = indexed(index, classResolver, getResourcePath(), key);
+            return type != null ? addToClassMap(key, () -> type) : null;
         }
     }
 }

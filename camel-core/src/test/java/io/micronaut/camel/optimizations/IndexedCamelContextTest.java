@@ -17,12 +17,17 @@ package io.micronaut.camel.optimizations;
 
 import org.apache.camel.TypeConverterLoaderException;
 import org.apache.camel.component.seda.SedaComponent;
+import org.apache.camel.impl.engine.DefaultClassResolver;
 import org.apache.camel.spi.TypeConverterLoader;
 import org.apache.camel.spi.TypeConverterRegistry;
+import org.apache.camel.support.PluginHelper;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -45,6 +50,54 @@ class IndexedCamelContextTest {
             assertInstanceOf(SedaComponent.class, camelContext.getComponent("seda"));
             assertTrue(RecordingLoader.loaded);
             assertEquals(42, camelContext.getTypeConverter().convertTo(Integer.class, "42"));
+        }
+    }
+
+    @Test
+    void cachesTheIndexedClassesInTheClassMap() {
+        CamelServiceIndex index = new CamelServiceIndex(Map.of("component/indexed-seda", SedaComponent.class.getName()), Map.of());
+        CountingClassResolver resolver = new CountingClassResolver();
+        IndexedFactoryFinderResolver.IndexedFactoryFinder finder =
+            new IndexedFactoryFinderResolver.IndexedFactoryFinder(() -> index, resolver, CamelServiceIndex.ROOT);
+
+        for (int i = 0; i < 5; i++) {
+            assertEquals(SedaComponent.class, finder.findClass("component/indexed-seda").orElseThrow());
+            assertEquals(SedaComponent.class, finder.findOptionalClass("component/indexed-seda").orElseThrow());
+        }
+
+        assertEquals(1, resolver.resolved.get(), "the index is looked up once, then the class map of the finder");
+    }
+
+    @Test
+    void readsOnlyTheIndexedTypeConverterListsUnlessAskedToMergeTheClasspath() throws Exception {
+        String loaders = CamelServiceIndex.ROOT + "TypeConverterLoader";
+        CamelServiceIndex index = new CamelServiceIndex(Map.of(), Map.of("TypeConverterLoader", List.of("com.example.First", "com.example.Second")));
+        try (IndexedCamelContext camelContext = new IndexedCamelContext(index)) {
+            IndexedTypeConverter indexOnly = new IndexedTypeConverter(() -> index, false, camelContext, PluginHelper.getPackageScanClassResolver(camelContext), null, false, false);
+            IndexedTypeConverter merged = new IndexedTypeConverter(() -> index, true, camelContext, PluginHelper.getPackageScanClassResolver(camelContext), null, false, false);
+
+            List<String> found = new ArrayList<>(List.of("com.example.Second"));
+            indexOnly.findTypeConverterLoaderClasses(found, loaders);
+            assertEquals(List.of("com.example.Second", "com.example.First"), found, "each class once, no classpath scan");
+
+            List<String> all = new ArrayList<>();
+            merged.findTypeConverterLoaderClasses(all, loaders);
+            assertTrue(all.contains("org.apache.camel.converter.CamelBaseBulkConverterLoader"), all.toString());
+            assertTrue(all.containsAll(List.of("com.example.First", "com.example.Second")), all.toString());
+            assertEquals(all.size(), new HashSet<>(all).size(), "no duplicates");
+        }
+    }
+
+    /**
+     * Counts the classes it resolves.
+     */
+    static final class CountingClassResolver extends DefaultClassResolver {
+        final AtomicInteger resolved = new AtomicInteger();
+
+        @Override
+        public Class<?> resolveClass(String name) {
+            resolved.incrementAndGet();
+            return super.resolveClass(name);
         }
     }
 
