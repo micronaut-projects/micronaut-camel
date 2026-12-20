@@ -17,7 +17,9 @@ package io.micronaut.camel.tracing;
 
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Secondary;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.util.StringUtils;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.context.propagation.ContextPropagators;
 import jakarta.inject.Singleton;
@@ -33,21 +35,30 @@ import org.apache.camel.opentelemetry2.OpenTelemetryTracer;
  * created and propagated by the same OpenTelemetry instance as Micronaut's, and join the current
  * Micronaut trace.</p>
  *
+ * <p>The propagators are {@link Secondary}, so propagators of the application replace them, and
+ * {@value #ENABLED}{@code =false} turns the integration off.</p>
+ *
  * @author Graeme Rocher
  * @since 1.0.0
  */
 @Factory
 @Requires(classes = {OpenTelemetry.class, OpenTelemetryTracer.class})
 @Requires(beans = OpenTelemetry.class)
+@Requires(property = CamelOpenTelemetryFactory.ENABLED, notEquals = StringUtils.FALSE)
 @Internal
 final class CamelOpenTelemetryFactory {
+
+    /**
+     * The property that turns the integration of Camel's tracing with Micronaut's off.
+     */
+    static final String ENABLED = "micronaut.camel.tracing.enabled";
 
     /**
      * @param openTelemetry The Micronaut OpenTelemetry instance
      * @return Its context propagators
      */
     @Singleton
-    @Requires(missingBeans = ContextPropagators.class)
+    @Secondary
     ContextPropagators camelContextPropagators(OpenTelemetry openTelemetry) {
         return openTelemetry.getPropagators();
     }

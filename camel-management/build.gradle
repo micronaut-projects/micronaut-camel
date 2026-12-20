@@ -12,6 +12,7 @@ dependencies {
     // integrations that are active only when the application adds these modules
     compileOnly(mnMicrometer.micronaut.micrometer.core)
     compileOnly(mnTracing.micronaut.tracing.opentelemetry)
+    compileOnly(mnTracing.micronaut.tracing.opentelemetry.http)
     compileOnly(libs.camel.health)
     compileOnly(libs.camel.micrometer)
     compileOnly(libs.camel.opentelemetry2)
@@ -29,6 +30,8 @@ dependencies {
     testImplementation(mn.micronaut.jackson.databind)
     testImplementation(mnMicrometer.micronaut.micrometer.core)
     testImplementation(mnTracing.micronaut.tracing.opentelemetry)
+    testImplementation(mnTracing.micronaut.tracing.opentelemetry.http)
+    testImplementation(projects.micronautCamelHttp)
     testImplementation(libs.opentelemetry.sdk.testing)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)

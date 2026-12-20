@@ -175,3 +175,7 @@ camel:
 ----
 
 Camel uses the `Tracer` and the context propagators of the Micronaut `OpenTelemetry` bean, so its spans are exported with Micronaut's, and a route called while a Micronaut span is current, for example by a controller, joins its trace. Spans are exported as configured by the `otel.*` options of Micronaut Tracing, such as `otel.traces.exporter`.
+
+When Micronaut also traces its HTTP server, with `micronaut-tracing-opentelemetry-http`, a request to a `platform-http` route would get two server spans, Micronaut's and the one of Camel's consumer. Camel's tracer therefore excludes the `platform-http` endpoints, unless `camel.opentelemetry2.exclude-patterns` is set, and the spans of the route are children of Micronaut's server span. Patterns of the application replace this default, so add `platform-http:*` to them to keep it.
+
+`micronaut.camel.tracing.enabled=false` turns this integration off: Camel's tracer then finds the propagators and decides what to exclude on its own.
