@@ -71,6 +71,8 @@ class CamelServiceIndexGeneratorTest {
 
         assertEquals(1, context.sources.size());
         assertEquals(Map.of(StaticOptimizations.Loader.class.getName(), PACKAGE + "." + CamelServiceIndexGenerator.LOADER), context.services);
+        // a native image stores the index the loader creates in its heap
+        assertEquals(Set.of(CamelServiceIndex.class.getName()), context.buildTimeInit);
 
         CamelServiceIndex index = compileAndLoad(context.sources.get(0), dir);
         assertEquals(Optional.of("org.apache.camel.component.timer.TimerComponent"),
@@ -209,6 +211,7 @@ class CamelServiceIndexGeneratorTest {
     private static final class RecordingContext implements AOTContext {
         final List<JavaFile> sources = new ArrayList<>();
         final Map<String, String> services = new HashMap<>();
+        final Set<String> buildTimeInit = new HashSet<>();
         private final ApplicationContextAnalyzer analyzer;
 
         RecordingContext(ClassLoader classLoader) {
@@ -287,7 +290,7 @@ class CamelServiceIndexGeneratorTest {
 
         @Override
         public void registerBuildTimeInit(String className) {
-            throw new UnsupportedOperationException();
+            buildTimeInit.add(className);
         }
 
         @Override

@@ -104,6 +104,8 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
         context.registerGeneratedSourceFile(context.javaFile(loader(index)));
         // a simple name: Micronaut AOT adds the package of the generated sources
         context.registerServiceImplementation(StaticOptimizations.Loader.class, LOADER);
+        // the loader runs when a native image is built, which stores the index in the image heap
+        context.registerBuildTimeInit(CamelServiceIndex.class.getName());
         context.addDiagnostics(ID, "Indexed " + index.classes.size() + " Camel service files and " + index.lists.size() + " lists");
         for (String skipped : index.skipped) {
             context.addDiagnostics(ID, "Skipped the malformed service file " + skipped);
