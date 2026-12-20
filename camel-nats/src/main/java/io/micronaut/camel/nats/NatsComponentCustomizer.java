@@ -15,12 +15,12 @@
  */
 package io.micronaut.camel.nats;
 
+import io.micronaut.camel.BeanProviders;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelNats;
-import io.micronaut.context.BeanProvider;
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
-import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.util.StringUtils;
 import io.nats.client.Connection;
 import jakarta.inject.Singleton;
@@ -53,15 +53,15 @@ final class NatsComponentCustomizer implements ComponentCustomizer {
      */
     static final String ENABLED = "micronaut.camel.nats.enabled";
 
-    private final BeanProvider<Connection> connections;
+    private final BeanContext beanContext;
     private final Environment environment;
 
     /**
-     * @param connections The NATS connections
+     * @param beanContext The bean context, which has the NATS connections
      * @param environment The environment
      */
-    NatsComponentCustomizer(BeanProvider<Connection> connections, Environment environment) {
-        this.connections = connections;
+    NatsComponentCustomizer(BeanContext beanContext, Environment environment) {
+        this.beanContext = beanContext;
         this.environment = environment;
     }
 
@@ -75,11 +75,8 @@ final class NatsComponentCustomizer implements ComponentCustomizer {
         NatsConfiguration configuration = ((NatsComponent) target).getConfiguration();
         if (configuration.getConnection() == null && configuration.getServers() == null
             && !CamelComponentOptions.isSet(environment, name, "connection", "servers")) {
-            try {
-                connections.find(null).ifPresent(configuration::setConnection);
-            } catch (NonUniqueBeanException e) {
-                // several connections and none is primary: the routes must choose
-            }
+            // with several connections and none primary, the routes choose
+            BeanProviders.findSingle(beanContext, Connection.class).ifPresent(configuration::setConnection);
         }
     }
 }
