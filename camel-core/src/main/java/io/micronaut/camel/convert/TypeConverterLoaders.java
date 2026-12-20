@@ -28,7 +28,7 @@ import org.apache.camel.spi.TypeConverterRegistry;
 /**
  * Loads the type converter loader beans, such as those generated for {@code @Converter} classes,
  * and the converter beans marked with {@link CamelConverters}, into Camel's type converter registry
- * once Camel is configured.
+ * before Camel configures its routes, so that building the routes can use them.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -47,7 +47,7 @@ final class TypeConverterLoaders extends MainListenerSupport {
     }
 
     @Override
-    public void afterConfigure(BaseMainSupport main) {
+    public void beforeConfigure(BaseMainSupport main) {
         TypeConverterRegistry registry = main.getCamelContext().getTypeConverterRegistry();
         for (TypeConverterLoader loader : beanContext.getBeansOfType(TypeConverterLoader.class)) {
             loader.load(registry);
