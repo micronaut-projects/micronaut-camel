@@ -1,10 +1,12 @@
-Camel's health checks, route management, metrics and tracing are integrated with Micronaut's management endpoints, Micrometer and OpenTelemetry. Each integration is part of `micronaut-camel-core` and is only active when the application has both the Micronaut module and the Camel artifact on its classpath.
+Camel's health checks, route management, metrics and tracing are integrated with Micronaut's management endpoints, Micrometer and OpenTelemetry by the `micronaut-camel-management` module:
+
+dependency:io.micronaut.camel:micronaut-camel-management[]
+
+The module depends on Micronaut's management endpoints (`micronaut-management`). The health checks, metrics and tracing integrations are each only active when the application also has the Micronaut module and the Camel artifact of the integration on its classpath.
 
 === Health checks
 
-With Micronaut's management endpoints and Camel's health checks on the classpath, Camel's health is part of the Micronaut `health` endpoint:
-
-dependency:io.micronaut:micronaut-management[]
+With Camel's health checks on the classpath, Camel's health is part of the Micronaut `health` endpoint:
 
 dependency:org.apache.camel:camel-health[]
 

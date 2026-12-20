@@ -170,8 +170,7 @@ class CamelBootstrapTest {
 
     @Test
     void applicationsWithoutAServerAreKeptAlive() {
-        // the HTTP server is on the test classpath for the management tests
-        try (ApplicationContext context = run(Map.of("micronaut.server.netty.enabled", false))) {
+        try (ApplicationContext context = run(Map.of())) {
             EmbeddedApplication<?> application = context.getBean(EmbeddedApplication.class);
 
             assertInstanceOf(CamelApplication.class, application);

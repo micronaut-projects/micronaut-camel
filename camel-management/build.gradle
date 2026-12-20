@@ -1,0 +1,36 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    // the camelroutes endpoint, the info source and the health indicators
+    api(mn.micronaut.management)
+
+    // integrations that are active only when the application adds these modules
+    compileOnly(mnMicrometer.micronaut.micrometer.core)
+    compileOnly(mnTracing.micronaut.tracing.opentelemetry)
+    compileOnly(libs.camel.health)
+    compileOnly(libs.camel.micrometer)
+    compileOnly(libs.camel.opentelemetry2)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.health)
+    testImplementation(libs.camel.log)
+    testImplementation(libs.camel.management)
+    testImplementation(libs.camel.micrometer)
+    testImplementation(libs.camel.opentelemetry2)
+    testImplementation(mn.micronaut.http.client)
+    testImplementation(mn.micronaut.http.server.netty)
+    testImplementation(mn.micronaut.jackson.databind)
+    testImplementation(mnMicrometer.micronaut.micrometer.core)
+    testImplementation(mnTracing.micronaut.tracing.opentelemetry)
+    testImplementation(libs.opentelemetry.sdk.testing)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+}

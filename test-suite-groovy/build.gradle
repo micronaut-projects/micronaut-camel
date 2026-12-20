@@ -8,6 +8,7 @@ dependencies {
     testCompileOnly(projects.micronautCamelProcessor)
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelHttp)
+    testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
