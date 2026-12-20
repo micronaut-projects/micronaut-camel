@@ -14,7 +14,7 @@ dependencies {
     testImplementation(libs.camel.direct)
     testImplementation(libs.camel.endpointdsl)
     testImplementation(libs.camel.jackson3)
-    testImplementation(libs.camel.kafka)
+    testImplementation(projects.micronautCamelKafka)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.health)
