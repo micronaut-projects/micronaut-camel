@@ -22,7 +22,8 @@ import org.apache.camel.support.DefaultConsumer;
 
 /**
  * Receives the Micronaut application events of the type of its endpoint, on the thread that
- * publishes them. A suspended consumer, like a stopped one, receives no events.
+ * publishes them. A suspended consumer, like a stopped one, receives no events, even those that
+ * were being published when it was suspended or stopped.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -63,7 +64,8 @@ final class MicronautEventConsumer extends DefaultConsumer implements Suspendabl
     }
 
     void onEvent(Object event) {
-        if (isSuspendingOrSuspended() || !getEndpoint().getEventType().isInstance(event)) {
+        // the dispatcher may deliver an event it took before the consumer was stopped or suspended
+        if (isStoppingOrStopped() || isSuspendingOrSuspended() || !getEndpoint().getEventType().isInstance(event)) {
             return;
         }
         Exchange exchange = createExchange(false);
@@ -75,7 +77,9 @@ final class MicronautEventConsumer extends DefaultConsumer implements Suspendabl
                 exchange.setException(e);
             }
             if (exchange.getException() != null) {
-                getExceptionHandler().handleException("Error processing the application event " + event, exchange, exchange.getException());
+                // the type, not the event, whose text may hold data that does not belong in the log
+                getExceptionHandler().handleException("Error processing an application event of type " + event.getClass().getName(),
+                    exchange, exchange.getException());
             }
         } finally {
             releaseExchange(exchange, false);

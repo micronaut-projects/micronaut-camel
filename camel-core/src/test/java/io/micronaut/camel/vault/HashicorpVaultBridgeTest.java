@@ -16,11 +16,18 @@
 package io.micronaut.camel.vault;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
+import org.apache.camel.main.BaseMainSupport;
+import org.apache.camel.main.HashicorpVaultConfigurationProperties;
+import org.apache.camel.main.MainListenerSupport;
 import org.apache.camel.vault.HashicorpVaultConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,6 +80,46 @@ class HashicorpVaultBridgeTest {
         assertEquals(443, HashicorpVaultBridge.port(-1, "https"));
         assertEquals(80, HashicorpVaultBridge.port(-1, "http"));
         assertEquals(-1, HashicorpVaultBridge.port(-1, null));
+    }
+
+    @Test
+    void theTokenIsNotSentWhenTheServerIsSelectedInCode() {
+        for (String option : List.of("host", "port", "scheme", "namespace", "cloud")) {
+            HashicorpVaultConfiguration hashicorp = hashicorp(Map.of(InCode.OPTION, option));
+            assertNull(hashicorp.getToken(), option);
+        }
+        // a scheme set in code is not combined with the host and token of the Micronaut Vault client
+        HashicorpVaultConfiguration scheme = hashicorp(Map.of(InCode.OPTION, "scheme"));
+        assertNull(scheme.getHost());
+        assertEquals("http", scheme.getScheme());
+    }
+
+    /**
+     * Sets one option that selects the Vault server in code, before the bridge runs.
+     */
+    @Singleton
+    @Requires(property = InCode.OPTION)
+    static class InCode extends MainListenerSupport {
+        static final String OPTION = "test.vault.in-code";
+
+        private final String option;
+
+        InCode(@Value("${" + OPTION + "}") String option) {
+            this.option = option;
+        }
+
+        @Override
+        public void beforeInitialize(BaseMainSupport main) {
+            HashicorpVaultConfigurationProperties hashicorp = main.configure().vault().hashicorp();
+            switch (option) {
+                case "host" -> hashicorp.setHost("other-vault.example.com");
+                case "port" -> hashicorp.setPort("8201");
+                case "scheme" -> hashicorp.setScheme("http");
+                case "namespace" -> hashicorp.setNamespace("team-b");
+                case "cloud" -> hashicorp.setCloud(true);
+                default -> throw new IllegalArgumentException(option);
+            }
+        }
     }
 
     private static HashicorpVaultConfiguration hashicorp(Map<String, Object> properties) {

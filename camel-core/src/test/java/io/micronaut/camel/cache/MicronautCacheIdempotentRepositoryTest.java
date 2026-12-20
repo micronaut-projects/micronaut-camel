@@ -50,16 +50,28 @@ class MicronautCacheIdempotentRepositoryTest {
     void aRemovalDoesNotInvalidateAKeyAddedConcurrently() throws Exception {
         MapCache cache = new MapCache();
         MicronautCacheIdempotentRepository repository = new MicronautCacheIdempotentRepository(cache);
-        repository.add("order-1");
+        removalKeepsAKeyAddedConcurrently(cache, repository, repository);
+    }
+
+    @Test
+    void repositoriesOfTheSameCacheShareTheirLocks() throws Exception {
+        MapCache cache = new MapCache();
+        removalKeepsAKeyAddedConcurrently(cache,
+            new MicronautCacheIdempotentRepository(cache), new MicronautCacheIdempotentRepository(cache));
+    }
+
+    private static void removalKeepsAKeyAddedConcurrently(MapCache cache, MicronautCacheIdempotentRepository remover,
+                                                          MicronautCacheIdempotentRepository adder) throws Exception {
+        adder.add("order-1");
 
         // the removal looks the key up, then waits before it invalidates it
         cache.pauseNextLookup();
-        CompletableFuture<Boolean> removal = CompletableFuture.supplyAsync(() -> repository.remove("order-1"));
+        CompletableFuture<Boolean> removal = CompletableFuture.supplyAsync(() -> remover.remove("order-1"));
         assertTrue(cache.lookedUp.await(10, TimeUnit.SECONDS));
 
         // meanwhile the cache evicts the key and another thread adds it again
         cache.map.remove("order-1");
-        CompletableFuture<Boolean> addition = CompletableFuture.supplyAsync(() -> repository.add("order-1"));
+        CompletableFuture<Boolean> addition = CompletableFuture.supplyAsync(() -> adder.add("order-1"));
         try {
             addition.get(200, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
@@ -69,7 +81,7 @@ class MicronautCacheIdempotentRepositoryTest {
         cache.resume.countDown();
         assertTrue(removal.get(10, TimeUnit.SECONDS));
         assertTrue(addition.get(10, TimeUnit.SECONDS));
-        assertTrue(repository.contains("order-1"), "the key added after the removal looked it up is kept");
+        assertTrue(adder.contains("order-1"), "the key added after the removal looked it up is kept");
     }
 
     /**

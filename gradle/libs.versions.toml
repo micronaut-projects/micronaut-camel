@@ -56,6 +56,7 @@ camel-catalog = { module = "org.apache.camel:camel-catalog" }
 camel-csv = { module = "org.apache.camel:camel-csv" }
 camel-direct = { module = "org.apache.camel:camel-direct" }
 camel-jsonpath = { module = "org.apache.camel:camel-jsonpath" }
+camel-rest = { module = "org.apache.camel:camel-rest" }
 camel-endpointdsl = { module = "org.apache.camel:camel-endpointdsl" }
 camel-fhir = { module = "org.apache.camel:camel-fhir" }
 camel-file = { module = "org.apache.camel:camel-file" }
