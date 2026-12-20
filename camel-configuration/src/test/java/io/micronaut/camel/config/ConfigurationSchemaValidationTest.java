@@ -74,6 +74,16 @@ class ConfigurationSchemaValidationTest {
         ), errors);
     }
 
+    @Test
+    void validatesTheValuesOfExtensionsWithCamelCaseNames() {
+        assertEquals(Map.of(), validate(Map.of("camel.dataformat.zip-deflater.compression-level", "5")));
+
+        Map<String, String> errors = validate(Map.of("camel.dataformat.zip-deflater.compression-level", "11"));
+
+        assertEquals(1, errors.size(), errors::toString);
+        assertTrue(errors.get("camel.dataformat.zip-deflater.compression-level").contains("Value not in enum"), errors::toString);
+    }
+
     private static Map<String, String> validate(Map<String, Object> properties) {
         try (ApplicationContext context = ApplicationContext.builder().properties(properties).build()) {
             Environment environment = context.getEnvironment().start();

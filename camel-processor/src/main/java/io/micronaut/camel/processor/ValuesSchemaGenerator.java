@@ -20,6 +20,8 @@ import io.micronaut.core.naming.NameUtils;
 import org.apache.camel.tooling.model.BaseOptionModel;
 import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,12 +54,14 @@ final class ValuesSchemaGenerator {
     }
 
     /**
-     * @param className The name of the generated configuration class
-     * @param prefix    Its prefix
-     * @param options   The options of the class, by property name
+     * @param className   The name of the generated configuration class
+     * @param classPrefix Its prefix, written in kebab case as Micronaut writes it in the schema of the class
+     * @param options     The options of the class, by property name
      * @return The schema, or {@code null} when no option has a list of values
      */
-    static @Nullable String schema(String className, String prefix, Map<String, ? extends BaseOptionModel> options) {
+    static @Nullable String schema(String className, String classPrefix, Map<String, ? extends BaseOptionModel> options) {
+        // Micronaut hyphenates the prefix of the configuration metadata, such as camel.language.exchange-property
+        String prefix = Names.kebabPrefix(classPrefix);
         Map<String, String> properties = new LinkedHashMap<>();
         options.forEach((name, option) -> {
             List<String> values = option.getEnums();
@@ -73,15 +77,12 @@ final class ValuesSchemaGenerator {
                 || javaType.startsWith("java.util.Set") || javaType.startsWith("java.util.Collection");
             String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : "string";
             StringBuilder schema = new StringBuilder("{");
+            List<String> literals = values.stream().map(value -> value(value, valueType)).toList();
+            // a value that is not a number, such as unlimited for an integer option, is a string
+            boolean mixed = !"string".equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
             StringBuilder enumSchema = new StringBuilder();
-            enumSchema.append("\"type\":").append(string(valueType)).append(",\"enum\":[");
-            for (int i = 0; i < values.size(); i++) {
-                if (i > 0) {
-                    enumSchema.append(',');
-                }
-                enumSchema.append(value(values.get(i), valueType));
-            }
-            enumSchema.append(']');
+            enumSchema.append("\"type\":").append(mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
+                .append(",\"enum\":[").append(String.join(",", literals)).append(']');
             if (list) {
                 // a comma separated list of values, or a list
                 schema.append("\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{").append(enumSchema).append("}}]");
@@ -114,10 +115,20 @@ final class ValuesSchemaGenerator {
         return json.append("},\"additionalProperties\":{}}").toString();
     }
 
-    private static String value(String value, String type) {
+    /**
+     * A value of the enum keyword: a JSON number for a value of a numeric option that is a finite decimal
+     * number, and else a JSON string. {@code NaN}, {@code Infinity} and Java literals such as {@code 1d} or
+     * {@code 0x10} are no JSON numbers.
+     *
+     * @param value The value from the catalog
+     * @param type  The JSON type of the option
+     * @return The JSON value
+     */
+    static String value(String value, String type) {
         if (!"string".equals(type)) {
+            String number = value.trim();
             try {
-                return "integer".equals(type) ? Long.toString(Long.parseLong(value)) : Double.toString(Double.parseDouble(value));
+                return "integer".equals(type) ? new BigInteger(number).toString() : new BigDecimal(number).toString();
             } catch (NumberFormatException e) {
                 // not a number after all
             }

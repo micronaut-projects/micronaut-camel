@@ -93,7 +93,7 @@ Camel finds unknown options when the application starts. The https://micronaut-p
 
 dependency:io.micronaut.jsonschema:micronaut-json-schema-configuration-validator[]
 
-Each <<modules, Camel module>> has the schemas of the options of its components, data formats and languages, such as `+camel.component.seda.*+` for `micronaut-camel-seda`, and `micronaut-camel-configuration` has those of `+camel.main.*+` and of the other configuration groups of Camel. The schemas give the type of each option, and the possible values of the options that the Camel catalog lists them for. With this configuration:
+Each <<modules, Camel module>> has the schemas of the options of its components, data formats and languages, such as `+camel.component.seda.*+` for `micronaut-camel-seda`, and `micronaut-camel-configuration` has those of `+camel.main.*+` and of the other configuration groups of Camel. The schemas give the type of each option, and the possible values of the options that the Camel catalog lists them for. Their prefixes are in kebab case, as Micronaut normalizes property names, also for the extensions with camel case names, such as `+camel.dataformat.snake-yaml.*+` for the `snakeYaml` data format. With this configuration:
 
 [configuration]
 ----
@@ -157,7 +157,7 @@ camel:
       enabled: false
 ----
 
-When an extension's own switch is not set, the switch of its kind applies, such as `camel.component.enabled=false` for all components, and an extension's own switch set to `true` enables it again:
+The extensions with camel case names use kebab case, such as `camel.language.exchange-property.enabled` for the `exchangeProperty` language. When an extension's own switch is not set, the switch of its kind applies, such as `camel.component.enabled=false` for all components, and an extension's own switch set to `true` enables it again:
 
 snippet::io.micronaut.camel.docs.configuration.QueueMonitor[tags="bean", indent=0, title="A bean that requires the SEDA component"]
 

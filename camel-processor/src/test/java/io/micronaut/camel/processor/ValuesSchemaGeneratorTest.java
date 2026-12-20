@@ -19,12 +19,15 @@ import org.apache.camel.catalog.DefaultCamelCatalog;
 import org.apache.camel.tooling.model.BaseOptionModel;
 import org.apache.camel.tooling.model.ComponentModel;
 import org.apache.camel.tooling.model.MainModel;
+import org.apache.camel.util.json.Jsoner;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,6 +65,51 @@ class ValuesSchemaGeneratorTest {
             ConfigurationGenerator.options(main, option -> option.getName().substring("camel.main.".length())));
 
         assertTrue(schema.contains("\"jmx-management-statistics-level\":{\"type\":\"string\",\"enum\":[\"Extended\",\"Default\",\"RoutesOnly\",\"Off\"]"), schema);
+    }
+
+    @Test
+    void writesOnlyFiniteNumbersAsNumbers() throws Exception {
+        ComponentModel.ComponentOptionModel ratio = option("ratio", "number", List.of(" 0.5 ", "1", "NaN", "Infinity", "-Infinity", "1d"));
+        ComponentModel.ComponentOptionModel limit = option("limit", "integer", List.of("10", " 20", "unlimited", "1.5"));
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
+            Map.of("ratio", ratio, "limit", limit));
+
+        // valid JSON: NaN and Infinity are not JSON numbers
+        assertInstanceOf(Map.class, Jsoner.deserialize(schema), schema);
+        assertTrue(schema.contains("\"ratio\":{\"type\":[\"number\",\"string\"],\"enum\":[0.5,1,\"NaN\",\"Infinity\",\"-Infinity\",\"1d\"]"), schema);
+        assertTrue(schema.contains("\"limit\":{\"type\":[\"integer\",\"string\"],\"enum\":[10,20,\"unlimited\",\"1.5\"]"), schema);
+    }
+
+    @Test
+    void keepsTheTypeOfNumericValues() {
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
+            Map.of("level", option("level", "integer", List.of("1", "2"))));
+
+        assertTrue(schema.contains("\"level\":{\"type\":\"integer\",\"enum\":[1,2]"), schema);
+    }
+
+    @Test
+    void hyphenatesThePrefixOfCamelCaseExtensions() {
+        assertEquals("camel.language.exchange-property", CamelKind.LANGUAGE.prefix("exchangeProperty"));
+        assertEquals("camel.dataformat.snake-yaml", CamelKind.DATAFORMAT.prefix("snakeYaml"));
+        assertEquals("camel.dataformat.mime-multipart", CamelKind.DATAFORMAT.prefix("mimeMultipart"));
+        assertEquals("camel.component.aws2-s3", CamelKind.COMPONENT.prefix("aws2-s3"));
+
+        String schema = ValuesSchemaGenerator.schema("test.ExchangePropertyLanguageConfiguration", "camel.language.exchangeProperty",
+            Map.of("mode", option("mode", "string", List.of("a", "b"))));
+
+        // the prefix of the schema that Micronaut writes for the configuration class
+        assertTrue(schema.contains("\"x-micronaut\":{\"prefix\":\"camel.language.exchange-property\""), schema);
+        assertTrue(schema.contains("\"x-micronaut-path\":\"camel.language.exchange-property.mode\""), schema);
+    }
+
+    private static ComponentModel.ComponentOptionModel option(String name, String type, List<String> values) {
+        ComponentModel.ComponentOptionModel option = new ComponentModel.ComponentOptionModel();
+        option.setName(name);
+        option.setType(type);
+        option.setJavaType("integer".equals(type) ? "int" : "number".equals(type) ? "double" : "java.lang.String");
+        option.setEnums(values);
+        return option;
     }
 
     @Test
