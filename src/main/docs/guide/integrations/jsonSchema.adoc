@@ -30,6 +30,8 @@ snippet::io.micronaut.camel.docs.jsonschema.OrderRoutes[tags="resource", indent=
 
 <1> The schema of the `Order` type.
 
+The `jsonschema:` resources are classpath resources under `META-INF/schemas` only: a name that is not the name of a type or a relative path under that folder, such as `../application.yml`, `/etc/passwd` or a URL, is rejected with an `IllegalArgumentException`, also when a route computes it from a message. Micronaut JSON Schema gives each schema an `$id` URL, by default under `http://localhost:8080/schemas/`, and the schema of a type references the schemas of the other `@JsonSchema` types it has by those URLs. So that `json-validator` does not fetch them over HTTP, a `jsonschema:` resource has a copy of the generated schemas it references under `$defs`, and its references point to those copies.
+
 === Validating by type
 
 Camel validates the input and the output of a route against a data type with `inputTypeWithValidate` and `outputTypeWithValidate`, with the Camel validator of that type. Micronaut Camel registers a validator for each `@JsonSchema` type, which validates the message against the generated schema:

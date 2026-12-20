@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * The types annotated with {@code @JsonSchema} and the classpath resources of their schemas, which the
@@ -52,6 +53,9 @@ final class JsonSchemaTypes {
     static final String ENABLED = "micronaut.camel.json-schema.enabled";
     private static final String SUFFIX = ".schema.json";
     private static final String SLASH = "/";
+    // a segment of letters, digits, _, -, $ and dots, other than . and ..
+    private static final String SEGMENT = "(?!\\.\\.?(?:/|$))[A-Za-z0-9_$.-]+";
+    private static final Pattern VALID_NAME = Pattern.compile(SEGMENT + "(?:/" + SEGMENT + ")*");
 
     private final String outputLocation;
     private volatile @Nullable List<JsonSchemaType> types;
@@ -109,14 +113,31 @@ final class JsonSchemaTypes {
 
     /**
      * The classpath resource of a schema: that of the type of the given name, or else the schema file of
-     * that name, such as {@code META-INF/schemas/order.schema.json} for {@code order}.
+     * that name, such as {@code META-INF/schemas/order.schema.json} for {@code order}. The name is a type name
+     * or a relative path under the folder of the schemas: names that could reach other resources or locations,
+     * such as {@code ../application.yml}, {@code /etc/passwd} or {@code https://example.com/order.json}, are
+     * rejected.
      *
      * @param name The name of a type or of a schema
      * @return The path of the resource
+     * @throws IllegalArgumentException When the name is not a type name or a relative path
      */
     String resource(String name) {
+        if (!isValidName(name)) {
+            throw new IllegalArgumentException("Invalid JSON schema name '" + name.replaceAll("\\p{Cntrl}", "?")
+                + "': expected the name of a @JsonSchema type or a relative path under META-INF/" + outputLocation);
+        }
         return find(name).map(JsonSchemaType::resource)
             .orElseGet(() -> "META-INF/" + outputLocation + SLASH + (name.endsWith(SUFFIX) ? name : name + SUFFIX));
+    }
+
+    /**
+     * @param name The name of a type or of a schema
+     * @return Whether the name is a type name or a relative path of segments of letters, digits, {@code _},
+     * {@code -}, {@code $} and dots, without {@code .} or {@code ..} segments
+     */
+    static boolean isValidName(String name) {
+        return VALID_NAME.matcher(name).matches();
     }
 
     /**

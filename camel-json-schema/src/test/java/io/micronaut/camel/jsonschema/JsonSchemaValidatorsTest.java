@@ -88,9 +88,32 @@ class JsonSchemaValidatorsTest {
         assertFalse(PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:Unknown").exists());
     }
 
+    @Test
+    void validatesTheTypesItReferences() throws Exception {
+        MockEndpoint parcels = camelContext.getEndpoint("mock:parcels", MockEndpoint.class);
+        parcels.expectedMessageCount(1);
+
+        producerTemplate.sendBody("direct:parcel", "{\"id\":\"P1\",\"to\":{\"city\":\"Paris\"}}");
+        parcels.assertIsSatisfied();
+
+        CamelExecutionException e = assertThrows(CamelExecutionException.class,
+            () -> producerTemplate.sendBody("direct:parcel", "{\"id\":\"P2\",\"to\":{\"city\":\"\"}}"));
+        assertEquals(1, assertInstanceOf(JsonSchemaValidationException.class, e.getCause()).getErrors().size());
+    }
+
     @JsonSchema
     @Serdeable
     public record Shipment(@NotBlank String id, @Positive int weight) {
+    }
+
+    @JsonSchema
+    @Serdeable
+    public record Parcel(@NotBlank String id, Destination to) {
+    }
+
+    @JsonSchema(title = "ParcelDestination")
+    @Serdeable
+    public record Destination(@NotBlank String city) {
     }
 
     @Singleton
@@ -102,6 +125,9 @@ class JsonSchemaValidatorsTest {
             from("direct:ship")
                 .inputTypeWithValidate(Shipment.class)
                 .to("mock:shipped");
+            from("direct:parcel")
+                .inputTypeWithValidate(Parcel.class)
+                .to("mock:parcels");
             from("direct:quote")
                 .outputTypeWithValidate(Shipment.class)
                 .process(exchange -> exchange.getMessage().setBody(
