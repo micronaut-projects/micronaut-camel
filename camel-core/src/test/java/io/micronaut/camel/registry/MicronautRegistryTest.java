@@ -18,6 +18,7 @@ package io.micronaut.camel.registry;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Primary;
+import io.micronaut.context.annotation.Prototype;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
@@ -40,6 +41,8 @@ class MicronautRegistryTest {
     @BeforeEach
     void start() {
         Beans.FALLBACK_CREATED.set(0);
+        Beans.PRIMARY_TICKETS.set(0);
+        Beans.OTHER_TICKETS.set(0);
         context = ApplicationContext.run(Map.of("spec.name", "MicronautRegistryTest"));
         registry = new MicronautRegistry(new MicronautBeanRepository(context));
     }
@@ -91,7 +94,29 @@ class MicronautRegistryTest {
         assertEquals(0, Beans.FALLBACK_CREATED.get());
     }
 
+    @Test
+    void aSingleBeanLookupCreatesOnlyThePrimaryPrototype() {
+        Ticket ticket = registry.findSingleByType(Ticket.class);
+
+        assertEquals("primary", ticket.name());
+        assertEquals(1, Beans.PRIMARY_TICKETS.get());
+        assertEquals(0, Beans.OTHER_TICKETS.get());
+    }
+
+    @Test
+    void aSingleBeanLookupIgnoresAPrimaryBeanInternalToCamel() {
+        Stamp stamp = registry.findSingleByType(Stamp.class);
+
+        assertEquals("visible", stamp.name());
+    }
+
     record Codec(String name) {
+    }
+
+    record Ticket(String name) {
+    }
+
+    record Stamp(String name) {
     }
 
     static final class Format {
@@ -107,6 +132,8 @@ class MicronautRegistryTest {
     static class Beans {
 
         static final AtomicInteger FALLBACK_CREATED = new AtomicInteger();
+        static final AtomicInteger PRIMARY_TICKETS = new AtomicInteger();
+        static final AtomicInteger OTHER_TICKETS = new AtomicInteger();
 
         @Singleton
         @Primary
@@ -119,6 +146,32 @@ class MicronautRegistryTest {
         Codec fallbackCodec() {
             FALLBACK_CREATED.incrementAndGet();
             throw new IllegalStateException("The fallback codec is not configured");
+        }
+
+        @Prototype
+        @Primary
+        Ticket primaryTicket() {
+            PRIMARY_TICKETS.incrementAndGet();
+            return new Ticket("primary");
+        }
+
+        @Prototype
+        @Named("other")
+        Ticket otherTicket() {
+            OTHER_TICKETS.incrementAndGet();
+            return new Ticket("other");
+        }
+
+        @Singleton
+        @Primary
+        @CamelInternal
+        Stamp internalStamp() {
+            return new Stamp("internal");
+        }
+
+        @Singleton
+        Stamp visibleStamp() {
+            return new Stamp("visible");
         }
     }
 }

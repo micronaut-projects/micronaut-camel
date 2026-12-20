@@ -17,11 +17,13 @@ package io.micronaut.camel.registry;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.EachProperty;
+import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
+import org.apache.camel.builder.LambdaRouteBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,6 +93,26 @@ class MicronautBeanRepositoryTest {
         assertEquals("alpha.example.com", mailers.get("alpha").getHost());
         assertEquals("beta.example.com", mailers.get("beta").getHost());
         assertEquals("beta.example.com", repository.lookupByNameAndType("beta", MailerConfig.class).getHost());
+    }
+
+    @Test
+    void findsEveryBeanOfATypeWhenUnnamedFactoryBeansShareAName() {
+        Map<String, LambdaRouteBuilder> builders = repository.findByTypeWithName(LambdaRouteBuilder.class);
+
+        // both beans are named after their type, and neither has a qualifier that claims the name
+        assertEquals(Set.of("lambdaRouteBuilder#1", "lambdaRouteBuilder#2"), builders.keySet());
+        assertEquals(2, Set.copyOf(builders.values()).size());
+        assertNull(repository.lookupByName("lambdaRouteBuilder"));
+    }
+
+    @Test
+    void aBeanNamedByItsQualifierKeepsTheNameItSharesWithAnotherBean() {
+        Map<String, Reporter> reporters = repository.findByTypeWithName(Reporter.class);
+
+        assertEquals(Set.of("reporter", "reporter#1"), reporters.keySet());
+        assertInstanceOf(NamedReporter.class, reporters.get("reporter"));
+        assertEquals(Reporter.class, reporters.get("reporter#1").getClass());
+        assertSame(reporters.get("reporter"), repository.lookupByName("reporter"));
     }
 
     @Test
@@ -182,5 +204,31 @@ class MicronautBeanRepositoryTest {
     }
 
     static final class LateArrival {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class Reporter {
+    }
+
+    @Singleton
+    @Named("reporter")
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class NamedReporter extends Reporter {
+    }
+
+    @Factory
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class RouteBuilders {
+
+        @Singleton
+        LambdaRouteBuilder greetings() {
+            return routes -> routes.from("direct:greetings").to("mock:greetings");
+        }
+
+        @Singleton
+        LambdaRouteBuilder farewells() {
+            return routes -> routes.from("direct:farewells").to("mock:farewells");
+        }
     }
 }

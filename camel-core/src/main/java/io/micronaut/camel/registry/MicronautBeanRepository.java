@@ -28,6 +28,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.spi.BeanRepository;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -81,11 +82,45 @@ public final class MicronautBeanRepository implements BeanRepository {
         return null;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Every bean of the type is returned, even when several beans have the same name, such as two
+     * beans of the same type produced by unnamed {@code @Factory} methods. Such a name is kept by the
+     * bean {@link #lookupByName(String)} returns for it, if any, and the other beans get the name
+     * followed by {@code #} and a number.</p>
+     */
     @Override
     public <T> Map<String, T> findByTypeWithName(Class<T> type) {
-        Map<String, T> beans = new LinkedHashMap<>();
+        Map<String, List<BeanDefinition<T>>> byName = new LinkedHashMap<>();
         for (BeanDefinition<T> definition : definitions(type)) {
-            beans.put(nameOf(definition), getBean(definition));
+            byName.computeIfAbsent(nameOf(definition), n -> new ArrayList<>(1)).add(definition);
+        }
+        Map<String, T> beans = new LinkedHashMap<>();
+        for (Map.Entry<String, List<BeanDefinition<T>>> entry : byName.entrySet()) {
+            String name = entry.getKey();
+            List<BeanDefinition<T>> sameName = entry.getValue();
+            if (sameName.size() == 1) {
+                beans.put(name, getBean(sameName.get(0)));
+                continue;
+            }
+            // as for a lookup by name, an explicit qualifier wins over a match on the class name
+            List<BeanDefinition<T>> qualified = sameName.stream()
+                .filter(d -> qualifiedName(d).filter(name::equals).isPresent())
+                .toList();
+            @Nullable BeanDefinition<T> owner = qualified.size() == 1 ? qualified.get(0) : null;
+            int index = 1;
+            for (BeanDefinition<T> definition : sameName) {
+                if (definition == owner) {
+                    beans.put(name, getBean(definition));
+                } else {
+                    String unique;
+                    do {
+                        unique = name + '#' + index++;
+                    } while (byName.containsKey(unique) || beans.containsKey(unique));
+                    beans.put(unique, getBean(definition));
+                }
+            }
         }
         return beans;
     }
