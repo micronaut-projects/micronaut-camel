@@ -1,0 +1,157 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.camel.test;
+
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.env.Environment;
+import io.micronaut.core.annotation.Internal;
+import jakarta.inject.Singleton;
+import org.apache.camel.CamelContext;
+import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.main.BaseMainSupport;
+import org.apache.camel.main.MainListenerSupport;
+import org.apache.camel.support.DefaultAutoMockInterceptStrategy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+/**
+ * Applies the Camel test annotations of the running Micronaut test, such as {@link MockEndpoints},
+ * while Camel is configured and before its routes start.
+ *
+ * @author Graeme Rocher
+ * @since 1.0.0
+ */
+@Singleton
+@Internal
+@Requires(property = CamelTestAnnotations.ACTIVE_TEST_CLASS)
+final class CamelTestAnnotations extends MainListenerSupport {
+
+    /**
+     * The property in which Micronaut Test stores the class of the running test.
+     */
+    static final String ACTIVE_TEST_CLASS = "micronaut.test.active.spec.clazz";
+
+    private static final Logger LOG = LoggerFactory.getLogger(CamelTestAnnotations.class);
+    private static final int DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 10;
+    private static final String SHUTDOWN_TIMEOUT = "camel.main.shutdown-timeout";
+    private static final String SHUTDOWN_TIMEOUT_CAMEL_CASE = "camel.main.shutdownTimeout";
+
+    private final Environment environment;
+    private final Class<?> testClass;
+
+    /**
+     * @param environment The environment
+     */
+    CamelTestAnnotations(Environment environment) {
+        this.environment = environment;
+        this.testClass = environment.getRequiredProperty(ACTIVE_TEST_CLASS, Class.class);
+    }
+
+    @Override
+    public void afterConfigure(BaseMainSupport main) {
+        CamelContext camelContext = main.getCamelContext();
+        applyShutdownTimeout(camelContext);
+
+        MockEndpoints mockEndpoints = testClass.getAnnotation(MockEndpoints.class);
+        if (mockEndpoints != null) {
+            mock(camelContext, mockEndpoints.value(), false);
+        }
+        MockEndpointsAndSkip mockAndSkip = testClass.getAnnotation(MockEndpointsAndSkip.class);
+        if (mockAndSkip != null) {
+            mock(camelContext, mockAndSkip.value(), true);
+        }
+        ExcludeRoutes excludeRoutes = testClass.getAnnotation(ExcludeRoutes.class);
+        if (excludeRoutes != null) {
+            excludeRoutes(main, excludeRoutes);
+        }
+        AutoStartupExclude autoStartupExclude = testClass.getAnnotation(AutoStartupExclude.class);
+        if (autoStartupExclude != null) {
+            camelContext.setAutoStartupExcludePattern(autoStartupExclude.value());
+        }
+    }
+
+    @Override
+    public void beforeStart(BaseMainSupport main) {
+        if (leavesContextStopped()) {
+            LOG.info("Not starting the Camel context of {}: the test starts it after advising the routes", testClass.getName());
+            // Camel's option is a static one of the thread: it is only set while camel-main starts the
+            // context, so that it cannot leak into the next test, and camel-main restores it if the start fails
+            DefaultCamelContext.setNoStart(true);
+        }
+    }
+
+    @Override
+    public void afterStart(BaseMainSupport main) {
+        if (leavesContextStopped()) {
+            DefaultCamelContext.setNoStart(false);
+        }
+    }
+
+    private boolean leavesContextStopped() {
+        UseAdviceWith useAdviceWith = testClass.getAnnotation(UseAdviceWith.class);
+        return useAdviceWith != null && useAdviceWith.value();
+    }
+
+    /**
+     * Excludes the route builders of a test with camel-main's Java route exclude pattern, an option of
+     * this context only, rather than with Camel's static exclude option, which outlives the test.
+     *
+     * @param main          camel-main
+     * @param excludeRoutes The route builders to exclude
+     */
+    private void excludeRoutes(BaseMainSupport main, ExcludeRoutes excludeRoutes) {
+        String excluded = Arrays.stream(excludeRoutes.value())
+            .map(type -> type.getName().replace('.', '/'))
+            .collect(Collectors.joining(","));
+        LOG.info("Excluding routes {} from the Camel context of {}", excluded, testClass.getName());
+        String configured = main.configure().getJavaRoutesExcludePattern();
+        main.configure().setJavaRoutesExcludePattern(
+            configured == null || configured.isBlank() ? excluded : configured + "," + excluded);
+    }
+
+    /**
+     * Sets the shutdown timeout of the test: the one of its {@link ShutdownTimeout} annotation, else
+     * the {@code camel.main.shutdown-timeout} the application configures, else 10 seconds.
+     *
+     * @param camelContext The Camel context
+     */
+    private void applyShutdownTimeout(CamelContext camelContext) {
+        ShutdownTimeout shutdownTimeout = testClass.getAnnotation(ShutdownTimeout.class);
+        if (shutdownTimeout == null && isShutdownTimeoutConfigured()) {
+            // camel-main has applied it already
+            return;
+        }
+        int timeout = shutdownTimeout != null ? shutdownTimeout.value() : DEFAULT_SHUTDOWN_TIMEOUT_SECONDS;
+        TimeUnit unit = shutdownTimeout != null ? shutdownTimeout.timeUnit() : TimeUnit.SECONDS;
+        camelContext.getShutdownStrategy().setTimeout(timeout);
+        camelContext.getShutdownStrategy().setTimeUnit(unit);
+    }
+
+    private boolean isShutdownTimeoutConfigured() {
+        return environment.containsProperty(SHUTDOWN_TIMEOUT) || environment.containsProperty(SHUTDOWN_TIMEOUT_CAMEL_CASE);
+    }
+
+    private void mock(CamelContext camelContext, String pattern, boolean skip) {
+        String resolved = camelContext.resolvePropertyPlaceholders(pattern);
+        LOG.info("Mocking{} the endpoints matching {} in the Camel context of {}", skip ? " and skipping" : "", resolved,
+            testClass.getName());
+        camelContext.getCamelContextExtension().registerAutoMockInterceptStrategy(new DefaultAutoMockInterceptStrategy(resolved, skip));
+    }
+}

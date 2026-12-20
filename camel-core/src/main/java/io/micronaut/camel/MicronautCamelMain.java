@@ -17,6 +17,7 @@ package io.micronaut.camel;
 
 import io.micronaut.core.annotation.Internal;
 import org.apache.camel.CamelContext;
+import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.main.SimpleMain;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,7 +49,9 @@ final class MicronautCamelMain extends SimpleMain {
     }
 
     /**
-     * Collects the routes from the registry and the route resources, then starts Camel.
+     * Collects the routes from the registry and the route resources, then starts Camel, unless a test
+     * asked for the context to be left stopped with {@link DefaultCamelContext#setNoStart(boolean)}
+     * while camel-main starts it.
      *
      * @throws Exception if the routes cannot be added or Camel fails to start
      */
@@ -58,7 +61,14 @@ final class MicronautCamelMain extends SimpleMain {
             routesEnabled = true;
             configureRoutes(camelContext);
         }
-        start();
+        // a listener, such as the one of @UseAdviceWith in tests, may set Camel's static no-start option of the
+        // thread while the context starts: it is restored, so a failed start does not leave it for the next context
+        boolean noStart = DefaultCamelContext.isNoStart();
+        try {
+            start();
+        } finally {
+            DefaultCamelContext.setNoStart(noStart);
+        }
     }
 
     /**
