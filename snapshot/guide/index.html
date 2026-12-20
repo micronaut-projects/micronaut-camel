@@ -24,7 +24,7 @@
         }
     </script>
     <style type="text/css">
-        .lang-java { display: block }; .lang-python { display: block }; .lang-kotlin { display: block }; .lang-groovy { display: block }; .lang-scala { display: block }; 
+        
     </style>
 </head>
 
@@ -167,6 +167,186 @@ runtime = [
 </div>
 </div>
 </p>
+</div>
+<div class="paragraph">
+<p>Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain <code>org.apache.camel</code> artifact of each component your routes use. The route below uses the <a href="https://camel.apache.org/components/next/timer-component.html">Timer</a> and <a href="https://camel.apache.org/components/next/log-component.html">Log</a> components:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-timer")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-timer&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-timer"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-log")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-log&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-log"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Use the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM.</p>
+</div>
+<div class="paragraph">
+<p>Then declare a route by making a <code>RouteBuilder</code> a bean:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package example;
+
+import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton <i class="conum" data-value="1"></i><b>(1)</b>
+public class GreetingRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("timer:greeting?period=5000") <i class="conum" data-value="2"></i><b>(2)</b>
+            .setBody(constant("Hello from Camel"))
+            .to("log:greeting"); <i class="conum" data-value="3"></i><b>(3)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>A <code>RouteBuilder</code> bean is added to Camel when the application starts. A <code>LambdaRouteBuilder</code> or, with <code>camel-endpointdsl</code>, a <code>LambdaEndpointRouteBuilder</code> bean works too.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The Timer component fires every five seconds.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>The Log component logs each message.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down.</p>
+</div>
+<div class="paragraph">
+<p>Camel components, and Camel itself, are configured with Micronaut configuration. The <code>camel.component.&lt;name&gt;.<strong></code> properties set the options of a component, and the <code>camel.main.</strong></code> properties configure Camel:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.main.name=greeter
+camel.component.timer.include-metadata=true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  main:
+    name: greeter
+  component:
+    timer:
+      include-metadata: true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.main]
+name = "greeter"
+
+[camel.component.timer]
+include-metadata = true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  main {
+    name = "greeter"
+  }
+  component {
+    timer {
+      includeMetadata = true
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    main {
+      name = "greeter"
+    }
+    component {
+      timer {
+        include-metadata = true
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "main": {
+      "name": "greeter"
+    },
+    "component": {
+      "timer": {
+        "include-metadata": true
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>With <code>include-metadata</code> set, the Timer component adds the name of the timer, its counter, its period and the time it fired to each exchange as the exchange properties <code>CamelTimerName</code>, <code>CamelTimerCounter</code>, <code>CamelTimerPeriod</code> and <code>CamelTimerFiredTime</code>. A route reads them with <code>${exchangeProperty.CamelTimerCounter}</code>, not as headers. The firing time is also set as the <code>CamelTimerFiredTime</code> message header.</p>
 </div>
 
 <h1 id="repository"><a class="anchor" href="#repository"></a>3 Repository</h1>

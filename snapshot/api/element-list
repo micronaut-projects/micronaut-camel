@@ -1,1 +1,3 @@
 io.micronaut.camel.info
+io.micronaut.camel.properties
+io.micronaut.camel.registry
