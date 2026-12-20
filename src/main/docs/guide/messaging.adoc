@@ -1,37 +1,43 @@
 Camel's messaging components are configured with `+camel.component.<name>.*+`, like any other component. When the application also uses the Micronaut module for the same broker, Micronaut Camel configures the component from that module's configuration, so the broker is configured once and Camel's routes and the module's listeners and clients connect to the same place.
 
-An integration applies when both the Camel component and the Micronaut module are on the classpath. It never overrides an option that is set with `+camel.component.<name>.*+`, and an endpoint's own options still take precedence over the component's. Each integration can be disabled with `micronaut.camel.<integration>.enabled: false`.
+Each integration is a module, `micronaut-camel-<component>`, which adds the Camel component itself, such as `micronaut-camel-kafka` for `camel-kafka`; add it instead of the Camel artifact. The module does not add the Micronaut module: the integration applies when the application adds that too. It never overrides an option that is set with `+camel.component.<name>.*+`, and an endpoint's own options still take precedence over the component's. Each integration can be disabled with `micronaut.camel.<integration>.enabled: false`.
 
-[cols="1,1,2,1"]
+[cols="1,1,1,2,1"]
 |===
-|Camel component |Micronaut module |What Micronaut Camel configures |Disabled with
+|Camel component |Module |Micronaut module |What Micronaut Camel configures |Disabled with
 
 |`kafka`
+|`micronaut-camel-kafka`
 |Micronaut Kafka
 |`brokers` from `kafka.bootstrap.servers`, and the common client properties under `+kafka.*+` for every producer and consumer
 |`micronaut.camel.kafka.enabled`
 
 |`jms`, `sjms`
+|`micronaut-camel-jms`, `micronaut-camel-sjms`
 |Micronaut JMS
 |`connectionFactory`, the connection factory of Micronaut JMS
 |`micronaut.camel.jms.enabled`
 
 |`amqp`
+|`micronaut-camel-amqp`
 |Micronaut JMS
 |`connectionFactory`, the Qpid JMS connection factory bean
 |`micronaut.camel.jms.enabled`
 
 |`spring-rabbitmq`
+|`micronaut-camel-spring-rabbitmq`
 |Micronaut RabbitMQ
 |`connectionFactory` and `amqpAdmin`, Spring AMQP beans created from `+rabbitmq.*+`
 |`micronaut.camel.rabbitmq.enabled`
 
 |`nats`
+|`micronaut-camel-nats`
 |Micronaut NATS
 |`connection`, the NATS connection of Micronaut NATS
 |`micronaut.camel.nats.enabled`
 
 |`paho-mqtt5`
+|`micronaut-camel-paho-mqtt5`
 |Micronaut MQTT
 |`brokerUrl`, `userName` and `password` from `+mqtt.client.*+`
 |`micronaut.camel.mqtt.enabled`
@@ -39,9 +45,9 @@ An integration applies when both the Camel component and the Micronaut module ar
 
 === Kafka
 
-Add the Camel Kafka component and Micronaut Kafka:
+Add the Kafka module of Micronaut Camel, which adds the Camel Kafka component, and Micronaut Kafka:
 
-dependency:org.apache.camel:camel-kafka[]
+dependency:io.micronaut.camel:micronaut-camel-kafka[]
 
 dependency:io.micronaut.kafka:micronaut-kafka[]
 
@@ -67,9 +73,9 @@ This is done by a `MicronautKafkaClientFactory` bean, which Camel autowires as t
 
 === JMS and AMQP
 
-Add a Camel JMS component and Micronaut JMS for the broker, for example ActiveMQ Artemis:
+Add the JMS module of Micronaut Camel (`micronaut-camel-sjms` for the Simple JMS component, `micronaut-camel-amqp` for the AMQP component) and Micronaut JMS for the broker, for example ActiveMQ Artemis:
 
-dependency:org.apache.camel:camel-jms[]
+dependency:io.micronaut.camel:micronaut-camel-jms[]
 
 dependency:io.micronaut.jms:micronaut-jms-activemq-artemis[]
 
@@ -98,13 +104,13 @@ Micronaut JMS registers two `ConnectionFactory` beans per broker, the factory of
 |`true` to use the connection pool of Micronaut JMS instead
 |===
 
-The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. The `amqp` component needs an AMQP 1.0 connection factory, so it is given the Qpid JMS `JmsConnectionFactory` bean of the application, if there is exactly one, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
+The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. `micronaut-camel-sjms` and `micronaut-camel-amqp` depend on `micronaut-camel-jms`, which selects the connection factory for all three, so the `micronaut.camel.jms.*` properties apply to them too. The `amqp` component needs an AMQP 1.0 connection factory, so it is given the Qpid JMS `JmsConnectionFactory` bean of the application, if there is exactly one, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
 
 === RabbitMQ
 
-The RabbitMQ component of Camel 4 is `spring-rabbitmq`, built on Spring AMQP. Add it and Micronaut RabbitMQ:
+The RabbitMQ component of Camel 4 is `spring-rabbitmq`, built on Spring AMQP. Add its module and Micronaut RabbitMQ:
 
-dependency:org.apache.camel:camel-spring-rabbitmq[]
+dependency:io.micronaut.camel:micronaut-camel-spring-rabbitmq[]
 
 dependency:io.micronaut.rabbitmq:micronaut-rabbitmq[]
 
@@ -121,11 +127,11 @@ For each connection of Micronaut RabbitMQ, Micronaut Camel creates a Spring AMQP
 
 === NATS
 
-With `camel-nats` and Micronaut NATS, the `nats` component uses the NATS connection of Micronaut NATS (the `default` connection when there are several), unless `camel.component.nats.connection` or `camel.component.nats.servers` is set. Endpoints then use that connection even when they set `servers`; give such an endpoint its own `connection` instead.
+With `micronaut-camel-nats` and Micronaut NATS, the `nats` component uses the NATS connection of Micronaut NATS (the `default` connection when there are several), unless `camel.component.nats.connection` or `camel.component.nats.servers` is set. Endpoints then use that connection even when they set `servers`; give such an endpoint its own `connection` instead.
 
 === MQTT
 
-With `camel-paho-mqtt5`, the `paho-mqtt5` component connects to the server configured for Micronaut MQTT, whether or not Micronaut MQTT itself is used: when `mqtt.client.server-uri` is set, it sets `brokerUrl`, and `mqtt.client.user-name` and `mqtt.client.password` set `userName` and `password`. The client id is not shared, as an MQTT server accepts one connection per client id, so each endpoint keeps its own `clientId`.
+With `micronaut-camel-paho-mqtt5`, the `paho-mqtt5` component connects to the server configured for Micronaut MQTT, whether or not Micronaut MQTT itself is used: when `mqtt.client.server-uri` is set, it sets `brokerUrl`, and `mqtt.client.user-name` and `mqtt.client.password` set `userName` and `password`. The client id is not shared, as an MQTT server accepts one connection per client id, so each endpoint keeps its own `clientId`.
 
 [configuration]
 ----

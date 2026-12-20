@@ -110,6 +110,7 @@ camel-yaml-dsl = { module = "org.apache.camel:camel-yaml-dsl" }
 # Versions from the OpenTelemetry BOM imported by micronaut-tracing
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
 # Versions from mnTest.boms.testcontainers
+testcontainers-core = { module = "org.testcontainers:testcontainers" }
 testcontainers-activemq = { module = "org.testcontainers:testcontainers-activemq" }
 testcontainers-hivemq = { module = "org.testcontainers:testcontainers-hivemq" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
