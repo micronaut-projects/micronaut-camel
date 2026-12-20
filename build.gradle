@@ -15,6 +15,38 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
     def defaultLanguages = ['java', 'kotlin', 'groovy']
     inputs.dir(guide)
     suites.values().each { suite -> inputs.files(fileTree(new File(suite[0], 'src/test'))) }
+    // the attributes of a snippet macro, separated by the commas outside quotes, with their values unquoted, as the
+    // macro reads them: tags=routes and tags="routes" are the same
+    def snippetAttributes = { String text ->
+        def attributes = [:]
+        def parts = []
+        def current = new StringBuilder()
+        String quote = null
+        text.each { String c ->
+            if (quote == null && (c == '"' || c == "'")) {
+                quote = c
+            } else if (quote != null && c == quote) {
+                quote = null
+            } else if (quote == null && c == ',') {
+                parts << current.toString()
+                current.setLength(0)
+                return
+            }
+            current.append(c)
+        }
+        parts << current.toString()
+        parts.each { String part ->
+            int equals = part.indexOf('=')
+            if (equals > 0) {
+                String value = part.substring(equals + 1).trim()
+                if (value.length() >= 2 && (value[0] == '"' || value[0] == "'") && value[-1] == value[0]) {
+                    value = value.substring(1, value.length() - 1)
+                }
+                attributes[part.substring(0, equals).trim()] = value
+            }
+        }
+        attributes
+    }
     doLast {
         def missing = []
         guide.eachFileRecurse { adoc ->
@@ -23,11 +55,18 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
             }
             (adoc.text =~ /(?m)^\s*snippet::([^\[]+)\[([^\]]*)]/).each { match ->
                 String target = match[1].trim()
-                String attributes = match[2]
-                def languages = (attributes =~ /languages="([^"]*)"/).with { it.find() ? it.group(1).split(',')*.trim() : defaultLanguages }
-                def tags = (attributes =~ /tags="([^"]*)"/).with { it.find() ? it.group(1).split(',')*.trim() : [] }
+                def attributes = snippetAttributes(match[2])
+                // as the macro chooses them: the language, else the languages, else the default ones
+                String single = attributes.language?.trim()?.toLowerCase()
+                def languages = single ? [single]
+                    : attributes.languages ? attributes.languages.split(',')*.trim()*.toLowerCase().findAll() : defaultLanguages
+                def tags = attributes.tags ? attributes.tags.split(',')*.trim().findAll() : []
                 languages.each { language ->
                     def suite = suites[language]
+                    if (suite == null) {
+                        missing << "${adoc.name}: ${target} names the unknown language ${language}"
+                        return
+                    }
                     def source = new File(suite[0], "src/test/${suite[1]}/${target.replace('.', '/')}.${suite[2]}")
                     if (!source.file) {
                         missing << "${adoc.name}: ${target} has no ${language} sample (${source})"
