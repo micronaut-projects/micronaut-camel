@@ -82,7 +82,7 @@ An exception handled by `onException(...).handled(true)` does not roll the trans
 |Runs in a savepoint of the current transaction, or starts one
 |===
 
-Routes nest like transactional methods: a route with `PROPAGATION_NESTED` called by a transacted route rolls back to its savepoint, for example with `markRollbackOnlyLast()`, and the calling route goes on in its transaction. As `PROPAGATION_NOT_SUPPORTED` suspends the transaction, a `PROPAGATION_REQUIRED` or `PROPAGATION_NESTED` route that it calls starts a new transaction, and a `PROPAGATION_MANDATORY` route fails.
+Routes nest like transactional methods: a route with `PROPAGATION_NESTED` called by a transacted route rolls back to its savepoint, for example with `markRollbackOnlyLast()`, and the calling route goes on in its transaction. As `PROPAGATION_NOT_SUPPORTED` suspends the transaction, a `PROPAGATION_REQUIRED` or `PROPAGATION_NESTED` route that it calls starts a new transaction, and a `PROPAGATION_MANDATORY` route fails. It only suspends the transaction of its own transaction manager: a route of another data source still joins the transaction of that data source.
 
 The policies use the primary Micronaut `TransactionOperations` bean, which is the transaction manager of the `default` data source. To use other transaction settings, or the transaction manager of another data source, declare a `MicronautTransactionPolicy` bean:
 

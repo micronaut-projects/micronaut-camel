@@ -164,9 +164,12 @@ final class TransactionAwareEntityManagerFactory {
             Optional<Session> session = currentSession();
             if (session.isPresent()) {
                 return switch (method.getName()) {
-                    // the session takes part in the Micronaut transaction already
-                    case "joinTransaction" -> null;
-                    case "isJoinedToTransaction" -> true;
+                    // the session takes part in the Micronaut transaction already, if there is one: a Micronaut
+                    // connection scope also has a session, without a transaction
+                    case "joinTransaction" -> session.get().getTransaction().isActive()
+                        ? null
+                        : TransactionAwareEntityManagerFactory.invoke(session.get(), method, args);
+                    case "isJoinedToTransaction" -> session.get().getTransaction().isActive();
                     case "getTransaction" -> throw new IllegalStateException(
                         "The transactions of the entity manager are Micronaut transactions, which it cannot begin or end");
                     default -> TransactionAwareEntityManagerFactory.invoke(session.get(), method, args);

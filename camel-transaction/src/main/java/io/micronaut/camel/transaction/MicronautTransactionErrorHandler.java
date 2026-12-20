@@ -43,6 +43,7 @@ import org.slf4j.event.Level;
 import java.io.Serial;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
@@ -228,8 +229,14 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         // an outer scope of the same policy keeps its key, which only the scope that added it removes
         boolean beganTransactedBy = unitOfWork != null && !unitOfWork.isTransactedBy(transactionKey);
         TransactionScopes scopes = TransactionScopes.of(exchange);
-        boolean withoutTransaction = scopes.isWithoutTransaction() || isMicronautScopeWithoutTransaction();
-        scopes.push(transactionKey, hasTransaction(transactionPolicy.getTransactionDefinition().getPropagationBehavior(), withoutTransaction, scopes));
+        Object manager = transactionPolicy.getTransactionOperations();
+        boolean withoutTransaction = scopes.isWithoutTransaction(manager) || isMicronautScopeWithoutTransaction();
+        scopes.push(transactionKey, manager,
+            hasTransaction(transactionPolicy.getTransactionDefinition().getPropagationBehavior(), withoutTransaction, scopes, manager));
+        // the exception thrown to make the transaction manager roll back, rather than one of the manager
+        Throwable[] rollbackCause = new Throwable[1];
+        // a failure of the transaction manager, which a rollback of only this transaction must not hide
+        Throwable managerFailure = null;
         try {
             TransactionDefinition definition = transactionDefinition(withoutTransaction);
             if (beganTransactedBy) {
@@ -237,14 +244,19 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
             }
             inflightTransactedExchanges.add(exchange);
             LOG.debug("Transaction begin ({}) redelivered({}) for {}", transactionKey, redelivered, ids);
-            processInTransactionTemplate(exchange, definition);
+            processInTransactionTemplate(exchange, definition, rollbackCause);
             logTransactionCommit(redelivered, ids);
-        } catch (TransactionRollbackException e) {
-            // only thrown to roll the transaction back
-            logTransactionRollback(redelivered, ids, null, true);
         } catch (Throwable e) {
-            exchange.setException(e);
-            logTransactionRollback(redelivered, ids, e, false);
+            if (e != rollbackCause[0]) {
+                managerFailure = e;
+            }
+            if (e instanceof TransactionRollbackException && e == rollbackCause[0]) {
+                // only thrown to roll the transaction back
+                logTransactionRollback(redelivered, ids, null, true);
+            } else {
+                exchange.setException(e);
+                logTransactionRollback(redelivered, ids, e, false);
+            }
         } finally {
             inflightTransactedExchanges.remove(exchange);
             scopes.pop();
@@ -256,7 +268,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         // a rollback of only this transaction must not affect outer transactions
         boolean onlyLast = exchange.isRollbackOnlyLast();
         exchange.setRollbackOnlyLast(false);
-        if (onlyLast) {
+        if (onlyLast && managerFailure == null) {
             LOG.debug("Transaction rollback ({}) redelivered({}) for {} due exchange was marked for rollbackOnlyLast",
                 transactionKey, redelivered, ids, exchange.getException());
             exchange.setException(null);
@@ -308,16 +320,16 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     }
 
     private boolean hasTransaction(TransactionDefinition.Propagation propagation, boolean withoutTransaction,
-                                   TransactionScopes scopes) {
+                                   TransactionScopes scopes, Object manager) {
         return switch (propagation) {
             case REQUIRED, REQUIRES_NEW, NESTED, MANDATORY -> true;
             case NOT_SUPPORTED, NEVER -> false;
             case SUPPORTS -> !withoutTransaction
-                && (scopes.hasTransaction() || transactionPolicy.getTransactionOperations().findTransactionStatus().isPresent());
+                && (scopes.hasTransaction(manager) || transactionPolicy.getTransactionOperations().findTransactionStatus().isPresent());
         };
     }
 
-    private void processInTransactionTemplate(Exchange exchange, TransactionDefinition definition) {
+    private void processInTransactionTemplate(Exchange exchange, TransactionDefinition definition, Throwable[] rollbackCause) {
         transactionPolicy.execute(definition, status -> {
 
             processByErrorHandler(exchange);
@@ -332,7 +344,9 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
                 }
                 LOG.trace("Throwing exception to roll back the transaction of {}", transactionPolicy);
                 // throwing makes the transaction manager roll back
-                throw exception != null ? exception : new TransactionRollbackException();
+                Exception cause = exception != null ? exception : new TransactionRollbackException();
+                rollbackCause[0] = cause;
+                throw cause;
             }
             return null;
         });
@@ -412,18 +426,41 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
             return scope != null ? scope.key() : null;
         }
 
-        boolean hasTransaction() {
-            Scope scope = scopes.peekLast();
+        /**
+         * @param manager The transaction manager
+         * @return Whether the innermost scope of the transaction manager has a transaction
+         */
+        boolean hasTransaction(Object manager) {
+            Scope scope = innermost(manager);
             return scope != null && scope.transactional();
         }
 
-        boolean isWithoutTransaction() {
-            Scope scope = scopes.peekLast();
+        /**
+         * Whether the innermost scope of the transaction manager has no transaction. A scope without a
+         * transaction only suspends the transaction of its own transaction manager: the transactions of the
+         * other managers go on in it.
+         *
+         * @param manager The transaction manager
+         * @return Whether the innermost scope of the transaction manager has no transaction
+         */
+        boolean isWithoutTransaction(Object manager) {
+            Scope scope = innermost(manager);
             return scope != null && !scope.transactional();
         }
 
-        void push(String key, boolean transactional) {
-            scopes.addLast(new Scope(key, transactional));
+        private @Nullable Scope innermost(Object manager) {
+            Iterator<Scope> iterator = scopes.descendingIterator();
+            while (iterator.hasNext()) {
+                Scope scope = iterator.next();
+                if (scope.manager() == manager) {
+                    return scope;
+                }
+            }
+            return null;
+        }
+
+        void push(String key, Object manager, boolean transactional) {
+            scopes.addLast(new Scope(key, manager, transactional));
         }
 
         void pop() {
@@ -437,9 +474,10 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
 
         /**
          * @param key           The key of the policy
+         * @param manager       The transaction manager of the policy
          * @param transactional Whether the scope has a transaction
          */
-        private record Scope(String key, boolean transactional) {
+        private record Scope(String key, Object manager, boolean transactional) {
         }
     }
 

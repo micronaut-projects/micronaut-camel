@@ -17,12 +17,14 @@ package io.micronaut.camel.jpa;
 
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.data.connection.ConnectionOperations;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.transaction.TransactionOperations;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
 import org.apache.camel.ProducerTemplate;
@@ -43,6 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -68,6 +71,9 @@ class MicronautJpaTransactionStrategyTest {
 
     @Inject
     TransactionOperations<Session> transactionOperations;
+
+    @Inject
+    ConnectionOperations<Session> connectionOperations;
 
     @Inject
     DataSource dataSource;
@@ -107,6 +113,23 @@ class MicronautJpaTransactionStrategyTest {
             () -> producerTemplate.sendBodyAndHeader("direct:transacted-save", new Horse("Seabiscuit"), "fail", true));
 
         assertEquals(List.of(), names("horse"));
+    }
+
+    @Test
+    void entityManagersAreJoinedOnlyToActualTransactions() {
+        EntityManagerFactory factory = camelContext.getComponent("jpa", JpaComponent.class).getEntityManagerFactory();
+
+        // a Micronaut connection scope has a session, without a transaction
+        connectionOperations.executeRead(status -> {
+            EntityManager entityManager = factory.createEntityManager();
+            assertFalse(entityManager.isJoinedToTransaction());
+            return null;
+        });
+        transactionOperations.executeRead(status -> {
+            EntityManager entityManager = factory.createEntityManager();
+            assertTrue(entityManager.isJoinedToTransaction());
+            return null;
+        });
     }
 
     @Test
