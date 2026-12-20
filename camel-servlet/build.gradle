@@ -34,28 +34,28 @@ testing {
                 testTask.configure { systemProperty('servlet.server', 'Jetty') }
             }
         }
-        // the same tests on the other servlet containers of Micronaut Servlet
+        // the same tests on the other servlet containers of Micronaut Servlet: the classes of the test source
+        // set, compiled once, with the dependencies of the suite, which has no sources of its own
         ['Tomcat', 'Undertow'].each { server ->
-            register("${server.toLowerCase()}Test", JvmTestSuite) {
+            register("${server.toLowerCase()}Test", JvmTestSuite) { suite ->
                 useJUnitJupiter()
-                sources {
-                    java.srcDirs = ['src/test/java']
-                    resources.srcDirs = ['src/test/resources']
-                }
                 dependencies {
-                    annotationProcessor(mn.micronaut.inject.java)
-                    implementation(project())
-                    implementation(mnTest.micronaut.test.junit5)
-                    implementation(mn.micronaut.http.client)
-                    implementation(mn.micronaut.jackson.databind)
-                    implementation(server == 'Tomcat' ? mnServlet.micronaut.http.server.tomcat : mnServlet.micronaut.http.server.undertow)
-                    implementation(libs.camel.direct)
-                    implementation(libs.camel.jackson)
-                    implementation(libs.camel.rest)
-                    implementation(mnLogging.logback.classic)
+                    runtimeOnly(project())
+                    runtimeOnly(mnTest.micronaut.test.junit5)
+                    runtimeOnly(mn.micronaut.http.client)
+                    runtimeOnly(mn.micronaut.jackson.databind)
+                    runtimeOnly(server == 'Tomcat' ? mnServlet.micronaut.http.server.tomcat : mnServlet.micronaut.http.server.undertow)
+                    runtimeOnly(libs.camel.direct)
+                    runtimeOnly(libs.camel.jackson)
+                    runtimeOnly(libs.camel.rest)
+                    runtimeOnly(mnLogging.logback.classic)
                 }
                 targets.configureEach {
-                    testTask.configure { systemProperty('servlet.server', server) }
+                    testTask.configure {
+                        testClassesDirs = sourceSets.test.output.classesDirs
+                        classpath = sourceSets.test.output + suite.sources.runtimeClasspath
+                        systemProperty('servlet.server', server)
+                    }
                 }
             }
         }
