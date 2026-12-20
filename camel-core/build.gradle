@@ -26,6 +26,7 @@ dependencies {
     testImplementation(libs.camel.endpointdsl)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.mock)
+    testImplementation(libs.camel.rest)
     testImplementation(libs.camel.seda)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)

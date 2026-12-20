@@ -40,7 +40,8 @@ import java.util.Locale;
  * the listener cannot see them in the main configuration. It reads them from the environment instead:
  * when any option that selects the Vault server ({@code host}, {@code port}, {@code scheme},
  * {@code cloud} or {@code namespace}) is set, Camel talks to a server of its own and the listener
- * copies nothing, so that the token of the Micronaut Vault client is never sent to another server.</p>
+ * copies nothing, so that the token of the Micronaut Vault client is never sent to another server. It
+ * also copies nothing when any of these options is set in code.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -78,8 +79,8 @@ final class HashicorpVaultBridge extends MainListenerSupport {
             }
         }
         HashicorpVaultConfigurationProperties hashicorp = main.configure().vault().hashicorp();
-        if (hashicorp.getHost() != null) {
-            // configured in code, for a server of its own
+        if (selectsServer(hashicorp)) {
+            LOG.debug("The HashiCorp Vault server of Camel is configured in code: Camel's HashiCorp Vault support does not use the Micronaut Vault client configuration");
             return;
         }
         URI uri = environment.getRequiredProperty(URI, URI.class);
@@ -90,18 +91,30 @@ final class HashicorpVaultBridge extends MainListenerSupport {
         }
         hashicorp.setHost(host);
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : null;
-        if (hashicorp.getScheme() == null && scheme != null) {
+        if (scheme != null) {
             hashicorp.setScheme(scheme);
         }
-        if (hashicorp.getPort() == null) {
-            int port = port(uri.getPort(), scheme);
-            if (port != -1) {
-                hashicorp.setPort(String.valueOf(port));
-            }
+        int port = port(uri.getPort(), scheme);
+        if (port != -1) {
+            hashicorp.setPort(String.valueOf(port));
         }
         if (hashicorp.getToken() == null) {
             environment.getProperty(TOKEN, String.class).ifPresent(hashicorp::setToken);
         }
+    }
+
+    /**
+     * @param hashicorp The HashiCorp Vault options of Camel, as configured in code
+     * @return Whether they select a Vault server: any of the options that select it, not only the host, as
+     * a scheme, port, namespace or HCP Cloud set without a host would otherwise apply to the server of
+     * the Micronaut Vault client, which would get its token over a connection it did not configure
+     */
+    static boolean selectsServer(HashicorpVaultConfigurationProperties hashicorp) {
+        return hashicorp.getHost() != null
+            || hashicorp.getPort() != null
+            || hashicorp.getScheme() != null
+            || hashicorp.getNamespace() != null
+            || hashicorp.isCloud();
     }
 
     /**
