@@ -16,7 +16,6 @@
 package io.micronaut.camel.jdbc;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.util.SupplierUtil;
 import io.micronaut.data.connection.ConnectionOperations;
 import io.micronaut.data.connection.ConnectionStatus;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
@@ -45,7 +44,8 @@ import java.util.function.Supplier;
 @Internal
 final class TransactionAwareDataSource extends DelegatingDataSource {
 
-    private final Supplier<Optional<ConnectionOperations<Connection>>> connectionOperations;
+    private final Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier;
+    private volatile @Nullable ConnectionOperations<Connection> connectionOperations;
 
     /**
      * @param targetDataSource             The data source that opens new connections
@@ -54,16 +54,31 @@ final class TransactionAwareDataSource extends DelegatingDataSource {
     TransactionAwareDataSource(DataSource targetDataSource,
                                Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier) {
         super(targetDataSource);
-        this.connectionOperations = SupplierUtil.memoized(connectionOperationsSupplier);
+        this.connectionOperationsSupplier = connectionOperationsSupplier;
     }
 
     @Override
     public Connection getConnection() throws SQLException {
-        Optional<ConnectionStatus<Connection>> status = connectionOperations.get().flatMap(ConnectionOperations::findConnectionStatus);
+        Optional<ConnectionStatus<Connection>> status = connectionOperations().flatMap(ConnectionOperations::findConnectionStatus);
         if (status.isPresent()) {
             return currentConnection(status.get().getConnection());
         }
         return getTargetDataSource().getConnection();
+    }
+
+    /**
+     * Finds the connection operations once they exist, without remembering that they are missing, as
+     * a lookup made while the application starts may miss them.
+     *
+     * @return The connection operations of the data source, if any
+     */
+    private Optional<ConnectionOperations<Connection>> connectionOperations() {
+        ConnectionOperations<Connection> operations = connectionOperations;
+        if (operations == null) {
+            operations = connectionOperationsSupplier.get().orElse(null);
+            connectionOperations = operations;
+        }
+        return Optional.ofNullable(operations);
     }
 
     @Override
