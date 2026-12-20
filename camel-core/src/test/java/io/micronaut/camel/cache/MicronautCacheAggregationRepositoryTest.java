@@ -21,6 +21,7 @@ import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.type.Argument;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -33,16 +34,30 @@ import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.spi.AggregationRepository;
+import org.apache.camel.spi.OptimisticLockingAggregationRepository.OptimisticLockingException;
 import org.apache.camel.spi.RecoverableAggregationRepository;
 import org.apache.camel.support.DefaultExchange;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -99,6 +114,199 @@ class MicronautCacheAggregationRepositoryTest {
         assertFalse(repository.scan(camelContext).contains(stored.getExchangeId()));
     }
 
+    @Inject
+    JsonExchangeCodec codec;
+
+    @Test
+    void keepsTheKeysConsistentUnderConcurrentAddsAndRemoves() throws Exception {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository concurrent = new MicronautCacheAggregationRepository("concurrent", cache, codec);
+        int threads = 8;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                futures.add(executor.submit(() -> {
+                    ThreadLocalRandom random = ThreadLocalRandom.current();
+                    for (int i = 0; i < 200; i++) {
+                        String key = "k" + random.nextInt(4);
+                        Exchange exchange = new DefaultExchange(camelContext);
+                        exchange.getMessage().setBody("v" + i);
+                        if (random.nextBoolean()) {
+                            concurrent.add(camelContext, key, exchange);
+                        } else {
+                            concurrent.remove(camelContext, key, exchange);
+                        }
+                    }
+                    return null;
+                }));
+            }
+            for (Future<?> future : futures) {
+                future.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        MicronautCacheAggregationRepository reloaded = new MicronautCacheAggregationRepository("concurrent", cache, codec);
+        for (int k = 0; k < 4; k++) {
+            String key = "k" + k;
+            boolean stored = concurrent.get(camelContext, key) != null;
+            assertEquals(stored, concurrent.getKeys().contains(key), "no orphaned or ghost key " + key);
+            assertEquals(stored, reloaded.getKeys().contains(key), "the stored list of keys of " + key);
+        }
+    }
+
+    @Test
+    void aRemoveCannotInterleaveWithAnAdd() throws Exception {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository interleaved = new MicronautCacheAggregationRepository("interleaved", cache, codec);
+        CountDownLatch removed = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            // once the add has stored the exchange, and before it adds the key to the list, a remove of the key runs
+            cache.afterPut = key -> {
+                if (key.equals("interleaved:aggregate:k")) {
+                    cache.afterPut = null;
+                    executor.submit(() -> {
+                        interleaved.remove(camelContext, "k", new DefaultExchange(camelContext));
+                        removed.countDown();
+                    });
+                    try {
+                        removed.await(500, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            };
+            Exchange exchange = new DefaultExchange(camelContext);
+            exchange.getMessage().setBody("v");
+
+            interleaved.add(camelContext, "k", exchange);
+
+            assertTrue(removed.await(10, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+        assertNull(interleaved.get(camelContext, "k"), "the remove ran after the add");
+        assertFalse(interleaved.getKeys().contains("k"), "no ghost key");
+    }
+
+    @Test
+    void replacesAndRemovesOnlyTheVersionThatWasRead() {
+        MicronautCacheAggregationRepository optimistic = new MicronautCacheAggregationRepository("optimistic", new SlowCache(), codec);
+        Exchange first = new DefaultExchange(camelContext);
+        first.getMessage().setBody("first");
+
+        optimistic.add(camelContext, "a", null, first);
+        assertEquals(1L, first.getProperty(MicronautCacheAggregationRepository.VERSION_PROPERTY));
+        assertThrows(OptimisticLockingException.class, () -> optimistic.add(camelContext, "a", null, new DefaultExchange(camelContext)));
+
+        Exchange read = optimistic.get(camelContext, "a");
+        Exchange stale = optimistic.get(camelContext, "a");
+        Exchange second = new DefaultExchange(camelContext);
+        second.getMessage().setBody("second");
+        optimistic.add(camelContext, "a", read, second);
+
+        Exchange lost = new DefaultExchange(camelContext);
+        lost.getMessage().setBody("lost");
+        assertThrows(OptimisticLockingException.class, () -> optimistic.add(camelContext, "a", stale, lost));
+        assertThrows(OptimisticLockingException.class, () -> optimistic.remove(camelContext, "a", stale));
+        assertEquals("second", optimistic.get(camelContext, "a").getMessage().getBody());
+        assertTrue(optimistic.getKeys().contains("a"));
+
+        optimistic.remove(camelContext, "a", optimistic.get(camelContext, "a"));
+        assertNull(optimistic.get(camelContext, "a"));
+        assertFalse(optimistic.getKeys().contains("a"));
+    }
+
+    @Test
+    void writesTheListOfKeysOnlyWhenItChanges() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository counted = new MicronautCacheAggregationRepository("counted", cache, codec);
+        for (int i = 0; i < 50; i++) {
+            Exchange exchange = new DefaultExchange(camelContext);
+            exchange.getMessage().setBody("v" + i);
+            counted.add(camelContext, "same", exchange);
+        }
+        counted.getKeys();
+
+        assertEquals(1, cache.puts.getOrDefault("counted:keys", 0), "the key is added to the list once");
+        assertEquals(1, cache.reads.getOrDefault("counted:keys", 0), "the list is read once, then mirrored in memory");
+    }
+
+    @Test
+    void aggregatesWithOptimisticLocking() throws Exception {
+        MockEndpoint aggregated = camelContext.getEndpoint("mock:optimistic", MockEndpoint.class);
+        aggregated.expectedMessageCount(1);
+
+        producerTemplate.sendBodyAndHeader("direct:optimistic", new Order("book", 1), "basket", "b");
+        producerTemplate.sendBodyAndHeader("direct:optimistic", new Order("pen", 2), "basket", "b");
+
+        aggregated.assertIsSatisfied();
+        assertEquals(List.of(new Order("book", 1), new Order("pen", 2)), aggregated.getReceivedExchanges().get(0).getMessage().getBody());
+    }
+
+    /**
+     * A cache that yields in its operations, to make concurrent repository operations interleave, and counts the
+     * reads and writes of each key.
+     */
+    static final class SlowCache implements SyncCache<Map<Object, Object>> {
+        final Map<Object, Object> entries = new ConcurrentHashMap<>();
+        final Map<Object, Integer> puts = new ConcurrentHashMap<>();
+        final Map<Object, Integer> reads = new ConcurrentHashMap<>();
+        volatile @Nullable Consumer<Object> afterPut;
+
+        @Override
+        public String getName() {
+            return "slow";
+        }
+
+        @Override
+        public Map<Object, Object> getNativeCache() {
+            return entries;
+        }
+
+        @Override
+        public <T> Optional<T> get(Object key, Argument<T> requiredType) {
+            Thread.yield();
+            reads.merge(key, 1, Integer::sum);
+            return Optional.ofNullable(entries.get(key)).map(requiredType.getType()::cast);
+        }
+
+        @Override
+        public <T> T get(Object key, Argument<T> requiredType, Supplier<T> supplier) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public <T> Optional<T> putIfAbsent(Object key, T value) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void put(Object key, Object value) {
+            Thread.yield();
+            puts.merge(key, 1, Integer::sum);
+            entries.put(key, value);
+            Consumer<Object> hook = afterPut;
+            if (hook != null) {
+                hook.accept(key);
+            }
+        }
+
+        @Override
+        public void invalidate(Object key) {
+            Thread.yield();
+            entries.remove(key);
+        }
+
+        @Override
+        public void invalidateAll() {
+            entries.clear();
+        }
+    }
+
     @Serdeable
     public record Order(String item, int quantity) {
     }
@@ -131,6 +339,13 @@ class MicronautCacheAggregationRepositoryTest {
                 .aggregationRepository(repository)
                 .completionSize(2)
                 .to("mock:aggregated");
+
+            from("direct:optimistic")
+                .aggregate(header("basket"), new OrderList())
+                .aggregationRepository(repository)
+                .optimisticLocking()
+                .completionSize(2)
+                .to("mock:optimistic");
         }
     }
 
