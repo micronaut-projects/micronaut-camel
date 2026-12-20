@@ -16,12 +16,14 @@
 package io.micronaut.camel.executor;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.propagation.PropagatedContext;
 import org.apache.camel.util.concurrent.ThreadPoolRejectedPolicy;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ExecutorService;
@@ -38,6 +40,11 @@ import java.util.concurrent.locks.ReentrantLock;
  * tasks that do not fit are rejected with the rejected policy of the profile. Camel shuts the pool down
  * when the route or the context stops: that stops the pool, never the Micronaut executor.</p>
  *
+ * <p>A waiting task keeps the propagated context (such as the OpenTelemetry context of Micronaut Tracing)
+ * of the thread that submitted it: it is handed to the Micronaut executor in that context, never in the
+ * context of the task that ran before it. The threads of the Micronaut executor go back to it without the
+ * interrupt status that a task, or {@link #shutdownNow()}, left.</p>
+ *
  * @author Graeme Rocher
  * @since 1.0.0
  */
@@ -52,7 +59,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition idle = lock.newCondition();
     private final Condition room = lock.newCondition();
-    private final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+    private final ArrayDeque<Waiting> queue = new ArrayDeque<>();
     private final Set<Thread> threads = new HashSet<>();
     private int running;
     private boolean shutdown;
@@ -76,6 +83,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
 
     @Override
     public void execute(Runnable task) {
+        // as any executor: a null task is rejected before it takes a slot that no task would release
+        Objects.requireNonNull(task, "task");
         boolean slot = false;
         lock.lock();
         try {
@@ -89,13 +98,20 @@ final class ExecutorServiceView extends AbstractExecutorService {
                     break;
                 }
                 if (queue.size() < queueCapacity) {
-                    queue.add(task);
+                    queue.add(new Waiting(task, PropagatedContext.getOrEmpty()));
                     return;
                 }
                 if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
                     break;
                 }
-                room.awaitUninterruptibly();
+                try {
+                    room.await();
+                } catch (InterruptedException e) {
+                    // as Camel's Block policy: an interrupted caller stops waiting, and the task is rejected
+                    Thread.currentThread().interrupt();
+                    throw new RejectedExecutionException("Interrupted while waiting for room in the Camel thread pool on the Micronaut executor '"
+                        + executorName + "'", e);
+                }
             }
         } finally {
             lock.unlock();
@@ -113,7 +129,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private void dispatch(Runnable task) {
         try {
             executor.execute(() -> run(task));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // the slot is released whatever the Micronaut executor throws, such as an OutOfMemoryError when it
+            // cannot start a thread, or the pool would leak the slot and never terminate
             release();
             throw e;
         }
@@ -134,14 +152,13 @@ final class ExecutorServiceView extends AbstractExecutorService {
         try {
             task.run();
         } finally {
-            Runnable next;
+            Waiting next;
             lock.lock();
             try {
                 threads.remove(thread);
-                if (stopped) {
-                    // shutdownNow may have interrupted the thread, which belongs to the Micronaut executor
-                    Thread.interrupted();
-                }
+                // the thread belongs to the Micronaut executor: it goes back without the interrupt status that the
+                // task (such as a cancelled Future) or shutdownNow left
+                Thread.interrupted();
                 next = queue.poll();
                 if (next != null) {
                     room.signal();
@@ -150,8 +167,11 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 lock.unlock();
             }
             if (next != null) {
-                // the next task keeps the slot, so the tasks of a pool of one run in order
-                dispatch(next);
+                // the next task keeps the slot, so the tasks of a pool of one run in order; it is handed to the
+                // Micronaut executor in the context of the thread that submitted it, as the executor captures the
+                // current propagated context, and the context of this task must not leak into it
+                Runnable nextTask = next.task();
+                next.context().propagate(() -> dispatch(nextTask));
             } else {
                 release();
             }
@@ -177,6 +197,10 @@ final class ExecutorServiceView extends AbstractExecutorService {
         try {
             shutdown = true;
             room.signalAll();
+            if (running == 0) {
+                // a pool without running tasks terminates at once: wake the threads awaiting its termination
+                idle.signalAll();
+            }
         } finally {
             lock.unlock();
         }
@@ -188,10 +212,14 @@ final class ExecutorServiceView extends AbstractExecutorService {
         try {
             shutdown = true;
             stopped = true;
-            List<Runnable> waiting = new ArrayList<>(queue);
+            List<Runnable> waiting = new ArrayList<>(queue.size());
+            queue.forEach(w -> waiting.add(w.task()));
             queue.clear();
             threads.forEach(Thread::interrupt);
             room.signalAll();
+            if (running == 0) {
+                idle.signalAll();
+            }
             return waiting;
         } finally {
             lock.unlock();
@@ -239,5 +267,14 @@ final class ExecutorServiceView extends AbstractExecutorService {
     public String toString() {
         return "Camel thread pool on the Micronaut executor '" + executorName + "' (" + maxConcurrency + " running, "
             + queueCapacity + " waiting tasks at most)";
+    }
+
+    /**
+     * A waiting task and the propagated context of the thread that submitted it.
+     *
+     * @param task    The task
+     * @param context The propagated context of the thread that submitted the task
+     */
+    private record Waiting(Runnable task, PropagatedContext context) {
     }
 }

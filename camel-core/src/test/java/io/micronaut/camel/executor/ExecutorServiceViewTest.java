@@ -15,22 +15,32 @@
  */
 package io.micronaut.camel.executor;
 
+import io.micronaut.context.propagation.instrument.execution.ContextPropagatingExecutorService;
+import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.core.propagation.PropagatedContextElement;
 import org.apache.camel.util.concurrent.ThreadPoolRejectedPolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -129,6 +139,182 @@ class ExecutorServiceViewTest {
         assertTrue(interrupted.await(10, TimeUnit.SECONDS));
         assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
         assertFalse(executor.isShutdown());
+    }
+
+    @Test
+    void shutdownWakesTheThreadsAwaitingTheTerminationOfAnIdlePool() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var waiting = new CountDownLatch(1);
+        Future<Boolean> terminated = executor.submit(() -> {
+            waiting.countDown();
+            return view.awaitTermination(60, TimeUnit.SECONDS);
+        });
+        assertTrue(waiting.await(10, TimeUnit.SECONDS));
+        Thread.sleep(50);
+        view.shutdown();
+        assertTrue(terminated.get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void shutdownNowWakesTheThreadsAwaitingTheTerminationOfAnIdlePool() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var waiting = new CountDownLatch(1);
+        Future<Boolean> terminated = executor.submit(() -> {
+            waiting.countDown();
+            return view.awaitTermination(60, TimeUnit.SECONDS);
+        });
+        assertTrue(waiting.await(10, TimeUnit.SECONDS));
+        Thread.sleep(50);
+        view.shutdownNow();
+        assertTrue(terminated.get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void rejectsANullTaskWithoutTakingASlot() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        assertThrows(NullPointerException.class, () -> view.execute(null));
+        var ran = new CountDownLatch(1);
+        view.execute(ran::countDown);
+        assertTrue(ran.await(10, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void theThreadsGoBackToTheExecutorWithoutTheInterruptStatusOfTheTasks() throws Exception {
+        var interruptedAfterTask = new CopyOnWriteArrayList<Boolean>();
+        var recording = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                executor.execute(() -> {
+                    command.run();
+                    interruptedAfterTask.add(Thread.currentThread().isInterrupted());
+                });
+            }
+        };
+        var view = new ExecutorServiceView("test", recording, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        // as a task cancelled with Future.cancel(true) while it ends
+        view.execute(() -> Thread.currentThread().interrupt());
+        var interruptedInNext = new CopyOnWriteArrayList<Boolean>();
+        view.execute(() -> interruptedInNext.add(Thread.currentThread().isInterrupted()));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+        assertEquals(List.of(false), interruptedInNext);
+        assertEquals(List.of(false, false), interruptedAfterTask);
+    }
+
+    @Test
+    void aCallerBlockedByTheBlockPolicyStopsWaitingWhenInterrupted() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 0, ThreadPoolRejectedPolicy.Block);
+        var release = new CountDownLatch(1);
+        view.execute(() -> await(release));
+        var outcome = new CompletableFuture<Throwable>();
+        var interruptedAfter = new AtomicBoolean();
+        Thread caller = Thread.ofPlatform().start(() -> {
+            try {
+                view.execute(() -> { });
+                outcome.complete(null);
+            } catch (Throwable e) {
+                interruptedAfter.set(Thread.currentThread().isInterrupted());
+                outcome.complete(e);
+            }
+        });
+        Thread.sleep(50);
+        caller.interrupt();
+        try {
+            assertInstanceOf(RejectedExecutionException.class, outcome.get(5, TimeUnit.SECONDS));
+            assertTrue(interruptedAfter.get());
+        } finally {
+            release.countDown();
+            caller.join(10_000);
+        }
+    }
+
+    @Test
+    void releasesTheSlotWhenTheExecutorThrowsAnError() throws Exception {
+        var failures = new AtomicInteger(1);
+        var failing = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                if (failures.getAndDecrement() > 0) {
+                    throw new OutOfMemoryError("unable to create native thread");
+                }
+                executor.execute(command);
+            }
+        };
+        var view = new ExecutorServiceView("test", failing, 1, Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        assertThrows(OutOfMemoryError.class, () -> view.execute(() -> { }));
+        var ran = new CountDownLatch(1);
+        view.execute(ran::countDown);
+        assertTrue(ran.await(10, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aWaitingTaskRunsInThePropagatedContextOfItsSubmitterNotOfThePreviousTask() throws Exception {
+        // as the Micronaut executors with propagate-context, which capture the context (such as the OpenTelemetry
+        // context of Micronaut Tracing) of the thread handing them a task
+        var view = new ExecutorServiceView("test", ContextPropagatingExecutorService.instrument(executor), 1,
+            Integer.MAX_VALUE, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        var seen = new ConcurrentHashMap<String, String>();
+        PropagatedContext.empty().plus(new Trace("first")).propagate(() -> view.execute(() -> {
+            seen.put("first", currentTrace());
+            await(release);
+        }));
+        PropagatedContext.empty().plus(new Trace("second")).propagate(() -> view.execute(() -> seen.put("second", currentTrace())));
+        view.execute(() -> seen.put("third", currentTrace()));
+        release.countDown();
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+        assertEquals(Map.of("first", "first", "second", "second", "third", "none"), seen);
+    }
+
+    private static String currentTrace() {
+        return PropagatedContext.find().flatMap(context -> context.find(Trace.class)).map(Trace::id).orElse("none");
+    }
+
+    private record Trace(String id) implements PropagatedContextElement {
+    }
+
+    private static class DelegatingExecutor extends AbstractExecutorService {
+
+        private final ExecutorService delegate;
+
+        DelegatingExecutor(ExecutorService delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            delegate.execute(command);
+        }
+
+        @Override
+        public void shutdown() {
+            delegate.shutdown();
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            return delegate.shutdownNow();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return delegate.isShutdown();
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return delegate.isTerminated();
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+            return delegate.awaitTermination(timeout, unit);
+        }
     }
 
     private static void sleep(long millis) {
