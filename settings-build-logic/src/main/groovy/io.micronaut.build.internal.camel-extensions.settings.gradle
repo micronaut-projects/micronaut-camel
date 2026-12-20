@@ -12,8 +12,9 @@
 import org.apache.camel.catalog.DefaultCamelCatalog
 import org.apache.camel.tooling.model.ArtifactModel
 
-// The extensions that need Spring Boot
-def excluded = ['camel-spring-batch', 'camel-spring-ws', 'camel-spring-ai-*']
+// The extensions that need Spring Boot, and camel-jira: its Jira client is only published to Atlassian's
+// Maven repository, so the module would not resolve from Maven Central alone
+def excluded = ['camel-spring-batch', 'camel-spring-ws', 'camel-spring-ai-*', 'camel-jira']
     .collect { java.util.regex.Pattern.compile(it.replace('*', '.*')) }
 
 def catalog = new DefaultCamelCatalog(true)

@@ -26,20 +26,6 @@ def generateSources = tasks.register('generateCamelExtensionSources', GenerateCa
 
 sourceSets.main.java.srcDir(generateSources)
 
-if (artifactId == 'camel-jira') {
-    // the Jira client of camel-jira is only published to the Atlassian repository, which users of
-    // camel-jira add as well
-    repositories {
-        maven {
-            url = 'https://packages.atlassian.com/maven-external/'
-            content {
-                includeGroupByRegex('com\\.atlassian\\..*')
-                includeGroupByRegex('io\\.atlassian\\..*')
-            }
-        }
-    }
-}
-
 configurations.configureEach {
     resolutionStrategy.capabilitiesResolution {
         // camel-rocketmq has the relocated at.yawk.lz4:lz4-java and RocketMQ the original org.lz4:lz4-java
