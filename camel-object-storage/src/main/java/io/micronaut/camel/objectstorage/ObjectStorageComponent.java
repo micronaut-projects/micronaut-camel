@@ -22,6 +22,7 @@ import io.micronaut.objectstorage.ObjectStorageOperations;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.Endpoint;
+import org.apache.camel.spi.PropertyConfigurer;
 import org.apache.camel.support.DefaultComponent;
 
 import java.util.Map;
@@ -54,6 +55,8 @@ public class ObjectStorageComponent extends DefaultComponent {
      */
     public static final String DEFAULT_NAME = "default";
 
+    private static final PropertyConfigurer ENDPOINT_CONFIGURER = new ObjectStorageEndpointConfigurer();
+
     private final BeanContext beanContext;
 
     /**
@@ -61,6 +64,14 @@ public class ObjectStorageComponent extends DefaultComponent {
      */
     public ObjectStorageComponent(BeanContext beanContext) {
         this.beanContext = beanContext;
+    }
+
+    /**
+     * @return The configurer that binds the options of the endpoints without reflection, also in a native image
+     */
+    @Override
+    public PropertyConfigurer getEndpointPropertyConfigurer() {
+        return ENDPOINT_CONFIGURER;
     }
 
     @Override

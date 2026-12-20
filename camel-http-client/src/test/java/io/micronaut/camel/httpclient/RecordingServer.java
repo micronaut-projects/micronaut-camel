@@ -35,7 +35,7 @@ final class RecordingServer implements AutoCloseable {
 
     private final HttpServer server;
     private final List<Request> requests = new CopyOnWriteArrayList<>();
-    private volatile Response response = new Response(200, Map.of("Content-Type", "text/plain"), "ok");
+    private volatile Response response = new Response(200, Map.of("Content-Type", "text/plain"), "ok".getBytes(StandardCharsets.UTF_8));
 
     private RecordingServer(HttpServer server) {
         this.server = server;
@@ -73,6 +73,10 @@ final class RecordingServer implements AutoCloseable {
     }
 
     void respond(int status, Map<String, String> headers, String body) {
+        respond(status, headers, body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    void respond(int status, Map<String, String> headers, byte[] body) {
         response = new Response(status, headers, body);
     }
 
@@ -90,7 +94,7 @@ final class RecordingServer implements AutoCloseable {
             Map.copyOf(exchange.getRequestHeaders()), new String(body, StandardCharsets.UTF_8)));
         Response r = response;
         r.headers().forEach((name, value) -> exchange.getResponseHeaders().add(name, value));
-        byte[] bytes = r.body().getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = r.body();
         boolean noBody = r.status() == 204 || r.status() == 304 || "HEAD".equals(exchange.getRequestMethod());
         exchange.sendResponseHeaders(r.status(), noBody ? -1 : bytes.length);
         if (!noBody) {
@@ -121,6 +125,6 @@ final class RecordingServer implements AutoCloseable {
         }
     }
 
-    private record Response(int status, Map<String, String> headers, String body) {
+    private record Response(int status, Map<String, String> headers, byte[] body) {
     }
 }

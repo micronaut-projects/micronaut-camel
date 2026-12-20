@@ -30,6 +30,8 @@ import java.nio.charset.StandardCharsets;
  */
 final class RequestUris {
 
+    private static final int MAX_DECODING_ROUNDS = 4;
+
     private RequestUris() {
     }
 
@@ -90,23 +92,45 @@ final class RequestUris {
             if (segment.isEmpty()) {
                 continue;
             }
-            String decoded = decode(segment);
-            if (".".equals(decoded) || "..".equals(decoded)) {
-                throw new IllegalArgumentException("The request path must not have a '" + decoded + "' segment: " + segments);
+            // the service may decode the path, maybe more than once, and then split it at the encoded slashes, and
+            // servers such as Tomcat ignore the parameters of a segment, as in "..;a"
+            for (String part : decoded(segment, segments).split("[/\\\\]")) {
+                int parameters = part.indexOf(';');
+                String name = parameters < 0 ? part : part.substring(0, parameters);
+                if (".".equals(name) || "..".equals(name)) {
+                    throw new IllegalArgumentException("The request path must not have a '" + name + "' segment: " + segments);
+                }
             }
         }
     }
 
-    private static String decode(String segment) {
-        if (segment.indexOf('%') < 0) {
-            return segment;
+    /**
+     * Decodes a segment as many times as it is encoded, for example {@code %252e} to {@code .}.
+     *
+     * @param segment The segment
+     * @param path    The path, for the error message
+     * @return The decoded segment
+     * @throws IllegalArgumentException if the segment is not a valid encoding
+     */
+    private static String decoded(String segment, String path) {
+        String decoded = segment;
+        for (int round = 0; round < MAX_DECODING_ROUNDS && decoded.indexOf('%') >= 0; round++) {
+            String next;
+            try {
+                next = URLDecoder.decode(decoded.replace("+", "%2B"), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                if (round == 0) {
+                    throw new IllegalArgumentException("The request path is not a valid encoding: " + path, e);
+                }
+                // a decoded segment may have a literal %, as in 100%25, which is not decoded again
+                break;
+            }
+            if (next.equals(decoded)) {
+                break;
+            }
+            decoded = next;
         }
-        try {
-            return URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
-            // not a valid encoding: the HTTP client rejects it
-            return segment;
-        }
+        return decoded;
     }
 
     private static int indexOfAny(CharSequence text, char first, char second) {

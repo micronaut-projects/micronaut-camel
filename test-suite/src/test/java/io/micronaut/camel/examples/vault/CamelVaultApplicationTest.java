@@ -26,6 +26,7 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.vault.VaultContainer;
 
@@ -47,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * its README.
  */
 @MicronautTest(environments = "example-vault")
+@Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CamelVaultApplicationTest implements TestPropertyProvider {
 
@@ -84,6 +86,13 @@ class CamelVaultApplicationTest implements TestPropertyProvider {
             .contentType(MediaType.APPLICATION_JSON_TYPE));
 
         assertEquals("[{\"brand\":\"Ford\",\"model\":\"Mustang\",\"year\":2024}]", awaitCars());
+
+        // the values are statement parameters, so a quote is stored as it is rather than ending the SQL string
+        client.toBlocking().exchange(HttpRequest.POST("/api/cars", "{\"brand\": \"O'Reilly\", \"model\": \"T\", \"year\": 1908}")
+            .contentType(MediaType.APPLICATION_JSON_TYPE));
+
+        assertEquals("[{\"brand\":\"Ford\",\"model\":\"Mustang\",\"year\":2024},"
+            + "{\"brand\":\"O'Reilly\",\"model\":\"T\",\"year\":1908}]", awaitCars());
     }
 
     private String awaitCars() throws InterruptedException {

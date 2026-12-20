@@ -34,9 +34,10 @@ final class ObjectKeys {
     }
 
     /**
-     * Checks an object key: it must not be blank, contain control characters such as NUL, start with a slash or
-     * have a {@code .} or {@code ..} segment, which would address a file outside the storage of the local file
-     * system provider.
+     * Checks an object key: it must not be blank, contain control characters such as NUL, start with a slash or a
+     * Windows drive, such as {@code C:}, or have a segment of only dots and spaces, such as {@code ..} or
+     * {@code ". ."}, which Windows reduces to {@code .} or {@code ..} by removing the trailing dots and spaces.
+     * These would address a file outside the storage of the local file system provider.
      *
      * @param key The key
      * @return The key
@@ -54,8 +55,12 @@ final class ObjectKeys {
         if (key.startsWith("/") || key.startsWith("\\")) {
             throw new IllegalArgumentException("The object key must not start with a slash: " + key);
         }
+        if (key.length() >= 2 && key.charAt(1) == ':' && isAsciiLetter(key.charAt(0))) {
+            // an absolute or drive-relative path on Windows, which Path.resolve does not resolve under the storage
+            throw new IllegalArgumentException("The object key must not start with a drive: " + key);
+        }
         for (String segment : key.split("[/\\\\]")) {
-            if (".".equals(segment) || "..".equals(segment)) {
+            if (!segment.isEmpty() && onlyDotsAndSpaces(segment)) {
                 throw new IllegalArgumentException("The object key must not have a '" + segment + "' segment: " + key);
             }
         }
@@ -90,6 +95,20 @@ final class ObjectKeys {
             metadata.put(name, value);
         }
         return Collections.unmodifiableMap(metadata);
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static boolean onlyDotsAndSpaces(String segment) {
+        for (int i = 0; i < segment.length(); i++) {
+            char c = segment.charAt(i);
+            if (c != '.' && c != ' ') {
+                return false;
+            }
+        }
+        return segment.indexOf('.') >= 0;
     }
 
     private static boolean hasControlCharacter(String text) {

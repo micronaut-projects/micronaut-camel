@@ -150,6 +150,9 @@ final class ObjectStorageProducer extends DefaultProducer {
     private void retrieve(ObjectStorageOperations<?, ?, ?> operations, Exchange exchange) throws Exception {
         Message message = exchange.getMessage();
         Optional<ObjectStorageEntry<?>> entry = operations.retrieve(key(message));
+        // the headers describe the retrieved object only: not an object that the exchange retrieved before
+        message.removeHeader(ObjectStorageConstants.CONTENT_TYPE);
+        message.removeHeader(ObjectStorageConstants.METADATA);
         if (entry.isEmpty()) {
             message.setBody(null);
             return;

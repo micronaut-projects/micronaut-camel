@@ -99,7 +99,9 @@ class MicronautHttpSsrfTest implements TestPropertyProvider {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"../admin", "/stock/../../admin", "%2e%2e/admin", ".%2E/admin", "./admin", "a/..", "..\\admin"})
+    @ValueSource(strings = {"../admin", "/stock/../../admin", "%2e%2e/admin", ".%2E/admin", "./admin", "a/..", "..\\admin",
+        // the dot segments that a service sees after decoding the path, or ignoring segment parameters
+        "a%2F..%2F..%2Fadmin", "a%5C..%5Cadmin", "%252e%252e/admin", "..;x/admin", "%2e%2e%3Bx/admin", "%zz/admin"})
     void dotSegmentsAreRejected(String path) {
         Exchange exchange = producer.to("micronaut-http:inventory/api/stock")
             .withHeader(Exchange.HTTP_PATH, path)
@@ -114,6 +116,10 @@ class MicronautHttpSsrfTest implements TestPropertyProvider {
         producer.to("micronaut-http:inventory/api").withHeader(Exchange.HTTP_PATH, "v1.2/...").send();
 
         assertEquals("/api/v1.2/...", service.last().uri());
+
+        producer.to("micronaut-http:inventory/api").withHeader(Exchange.HTTP_PATH, "100%25").send();
+
+        assertEquals("/api/100%25", service.last().uri());
     }
 
     @Test

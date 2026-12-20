@@ -16,6 +16,7 @@
 package io.micronaut.camel.examples.azurestorageblob;
 
 import com.azure.storage.blob.BlobServiceClient;
+import com.azure.storage.blob.models.TaggedBlobItem;
 import io.micronaut.camel.objectstorage.ObjectStorageConstants;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -31,15 +32,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Ports the {@code azure/camel-example-spring-boot-azure-storage-blob} example of camel-spring-boot-examples,
@@ -54,6 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  * example does not test, is not ported: Azurite does not support blob versioning.
  */
 @MicronautTest(environments = "example-azure-storage-blob")
+@Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BlobStorageTest implements TestPropertyProvider {
 
@@ -169,7 +175,9 @@ class BlobStorageTest implements TestPropertyProvider {
             exchange -> exchange.getIn().setHeader(BlobConstants.BLOB_TAG_FILTER, "\"Environment\" = 'Production'"));
 
         assertNull(result.getException(), "findBlobsByTags should succeed: " + result.getException());
-        assertNotNull(result.getMessage().getBody(), "Should return results");
+        List<?> found = assertInstanceOf(List.class, result.getMessage().getBody(), "Should return the tagged blobs");
+        List<String> names = found.stream().map(item -> assertInstanceOf(TaggedBlobItem.class, item).getName()).toList();
+        assertTrue(names.contains(BLOB_NAME), "the uploaded blob is found: " + names);
     }
 
     @Test

@@ -69,7 +69,9 @@ class ObjectStorageProducerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"../outside.txt", "a/../../outside.txt", "..\\outside.txt", "./a.txt", "/etc/passwd", "\\outside.txt",
-        "a\u0000.txt", " ", ""})
+        "a\u0000.txt", " ", "",
+        // the paths that Windows resolves outside the storage
+        "C:/Windows/win.ini", "c:outside.txt", "Z:\\outside.txt", ".. /outside.txt", "a/. ./../outside.txt", "a/...\\outside.txt"})
     void keysThatLeaveTheStorageAreRejected(String key) {
         for (String operation : new String[] {"upload", "retrieve", "delete", "exists"}) {
             Exchange exchange = producer.to("object-storage:files?operation=" + operation)
@@ -155,6 +157,28 @@ class ObjectStorageProducerTest {
         assertTrue(recording.closed.get(), "the stream is closed when the exchange completes");
         InputStream body = assertInstanceOf(InputStream.class, exchange.getMessage().getBody());
         assertTrue(body instanceof TrackingInputStream);
+    }
+
+    @Test
+    void theHeadersOfAnObjectRetrievedBeforeAreCleared() {
+        // the headers of an object that the exchange retrieved before, which this object has none of
+        Exchange exchange = producer.to("object-storage:recording?operation=get&key=stream.txt")
+            .withHeader(ObjectStorageConstants.CONTENT_TYPE, "text/csv")
+            .withHeader(ObjectStorageConstants.METADATA, Map.of("owner", "alice"))
+            .send();
+
+        assertNull(exchange.getMessage().getHeader(ObjectStorageConstants.CONTENT_TYPE));
+        assertNull(exchange.getMessage().getHeader(ObjectStorageConstants.METADATA));
+
+        Exchange missing = producer.to("object-storage:files?operation=get&key=missing.txt")
+            .withHeader(ObjectStorageConstants.CONTENT_TYPE, "text/csv")
+            .withHeader(ObjectStorageConstants.METADATA, Map.of("owner", "alice"))
+            .send();
+
+        assertNull(missing.getException());
+        assertNull(missing.getMessage().getBody());
+        assertNull(missing.getMessage().getHeader(ObjectStorageConstants.CONTENT_TYPE));
+        assertNull(missing.getMessage().getHeader(ObjectStorageConstants.METADATA));
     }
 
     @Test

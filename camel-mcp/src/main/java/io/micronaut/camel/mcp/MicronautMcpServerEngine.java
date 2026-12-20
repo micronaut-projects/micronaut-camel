@@ -92,6 +92,16 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
         this.jsonMapper = jsonMapper;
     }
 
+    /**
+     * @param beanContext The bean context
+     * @param jsonMapper  The JSON mapper of the MCP server
+     * @param server      The MCP server to add the tools to
+     */
+    MicronautMcpServerEngine(BeanContext beanContext, McpJsonMapper jsonMapper, ToolServer server) {
+        this(beanContext, jsonMapper);
+        this.server = server;
+    }
+
     @Override
     public @Nullable CamelContext getCamelContext() {
         return camelContext;
@@ -117,10 +127,11 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
         ToolServer current = server;
         if (current != null) {
             for (String name : Set.copyOf(tools)) {
-                removeQuietly(current, name);
+                if (removeQuietly(current, name)) {
+                    tools.remove(name);
+                }
             }
         }
-        tools.clear();
     }
 
     @Override
@@ -138,16 +149,27 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
 
     @Override
     public void toolRemoved(String toolName) {
-        tools.remove(toolName);
-        removeQuietly(server(), toolName);
+        // a tool that the server fails to remove stays known, so that the engine tries again when it stops
+        if (removeQuietly(server(), toolName)) {
+            tools.remove(toolName);
+        }
     }
 
-    private static void removeQuietly(ToolServer server, String toolName) {
+    /**
+     * @return The names of the tools that the engine added and has not removed from the server
+     */
+    Set<String> tools() {
+        return Set.copyOf(tools);
+    }
+
+    private static boolean removeQuietly(ToolServer server, String toolName) {
         try {
             server.remove(toolName);
             LOG.debug("MCP tool removed: {}", toolName);
+            return true;
         } catch (Exception e) {
             LOG.warn("Failed to remove MCP tool {}: {}", toolName, e.getMessage(), e);
+            return false;
         }
     }
 
@@ -254,7 +276,7 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
      * @param adder   Adds a tool with its handler
      * @param remover Removes a tool by name
      */
-    private record ToolServer(ToolAdder adder, Consumer<String> remover) {
+    record ToolServer(ToolAdder adder, Consumer<String> remover) {
 
         void add(McpSchema.Tool tool, Function<@Nullable Map<String, Object>, McpSchema.CallToolResult> handler) {
             adder.add(tool, handler);
@@ -269,7 +291,7 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
      * Adds a tool to an MCP server.
      */
     @FunctionalInterface
-    private interface ToolAdder {
+    interface ToolAdder {
         void add(McpSchema.Tool tool, Function<@Nullable Map<String, Object>, McpSchema.CallToolResult> handler);
     }
 }

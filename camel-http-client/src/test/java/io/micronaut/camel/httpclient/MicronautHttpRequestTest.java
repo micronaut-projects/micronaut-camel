@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import java.util.List;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,6 +64,16 @@ class MicronautHttpRequestTest implements TestPropertyProvider {
     @AfterAll
     void stop() {
         service.close();
+    }
+
+    @Test
+    void anErrorBodyIsDecodedWithTheCharsetOfTheResponse() {
+        service.respond(500, Map.of("Content-Type", "text/plain; charset=ISO-8859-1"), "Caf\u00e9 ferm\u00e9".getBytes(StandardCharsets.ISO_8859_1));
+
+        Exchange exchange = producer.to("micronaut-http:inventory/stock").send();
+
+        MicronautHttpOperationFailedException e = assertInstanceOf(MicronautHttpOperationFailedException.class, exchange.getException());
+        assertEquals("Caf\u00e9 ferm\u00e9", e.getResponseBody());
     }
 
     @Test

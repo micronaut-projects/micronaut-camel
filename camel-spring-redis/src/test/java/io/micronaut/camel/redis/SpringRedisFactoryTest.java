@@ -18,20 +18,14 @@ package io.micronaut.camel.redis;
 import io.lettuce.core.RedisURI;
 import io.micronaut.context.ApplicationContext;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.connection.RedisConfiguration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.connection.RedisNode;
-import org.springframework.data.redis.connection.RedisSentinelConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,20 +46,6 @@ class SpringRedisFactoryTest {
             assertEquals(3, factory.getDatabase());
             assertTrue(context.containsBean(RedisTemplate.class));
         }
-    }
-
-    @Test
-    void aRedisSentinelMaster() {
-        // micronaut-redis 7.2 cannot create its own RedisClient from a redis-sentinel URI, so the configuration of the
-        // server is checked on its own
-        RedisConfiguration server = SpringRedisFactory.serverConfiguration(
-            RedisURI.create("redis-sentinel://localhost:26379,localhost:26380/2#mymaster"));
-
-        RedisSentinelConfiguration sentinel = assertInstanceOf(RedisSentinelConfiguration.class, server);
-        assertEquals("mymaster", sentinel.getMaster().getName());
-        assertEquals(Set.of("localhost:26379", "localhost:26380"),
-            sentinel.getSentinels().stream().map(RedisNode::asString).collect(Collectors.toSet()));
-        assertEquals(2, sentinel.getDatabase());
     }
 
     @Test
@@ -91,6 +71,17 @@ class SpringRedisFactoryTest {
         try (ApplicationContext context = ApplicationContext.run(Map.of("redis.uris", "redis://localhost:7000,redis://localhost:7001"))) {
             assertFalse(context.containsBean(RedisConnectionFactory.class));
             assertFalse(context.containsBean(RedisTemplate.class));
+        }
+    }
+
+    @Test
+    void notWithRedisSentinel() {
+        // Micronaut Redis cannot create its client from a Redis Sentinel URI
+        for (String uri : new String[] {"redis-sentinel://localhost:26379/0#mymaster", "REDISS-SENTINEL://localhost:26379#mymaster"}) {
+            try (ApplicationContext context = ApplicationContext.run(Map.of("redis.uri", uri))) {
+                assertFalse(context.containsBean(RedisConnectionFactory.class), uri);
+                assertFalse(context.containsBean(RedisTemplate.class), uri);
+            }
         }
     }
 

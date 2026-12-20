@@ -20,6 +20,7 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import org.apache.camel.AsyncCallback;
@@ -30,6 +31,7 @@ import org.apache.camel.support.DefaultAsyncProducer;
 import org.apache.camel.support.ObjectHelper;
 import org.jspecify.annotations.Nullable;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -41,6 +43,7 @@ import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Sends the message as an HTTP request with the Micronaut HTTP client, and maps the response to the message:
@@ -87,27 +90,39 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         }
         PropagatedContext context = PropagatedContext.getOrEmpty();
         Executor executor = getEndpoint().getComponent().continuationExecutor();
-        response.whenCompleteAsync((result, error) -> {
-            try (PropagatedContext.Scope ignored = context.propagate()) {
-                try {
-                    if (error != null) {
-                        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-                        if (cause instanceof HttpClientResponseException e) {
-                            readResponse(exchange, request, e.getResponse());
-                        } else {
-                            exchange.setException(cause);
-                        }
-                    } else {
-                        readResponse(exchange, request, result);
-                    }
-                } catch (Exception e) {
-                    exchange.setException(e);
-                } finally {
-                    callback.done(false);
-                }
+        response.whenComplete((result, error) -> {
+            try {
+                executor.execute(() -> complete(exchange, callback, request, context, result, error));
+            } catch (RejectedExecutionException e) {
+                // the exchange fails rather than continuing its route on the I/O thread of the HTTP client
+                exchange.setException(new RejectedExecutionException(
+                    "The executor that continues the exchanges once their responses are received rejected the exchange", e));
+                callback.done(false);
             }
-        }, executor);
+        });
         return false;
+    }
+
+    private void complete(Exchange exchange, AsyncCallback callback, HttpRequest<?> request, PropagatedContext context,
+                          @Nullable HttpResponse<byte[]> result, @Nullable Throwable error) {
+        try (PropagatedContext.Scope ignored = context.propagate()) {
+            try {
+                if (error != null) {
+                    Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                    if (cause instanceof HttpClientResponseException e) {
+                        readResponse(exchange, request, e.getResponse());
+                    } else {
+                        exchange.setException(cause);
+                    }
+                } else {
+                    readResponse(exchange, request, result);
+                }
+            } catch (Exception e) {
+                exchange.setException(e);
+            } finally {
+                callback.done(false);
+            }
+        }
     }
 
     private MutableHttpRequest<?> createRequest(Exchange exchange) throws Exception {
@@ -173,7 +188,7 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         });
         byte[] body = response.getBody(byte[].class).orElse(null);
         if (status >= 300 && getEndpoint().isThrowExceptionOnFailure()) {
-            String text = body == null ? null : new String(body, StandardCharsets.UTF_8);
+            String text = body == null ? null : new String(body, charset(response));
             exchange.setException(new MicronautHttpOperationFailedException(
                 getEndpoint().getClientId() + request.getUri(), status, response.reason(), text, headers));
             return;
@@ -193,6 +208,18 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
             type -> message.setHeader(Exchange.CONTENT_TYPE, type.toString()),
             () -> message.removeHeader(Exchange.CONTENT_TYPE));
         message.setBody(body);
+    }
+
+    /**
+     * @param response The response
+     * @return The charset of the content type of the response, UTF-8 when it has none, or an unknown one
+     */
+    private static Charset charset(HttpResponse<?> response) {
+        try {
+            return response.getContentType().flatMap(MediaType::getCharset).orElse(StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return StandardCharsets.UTF_8;
+        }
     }
 
     private static List<Object> values(@Nullable Object header) {

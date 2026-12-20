@@ -16,12 +16,16 @@
 package io.micronaut.camel.httpclient;
 
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.http.client.HttpClient;
+import io.micronaut.http.client.HttpClientRegistry;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.propagation.PropagatedContextElement;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.apache.camel.CamelContext;
+import org.apache.camel.Exchange;
 import org.apache.camel.FluentProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
 import org.junit.jupiter.api.AfterAll;
@@ -30,11 +34,14 @@ import org.junit.jupiter.api.TestInstance;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The exchange continues off the I/O thread of the HTTP client, with the propagated context of the caller.
@@ -50,6 +57,12 @@ class MicronautHttpContinuationTest implements TestPropertyProvider {
 
     @Inject
     FluentProducerTemplate producer;
+
+    @Inject
+    HttpClientRegistry<HttpClient> clientRegistry;
+
+    @Inject
+    CamelContext camelContext;
 
     @Override
     public Map<String, String> getProperties() {
@@ -75,6 +88,28 @@ class MicronautHttpContinuationTest implements TestPropertyProvider {
         assertNotNull(THREAD.get());
         assertFalse(THREAD.get().toLowerCase(Locale.ROOT).contains("eventloop"), "continued on " + THREAD.get());
         assertEquals(marker, MARKER.get());
+    }
+
+    @Test
+    void anExchangeThatTheExecutorRejectsFailsRatherThanContinuingOnTheEventLoop() throws Exception {
+        MicronautHttpComponent rejecting = new MicronautHttpComponent(clientRegistry, () -> command -> {
+            throw new RejectedExecutionException("Saturated");
+        });
+        camelContext.addComponent("rejecting-http", rejecting);
+        AtomicReference<String> continued = new AtomicReference<>();
+        camelContext.addRoutes(new RouteBuilder() {
+            @Override
+            public void configure() {
+                from("direct:rejected")
+                    .to("rejecting-http:inventory/stock")
+                    .process(exchange -> continued.set(Thread.currentThread().getName()));
+            }
+        });
+
+        Exchange exchange = producer.to("direct:rejected").send();
+
+        assertInstanceOf(RejectedExecutionException.class, exchange.getException());
+        assertNull(continued.get(), "the route continued on " + continued.get());
     }
 
     record Marker(String name) implements PropagatedContextElement {

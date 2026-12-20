@@ -24,13 +24,13 @@ import io.micronaut.scheduling.TaskExecutors;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.Endpoint;
+import org.apache.camel.spi.PropertyConfigurer;
 import org.apache.camel.support.DefaultComponent;
 import org.apache.camel.util.URISupport;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.regex.Pattern;
 
 /**
@@ -62,6 +62,8 @@ public class MicronautHttpComponent extends DefaultComponent {
      */
     private static final Pattern URL_SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*://");
 
+    private static final PropertyConfigurer ENDPOINT_CONFIGURER = new MicronautHttpEndpointConfigurer();
+
     private final HttpClientRegistry<HttpClient> clientRegistry;
     private final BeanProvider<Executor> blockingExecutor;
     private volatile @Nullable Executor continuationExecutor;
@@ -74,6 +76,14 @@ public class MicronautHttpComponent extends DefaultComponent {
                                   @Named(TaskExecutors.BLOCKING) BeanProvider<Executor> blockingExecutor) {
         this.clientRegistry = clientRegistry;
         this.blockingExecutor = blockingExecutor;
+    }
+
+    /**
+     * @return The configurer that binds the options of the endpoints without reflection, also in a native image
+     */
+    @Override
+    public PropertyConfigurer getEndpointPropertyConfigurer() {
+        return ENDPOINT_CONFIGURER;
     }
 
     @Override
@@ -111,19 +121,12 @@ public class MicronautHttpComponent extends DefaultComponent {
 
     /**
      * @return The executor that continues an exchange once its response is received, off the I/O thread of the
-     * HTTP client, or on the I/O thread when the executor rejects it
+     * HTTP client
      */
     Executor continuationExecutor() {
         Executor result = continuationExecutor;
         if (result == null) {
-            Executor executor = blockingExecutor.get();
-            result = command -> {
-                try {
-                    executor.execute(command);
-                } catch (RejectedExecutionException e) {
-                    command.run();
-                }
-            };
+            result = blockingExecutor.get();
             continuationExecutor = result;
         }
         return result;

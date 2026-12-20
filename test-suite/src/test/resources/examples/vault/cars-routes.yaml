@@ -1,5 +1,6 @@
 # Ports vault/src/main/resources/camel/cars-routes.yaml
-# The cars are written as JSON with the micronaut-json data format instead of camel-jackson.
+# The cars are written as JSON with the micronaut-json data format instead of camel-jackson, and inserted with
+# statement parameters rather than by building the statement from the request.
 - route:
     from:
       uri: timer
@@ -27,16 +28,31 @@
       parameters:
         name: create
       steps:
+        # the values are statement parameters, rather than text of the statement, which a request could change
+        - setHeader:
+            name: brand
+            expression:
+              jsonpath:
+                expression: $.brand
+        - setHeader:
+            name: model
+            expression:
+              jsonpath:
+                expression: $.model
+        - setHeader:
+            name: year
+            expression:
+              jsonpath:
+                expression: $.year
         - setBody:
             expression:
-              simple:
-                expression: >-
-                  INSERT INTO cars (brand, model, year)
-                  VALUES ('${jsonpath($.brand)}', '${jsonpath($.model)}', ${jsonpath($.year)});
+              constant:
+                expression: INSERT INTO cars (brand, model, year) VALUES (:?brand, :?model, :?year)
         - to:
             uri: jdbc
             parameters:
               dataSourceName: datasource
+              useHeadersAsParameters: true
 - route:
     from:
       uri: direct

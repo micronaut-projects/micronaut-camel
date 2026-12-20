@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * A platform-http route protected by the policy, where the security filter lets anonymous requests through,
+ * Platform-http routes protected by the policy, where the security filter lets anonymous requests through,
  * responds with 401 without an authentication and 403 without the role, instead of 500.
  */
 @MicronautTest
@@ -75,6 +75,26 @@ class SecurityPolicyTest {
     }
 
     @Test
+    void allTheRolesAreRequiredWhenTheyAllAre() {
+        HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
+            () -> client.toBlocking().retrieve(HttpRequest.GET("/audit").basicAuth("dave", "password")));
+
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus(), "one of the two roles");
+        assertEquals("audit", client.toBlocking().retrieve(HttpRequest.GET("/audit").basicAuth("carol", "password")));
+    }
+
+    @Test
+    void anyOfTheRolesIsEnoughByDefault() {
+        assertEquals("summary", client.toBlocking().retrieve(HttpRequest.GET("/summary").basicAuth("dave", "password")));
+        assertEquals("summary", client.toBlocking().retrieve(HttpRequest.GET("/summary").basicAuth("carol", "password")));
+
+        HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
+            () -> client.toBlocking().retrieve(HttpRequest.GET("/summary").basicAuth("bob", "password")));
+
+        assertEquals(HttpStatus.FORBIDDEN, e.getStatus(), "none of the roles");
+    }
+
+    @Test
     void theRolesAreReplacedAtOnce() {
         MicronautSecurityAuthorizationPolicy policy = new MicronautSecurityAuthorizationPolicy("ROLE_A, ROLE_B");
         Set<String> before = policy.getRoles();
@@ -98,6 +118,8 @@ class SecurityPolicyTest {
             return switch (authRequest.getIdentity()) {
                 case "alice" -> AuthenticationResponse.success("alice", List.of("ROLE_ADMIN"));
                 case "bob" -> AuthenticationResponse.success("bob", List.of("ROLE_USER"));
+                case "carol" -> AuthenticationResponse.success("carol", List.of("ROLE_REPORTS", "ROLE_AUDIT"));
+                case "dave" -> AuthenticationResponse.success("dave", List.of("ROLE_REPORTS"));
                 default -> AuthenticationResponse.failure(AuthenticationFailureReason.USER_NOT_FOUND);
             };
         }
@@ -112,6 +134,16 @@ class SecurityPolicyTest {
             from("platform-http:/reports?muteException=true")
                 .policy(new MicronautSecurityAuthorizationPolicy("ROLE_ADMIN"))
                 .setBody(constant("reports"));
+
+            MicronautSecurityAuthorizationPolicy allRoles = new MicronautSecurityAuthorizationPolicy("ROLE_REPORTS", "ROLE_AUDIT");
+            allRoles.setAllRolesRequired(true);
+            from("platform-http:/audit?muteException=true")
+                .policy(allRoles)
+                .setBody(constant("audit"));
+
+            from("platform-http:/summary?muteException=true")
+                .policy(new MicronautSecurityAuthorizationPolicy("ROLE_REPORTS", "ROLE_AUDIT"))
+                .setBody(constant("summary"));
         }
     }
 }
