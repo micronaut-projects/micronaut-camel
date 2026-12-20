@@ -64,6 +64,8 @@ graalvmNative {
         all {
             resources.autodetect()
             buildArgs.add('-H:+ReportExceptionStackTraces')
+            // NativeSqlTest stores exchanges with Java serialization too, which is opt-in
+            buildArgs.add('-Dmicronaut.camel.native.exchange-serialization=true')
             if (providers.gradleProperty('crema').isPresent()) {
                 buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+RuntimeClassLoading')
             }
