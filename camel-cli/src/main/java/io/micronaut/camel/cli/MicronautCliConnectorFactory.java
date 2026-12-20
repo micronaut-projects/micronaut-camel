@@ -52,6 +52,8 @@ final class MicronautCliConnectorFactory extends DefaultCliConnectorFactory {
      */
     static final String ENABLED = "camel.cli.enabled";
 
+    private static final String JAR = ".jar";
+
     private final ApplicationContext applicationContext;
 
     /**
@@ -75,17 +77,24 @@ final class MicronautCliConnectorFactory extends DefaultCliConnectorFactory {
      * {@code Main-Class} of the JAR that it runs
      */
     static @Nullable String mainClass() {
-        String command = System.getProperty("sun.java.command");
+        return mainClass(System.getProperty("sun.java.command"));
+    }
+
+    /**
+     * @param command The command of the JVM, without the JVM options: a main class or the path of a
+     *                JAR, which may contain spaces, followed by the arguments of the application
+     * @return The main class, or the {@code Main-Class} of the JAR
+     */
+    static @Nullable String mainClass(@Nullable String command) {
         if (StringUtils.isEmpty(command)) {
             return null;
         }
-        String main = command.trim().split("\\s+")[0];
-        if (!main.endsWith(".jar")) {
-            return main;
-        }
-        File jar = new File(main);
-        if (!jar.isFile()) {
-            return null;
+        String trimmed = command.trim();
+        File jar = jar(trimmed);
+        if (jar == null) {
+            // a main class has no spaces
+            String main = trimmed.split("\\s+")[0];
+            return main.endsWith(JAR) ? null : main;
         }
         try (JarFile jarFile = new JarFile(jar)) {
             Manifest manifest = jarFile.getManifest();
@@ -93,5 +102,26 @@ final class MicronautCliConnectorFactory extends DefaultCliConnectorFactory {
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /**
+     * @param command The command of the JVM
+     * @return The JAR that the command runs: the longest prefix of the command that ends with
+     * {@code .jar}, before a space or the end of the command, and is a file
+     */
+    private static @Nullable File jar(String command) {
+        File jar = null;
+        int end = command.indexOf(JAR);
+        while (end >= 0) {
+            int next = end + JAR.length();
+            if (next == command.length() || Character.isWhitespace(command.charAt(next))) {
+                File candidate = new File(command.substring(0, next));
+                if (candidate.isFile()) {
+                    jar = candidate;
+                }
+            }
+            end = command.indexOf(JAR, next);
+        }
+        return jar;
     }
 }

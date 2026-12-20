@@ -25,6 +25,8 @@ import org.apache.camel.support.service.ServiceHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * The Camel CLI connector of a Micronaut application. When the CLI stops the application, with
  * {@code camel stop}, the connector closes the application context, which stops Camel, rather than
@@ -39,6 +41,7 @@ final class MicronautCliConnector extends LocalCliConnector {
     private static final Logger LOG = LoggerFactory.getLogger(MicronautCliConnector.class);
 
     private final ApplicationContext applicationContext;
+    private final AtomicBoolean terminating = new AtomicBoolean();
 
     /**
      * @param factory            The factory
@@ -51,6 +54,11 @@ final class MicronautCliConnector extends LocalCliConnector {
 
     @Override
     public void sigterm() {
+        // a public method of CliConnector, which the connector's task calls once: close the context once
+        // however often it is called
+        if (!terminating.compareAndSet(false, true)) {
+            return;
+        }
         // the connector's own thread calls this method, and closing the context stops the connector:
         // close it from another thread
         Thread terminate = new Thread(this::closeApplicationContext, "camel-cli-terminate");
