@@ -158,8 +158,7 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
         InFlight inFlight = new InFlight(exchange, requestData, body, executor, PropagatedContext.getOrEmpty());
         long timeout = getRequestTimeout();
         if (timeout > 0) {
-            long remaining = Math.max(1, timeout - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
-            CompletableFuture.delayedExecutor(remaining, TimeUnit.MILLISECONDS).execute(inFlight::timeout);
+            inFlight.scheduleTimeout(Math.max(1, timeout - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)));
         }
         inFlight.process();
         return inFlight.response;
@@ -241,6 +240,10 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
         private final @Nullable Object body;
         private final Executor executor;
         private final PropagatedContext propagatedContext;
+        // guarded by this: whether Camel has processed the exchange, and whether the request timed out before
+        private boolean processed;
+        private boolean timedOut;
+        private @Nullable CompletableFuture<@Nullable Void> timeoutTimer;
 
         InFlight(Exchange exchange, MicronautPlatformHttpBinding.RequestData requestData, @Nullable Object body,
                  Executor executor, PropagatedContext propagatedContext) {
@@ -277,20 +280,55 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
         }
 
         /**
-         * Answers with {@code 503 Service Unavailable}, stops routing the exchange at the next step and
-         * releases the request body.
+         * Times the request out after a delay, unless Camel has processed the exchange by then. The
+         * timer is cancelled when the exchange is processed, so that it does not keep the exchange, the
+         * request body and the response until the deadline.
+         *
+         * @param delay The delay in milliseconds
          */
-        void timeout() {
-            if (response.complete(HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE))) {
-                LOG.debug("Request timed out after {} ms: {}", getRequestTimeout(), httpPath);
-                exchange.setRouteStop(true);
-                closeBody(body);
+        void scheduleTimeout(long delay) {
+            CompletableFuture<@Nullable Void> timer = new CompletableFuture<>();
+            timer.completeOnTimeout(null, delay, TimeUnit.MILLISECONDS).thenRunAsync(this::timeout);
+            synchronized (this) {
+                if (processed) {
+                    timer.cancel(false);
+                } else {
+                    timeoutTimer = timer;
+                }
             }
         }
 
+        /**
+         * Answers with {@code 503 Service Unavailable}, stops routing the exchange at the next step and
+         * releases the request body.
+         */
+        private void timeout() {
+            // the exchange is released once processed, so it is only changed while it is not processed
+            synchronized (this) {
+                if (processed) {
+                    return;
+                }
+                timedOut = true;
+                exchange.setRouteStop(true);
+                closeBody(body);
+            }
+            LOG.debug("Request timed out after {} ms: {}", getRequestTimeout(), httpPath);
+            response.complete(HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE));
+        }
+
         private void afterProcess() {
-            if (response.isDone()) {
-                // timed out: nobody reads the response
+            boolean wasTimedOut;
+            synchronized (this) {
+                processed = true;
+                wasTimedOut = timedOut;
+                if (timeoutTimer != null) {
+                    timeoutTimer.cancel(false);
+                    timeoutTimer = null;
+                }
+            }
+            if (wasTimedOut) {
+                // nobody reads the response: release a stream the route opened for it
+                closeBody(exchange.getMessage().getBody());
                 complete();
                 return;
             }

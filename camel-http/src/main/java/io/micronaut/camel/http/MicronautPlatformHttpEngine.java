@@ -18,7 +18,9 @@ package io.micronaut.camel.http;
 import io.micronaut.context.env.Environment;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpVersion;
 import io.micronaut.http.MediaType;
+import io.micronaut.http.ServerHttpRequest;
 import io.micronaut.http.server.exceptions.NotAcceptableException;
 import io.micronaut.http.server.exceptions.NotAllowedException;
 import io.micronaut.http.server.exceptions.UnsupportedMediaException;
@@ -41,6 +43,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
@@ -61,6 +64,8 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
 
     private static final Comparator<MicronautPlatformHttpConsumer> BY_SPECIFICITY =
         Comparator.comparing(MicronautPlatformHttpConsumer::getHttpPath, PlatformHttpPath.SPECIFICITY);
+
+    private static final String WILDCARD = "*";
 
     private final Object lock = new Object();
     private volatile Routes routes = Routes.EMPTY;
@@ -141,7 +146,8 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @param path    The raw request path without the server context path
      * @return The consumer and its path parameters, or {@code null} if no consumer serves the path
      * @throws NotAllowedException       if consumers serve the path, but not with the request method
-     * @throws UnsupportedMediaException if no consumer serving the path and method consumes the content type
+     * @throws UnsupportedMediaException if no consumer serving the path and method consumes the content type,
+     *                                   and none that consumes it refuses the request for its Accept header
      * @throws NotAcceptableException    if no consumer serving the path and method produces an acceptable type
      * @throws io.micronaut.http.exceptions.HttpStatusException with status {@code 400} if a path parameter
      *                                   is malformed
@@ -169,26 +175,51 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     }
 
     /**
-     * Whether a produced type is acceptable: a type of the {@code Accept} header matches it with a quality
-     * above zero, and no type with the same name refuses it with {@code q=0}.
+     * Whether a produced type is acceptable: the most specific media range of the {@code Accept} header
+     * that matches it has a quality above zero (RFC 9110, section 12.5.1), so {@code application/*;q=0}
+     * refuses JSON even when {@code *}{@code /*} accepts everything else.
      */
-    private static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
-        boolean acceptable = false;
+    static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
+        MediaType closest = null;
+        int closestSpecificity = -1;
         for (MediaType requested : accept) {
-            boolean refused = requested.getQualityAsNumber().compareTo(BigDecimal.ZERO) <= 0;
-            if (refused) {
-                if (requested.getName().equalsIgnoreCase(produced.getName())) {
-                    return false;
+            if (produced.matches(requested) || requested.matches(produced)) {
+                int specificity = specificity(requested);
+                if (specificity > closestSpecificity) {
+                    closest = requested;
+                    closestSpecificity = specificity;
                 }
-            } else if (produced.matches(requested) || requested.matches(produced)) {
-                acceptable = true;
             }
         }
-        return acceptable;
+        return closest != null && closest.getQualityAsNumber().compareTo(BigDecimal.ZERO) > 0;
     }
 
+    /**
+     * @return {@code 2} for a type, {@code 1} for a range of subtypes such as {@code application/*},
+     * {@code 0} for {@code *}{@code /*}
+     */
+    private static int specificity(MediaType range) {
+        if (WILDCARD.equals(range.getType())) {
+            return 0;
+        }
+        return WILDCARD.equals(range.getSubtype()) ? 1 : 2;
+    }
+
+    /**
+     * @return Whether the request has a body: the length the server expects when it knows it, otherwise
+     * what the headers say, and an HTTP/2 request, whose body needs neither {@code Content-Length} nor
+     * {@code Transfer-Encoding}, may have one
+     */
     private static boolean hasBody(HttpRequest<?> request) {
-        return request.getContentLength() > 0 || request.getHeaders().contains(HttpHeaders.TRANSFER_ENCODING);
+        if (request instanceof ServerHttpRequest<?> serverRequest) {
+            OptionalLong length = serverRequest.byteBody().expectedLength();
+            if (length.isPresent()) {
+                return length.getAsLong() > 0;
+            }
+        }
+        return request.getContentLength() > 0
+            || request.getHeaders().contains(HttpHeaders.TRANSFER_ENCODING)
+            || request.getHttpVersion() == HttpVersion.HTTP_2_0;
     }
 
     /**
@@ -278,12 +309,13 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
             if (!pathMatched) {
                 return;
             }
-            if (consumable != null) {
-                throw new UnsupportedMediaException(String.valueOf(contentType), new ArrayList<>(consumable));
-            }
+            // a consumer that accepts the method and consumes the request refuses it only for what it produces
             if (producible != null) {
                 throw new NotAcceptableException(accept == null ? List.of() : accept.stream().map(MediaType::toString).toList(),
                     new ArrayList<>(producible));
+            }
+            if (consumable != null) {
+                throw new UnsupportedMediaException(String.valueOf(contentType), new ArrayList<>(consumable));
             }
             throw new NotAllowedException(method, request.getUri(), allowed == null ? Set.of() : allowed);
         }

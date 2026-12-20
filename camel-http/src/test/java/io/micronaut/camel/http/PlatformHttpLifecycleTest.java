@@ -45,6 +45,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -61,6 +62,7 @@ class PlatformHttpLifecycleTest {
 
     static final AtomicInteger STEPS_AFTER_TIMEOUT = new AtomicInteger();
     static final String ASYNC_THREAD = "route-own-thread";
+    static final AtomicReference<TrackingStream> LATE_STREAM = new AtomicReference<>();
 
     @Inject
     @Client("/")
@@ -88,6 +90,19 @@ class PlatformHttpLifecycleTest {
         Thread.sleep(1000);
         awaitNoInflightExchange();
         assertEquals(0, STEPS_AFTER_TIMEOUT.get());
+    }
+
+    @Test
+    void aResponseStreamTheRouteReturnsAfterTheTimeoutIsClosed() throws Exception {
+        TrackingStream late = new TrackingStream();
+        LATE_STREAM.set(late);
+
+        HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
+            () -> httpClient.toBlocking().retrieve("/late-stream"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, e.getStatus());
+
+        awaitNoInflightExchange();
+        assertTrue(late.closed.get(), "the stream nobody writes is closed");
     }
 
     @Test
@@ -203,6 +218,13 @@ class PlatformHttpLifecycleTest {
                 .delay(600)
                 .process(e -> STEPS_AFTER_TIMEOUT.incrementAndGet())
                 .setBody(constant("too late"));
+
+            // the step that opens the response stream ends after the timeout
+            from("platform-http:/late-stream?useStreaming=true&requestTimeout=200")
+                .process(e -> {
+                    Thread.sleep(600);
+                    e.getMessage().setBody(LATE_STREAM.get());
+                });
 
             from("platform-http:/async")
                 .process(new OwnThreadProcessor());
