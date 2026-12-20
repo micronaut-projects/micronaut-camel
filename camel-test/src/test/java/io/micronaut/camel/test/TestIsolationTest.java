@@ -1,0 +1,124 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.camel.test;
+
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Singleton;
+import org.apache.camel.CamelContext;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.impl.DefaultCamelContext;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Runs the applications of several tests one after the other on one thread, as JUnit does, to check
+ * that the Camel test annotations of one test do not change the Camel context of the next.
+ */
+class TestIsolationTest {
+
+    @Test
+    void excludedRoutesAreOnlyExcludedFromTheContextOfTheTest() throws Exception {
+        ApplicationContext excluding = run(ExcludingTest.class, "orders");
+        assertNull(excluding.getBean(CamelContext.class).getRoute("audit"));
+        // stopping Camel clears its static options of the thread that stops it: here another thread, as when a
+        // shutdown hook stops the application
+        CompletableFuture.runAsync(excluding::close).get(30, TimeUnit.SECONDS);
+        assertNull(DefaultCamelContext.getExcludeRoutes());
+
+        try (ApplicationContext context = run(PlainTest.class, "orders")) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+            assertNotNull(camelContext.getRoute("orders"));
+            assertNotNull(camelContext.getRoute("audit"), "the routes the previous test excluded are added");
+        }
+    }
+
+    @Test
+    void excludedRoutesAreAddedToTheConfiguredExcludePattern() {
+        Map<String, Object> properties = Map.of("camel.main.java-routes-exclude-pattern", "**/TestRoutes$OrderRoutes");
+        try (ApplicationContext context = run(ExcludingTest.class, "orders", properties)) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+            assertNull(camelContext.getRoute("orders"));
+            assertNull(camelContext.getRoute("audit"));
+        }
+    }
+
+    @Test
+    void aFailedStartupOfAnAdvisedTestDoesNotStopTheNextContextFromStarting() {
+        assertThrows(RuntimeException.class, () -> run(AdvisedTest.class, "failing").close());
+        assertFalse(DefaultCamelContext.isNoStart());
+
+        try (ApplicationContext context = run(PlainTest.class, "orders")) {
+            assertTrue(context.getBean(CamelContext.class).isStarted());
+        }
+    }
+
+    @Test
+    void anAdvisedTestStartsTheContextItself() {
+        try (ApplicationContext context = run(AdvisedTest.class, "orders")) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+            assertFalse(camelContext.isStarted());
+            assertFalse(DefaultCamelContext.isNoStart());
+
+            camelContext.start();
+
+            assertTrue(camelContext.isStarted());
+        }
+    }
+
+    private static ApplicationContext run(Class<?> testClass, String routes) {
+        return run(testClass, routes, Map.of());
+    }
+
+    private static ApplicationContext run(Class<?> testClass, String routes, Map<String, Object> properties) {
+        Map<String, Object> all = new HashMap<>(properties);
+        // what Micronaut Test sets for the running test
+        all.put(CamelTestAnnotations.ACTIVE_TEST_CLASS, testClass.getName());
+        all.put("camel.test.routes", routes);
+        return ApplicationContext.run(all);
+    }
+
+    @ExcludeRoutes(TestRoutes.AuditRoutes.class)
+    static final class ExcludingTest {
+    }
+
+    @UseAdviceWith
+    static final class AdvisedTest {
+    }
+
+    static final class PlainTest {
+    }
+
+    @Singleton
+    @Requires(property = "camel.test.routes", value = "failing")
+    static class FailingRoutes extends RouteBuilder {
+        @Override
+        public void configure() {
+            throw new IllegalStateException("The routes cannot be configured");
+        }
+    }
+}

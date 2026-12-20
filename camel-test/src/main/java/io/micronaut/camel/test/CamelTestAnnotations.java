@@ -75,19 +75,51 @@ final class CamelTestAnnotations extends MainListenerSupport {
         }
         ExcludeRoutes excludeRoutes = testClass.getAnnotation(ExcludeRoutes.class);
         if (excludeRoutes != null) {
-            String excluded = Arrays.stream(excludeRoutes.value()).map(Class::getName).collect(Collectors.joining(","));
-            LOG.info("Excluding routes {} from the Camel context of {}", excluded, testClass.getName());
-            DefaultCamelContext.setExcludeRoutes(excluded);
+            excludeRoutes(main, excludeRoutes);
         }
         AutoStartupExclude autoStartupExclude = testClass.getAnnotation(AutoStartupExclude.class);
         if (autoStartupExclude != null) {
             camelContext.setAutoStartupExcludePattern(autoStartupExclude.value());
         }
-        UseAdviceWith useAdviceWith = testClass.getAnnotation(UseAdviceWith.class);
-        if (useAdviceWith != null && useAdviceWith.value()) {
+    }
+
+    @Override
+    public void beforeStart(BaseMainSupport main) {
+        if (leavesContextStopped()) {
             LOG.info("Not starting the Camel context of {}: the test starts it after advising the routes", testClass.getName());
+            // Camel's option is a static one of the thread: it is only set while camel-main starts the
+            // context, so that it cannot leak into the next test, and camel-main restores it if the start fails
             DefaultCamelContext.setNoStart(true);
         }
+    }
+
+    @Override
+    public void afterStart(BaseMainSupport main) {
+        if (leavesContextStopped()) {
+            DefaultCamelContext.setNoStart(false);
+        }
+    }
+
+    private boolean leavesContextStopped() {
+        UseAdviceWith useAdviceWith = testClass.getAnnotation(UseAdviceWith.class);
+        return useAdviceWith != null && useAdviceWith.value();
+    }
+
+    /**
+     * Excludes the route builders of a test with camel-main's Java route exclude pattern, an option of
+     * this context only, rather than with Camel's static exclude option, which outlives the test.
+     *
+     * @param main          camel-main
+     * @param excludeRoutes The route builders to exclude
+     */
+    private void excludeRoutes(BaseMainSupport main, ExcludeRoutes excludeRoutes) {
+        String excluded = Arrays.stream(excludeRoutes.value())
+            .map(type -> type.getName().replace('.', '/'))
+            .collect(Collectors.joining(","));
+        LOG.info("Excluding routes {} from the Camel context of {}", excluded, testClass.getName());
+        String configured = main.configure().getJavaRoutesExcludePattern();
+        main.configure().setJavaRoutesExcludePattern(
+            configured == null || configured.isBlank() ? excluded : configured + "," + excluded);
     }
 
     private void applyShutdownTimeout(CamelContext camelContext) {

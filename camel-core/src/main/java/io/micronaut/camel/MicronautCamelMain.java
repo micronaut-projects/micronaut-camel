@@ -50,7 +50,8 @@ final class MicronautCamelMain extends SimpleMain {
 
     /**
      * Collects the routes from the registry and the route resources, then starts Camel, unless a test
-     * asked for the context to be left stopped with {@link DefaultCamelContext#setNoStart(boolean)}.
+     * asked for the context to be left stopped with {@link DefaultCamelContext#setNoStart(boolean)}
+     * while camel-main starts it.
      *
      * @throws Exception if the routes cannot be added or Camel fails to start
      */
@@ -60,11 +61,13 @@ final class MicronautCamelMain extends SimpleMain {
             routesEnabled = true;
             configureRoutes(camelContext);
         }
-        if (DefaultCamelContext.isNoStart()) {
-            // a test asked to start the context itself, once it has advised the routes
-            DefaultCamelContext.setNoStart(false);
-        } else {
+        // a listener, such as the one of @UseAdviceWith in tests, may set Camel's static no-start option of the
+        // thread while the context starts: it is restored, so a failed start does not leave it for the next context
+        boolean noStart = DefaultCamelContext.isNoStart();
+        try {
             start();
+        } finally {
+            DefaultCamelContext.setNoStart(noStart);
         }
     }
 

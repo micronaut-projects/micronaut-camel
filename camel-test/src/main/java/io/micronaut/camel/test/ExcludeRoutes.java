@@ -25,6 +25,10 @@ import java.lang.annotation.Target;
 /**
  * Excludes route builders from the Camel context of the test.
  *
+ * <p>The classes are added to camel-main's Java route exclude pattern of the test's context
+ * ({@code camel.main.java-routes-exclude-pattern}), so they are not excluded from the contexts of
+ * the tests that run after it.</p>
+ *
  * @author Graeme Rocher
  * @since 1.0.0
  */
