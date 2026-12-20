@@ -58,8 +58,9 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
                 def attributes = snippetAttributes(match[2])
                 // as the macro chooses them: the language, else the languages, else the default ones
                 String single = attributes.language?.trim()?.toLowerCase()
-                def languages = single ? [single]
-                    : attributes.languages ? attributes.languages.split(',')*.trim()*.toLowerCase().findAll() : defaultLanguages
+                def listed = (attributes.languages ?: '').split(',')*.trim()*.toLowerCase().findAll()
+                // blank attributes, such as languages=" ", are not set, as the macro trims them
+                def languages = single ? [single] : listed ?: defaultLanguages
                 def tags = attributes.tags ? attributes.tags.split(',')*.trim().findAll() : []
                 languages.each { language ->
                     def suite = suites[language]
