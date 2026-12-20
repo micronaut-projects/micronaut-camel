@@ -98,9 +98,22 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param <R>      The result type
      * @return The result of the callback
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public <R> R execute(TransactionCallback<?, R> callback) {
-        return (R) ((TransactionOperations) transactionOperations).execute(transactionDefinition, (TransactionCallback) callback);
+        return execute(transactionDefinition, callback);
+    }
+
+    /**
+     * Runs a callback in a transaction of the given definition, with the transaction operations of
+     * this policy.
+     *
+     * @param definition The definition of the transaction
+     * @param callback   The callback
+     * @param <R>        The result type
+     * @return The result of the callback
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    <R> R execute(TransactionDefinition definition, TransactionCallback<?, R> callback) {
+        return (R) ((TransactionOperations) transactionOperations).execute(definition, (TransactionCallback) callback);
     }
 
     @Override
@@ -142,6 +155,10 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
             answer = camelContext.getModelReifierFactory().createErrorHandler(route, transactional, processor);
         } catch (Exception e) {
             throw RuntimeCamelException.wrapRuntimeCamelException(e);
+        }
+        if (answer instanceof MicronautTransactionErrorHandler errorHandler) {
+            // the processors inside are wrapped in error handlers of the same policy, which do not start transactions
+            errorHandler.markTransactionBoundary();
         }
         route.setErrorHandlerFactory(transactional);
         return answer;

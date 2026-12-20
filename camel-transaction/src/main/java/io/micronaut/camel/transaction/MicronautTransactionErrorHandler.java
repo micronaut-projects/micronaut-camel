@@ -17,16 +17,21 @@ package io.micronaut.camel.transaction;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.transaction.TransactionDefinition;
+import io.micronaut.transaction.exceptions.IllegalTransactionStateException;
+import io.micronaut.transaction.support.DefaultTransactionDefinition;
 import org.apache.camel.AsyncCallback;
 import org.apache.camel.CamelContext;
+import org.apache.camel.DelegateProcessor;
 import org.apache.camel.Exchange;
 import org.apache.camel.LoggingLevel;
 import org.apache.camel.Predicate;
 import org.apache.camel.Processor;
+import org.apache.camel.SafeCopyProperty;
 import org.apache.camel.processor.errorhandler.RedeliveryErrorHandler;
 import org.apache.camel.processor.errorhandler.RedeliveryPolicy;
 import org.apache.camel.spi.CamelLogger;
 import org.apache.camel.spi.ErrorHandler;
+import org.apache.camel.spi.UnitOfWork;
 import org.apache.camel.support.AsyncProcessorSupport;
 import org.apache.camel.support.ExchangeHelper;
 import org.apache.camel.util.ObjectHelper;
@@ -36,6 +41,8 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
 import java.io.Serial;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
@@ -54,6 +61,7 @@ import java.util.concurrent.ScheduledExecutorService;
 final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicronautTransactionErrorHandler.class);
+    private static final int MAX_DELEGATE_DEPTH = 5;
 
     private final MicronautTransactionPolicy transactionPolicy;
     private final String transactionKey;
@@ -61,6 +69,8 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     private final Set<Exchange> inflightTransactedExchanges = ConcurrentHashMap.newKeySet();
     // preparingShutdown is also set by a graceful shutdown, which lets in-flight exchanges complete
     private volatile boolean forcedShutdown;
+    // the error handler of transacted(), rather than of a processor inside it
+    private boolean transactionBoundary;
 
     @SuppressWarnings("java:S107") // mirrors the constructor of RedeliveryErrorHandler
     MicronautTransactionErrorHandler(CamelContext camelContext, Processor output, CamelLogger logger,
@@ -80,11 +90,20 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         MicronautTransactionErrorHandler answer = new MicronautTransactionErrorHandler(
             camelContext, output, logger, redeliveryProcessor, redeliveryPolicy, transactionPolicy, retryWhilePolicy,
             executorService, rollbackLoggingLevel, onExceptionProcessor);
+        answer.transactionBoundary = transactionBoundary;
         // a shallow copy is fine, as the policies are not changed
         if (exceptionPolicies != null) {
             answer.exceptionPolicies = exceptionPolicies;
         }
         return answer;
+    }
+
+    /**
+     * Marks this error handler as the one of {@code transacted()}, which starts or joins a
+     * transaction of its policy, rather than the one of a processor inside it.
+     */
+    void markTransactionBoundary() {
+        transactionBoundary = true;
     }
 
     @Override
@@ -94,14 +113,62 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
 
     @Override
     public void process(Exchange exchange) {
-        if (transactionPolicy.getTransactionDefinition().getPropagationBehavior() != TransactionDefinition.Propagation.REQUIRES_NEW
-            && exchange.getUnitOfWork() != null
-            && exchange.getUnitOfWork().isTransactedBy(transactionKey)) {
-            // already in a transaction of this policy
+        if (joinsCurrentTransaction(exchange)) {
             processByErrorHandler(exchange);
         } else {
             processInTransaction(exchange);
         }
+    }
+
+    /**
+     * Whether the exchange is processed in the transaction scope it is already in, rather than in a
+     * transaction of the policy.
+     *
+     * <p>The error handler of {@code transacted()} is the transaction boundary. The channel of
+     * {@code transacted()} is wrapped in an error handler of the same policy, as are the processors
+     * of a route whose error handler is a {@code MicronautTransactionErrorHandlerDefinition}. These
+     * only handle errors when they wrap the boundary or are inside the scope of their policy. A
+     * boundary joins the current scope only when it is a scope of the same policy and the
+     * propagation joins transactions: a {@code NESTED} or {@code REQUIRES_NEW} boundary always starts
+     * its savepoint or transaction, and a boundary inside the scope of another policy, for example a
+     * {@code REQUIRED} route called by a {@code NOT_SUPPORTED} one, goes through the transaction
+     * manager.</p>
+     *
+     * @param exchange The exchange
+     * @return Whether the exchange is processed in the current transaction scope
+     */
+    private boolean joinsCurrentTransaction(Exchange exchange) {
+        if (!transactionBoundary && wrapsTransactionBoundary()) {
+            // the boundary starts or joins the transaction
+            return true;
+        }
+        UnitOfWork unitOfWork = exchange.getUnitOfWork();
+        if (unitOfWork == null || !unitOfWork.isTransactedBy(transactionKey)
+            || !transactionKey.equals(TransactionScopes.current(exchange))) {
+            return false;
+        }
+        if (!transactionBoundary) {
+            return true;
+        }
+        return switch (transactionPolicy.getTransactionDefinition().getPropagationBehavior()) {
+            case REQUIRED, SUPPORTS, MANDATORY -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * @return Whether the output of this error handler is the transaction boundary of its policy
+     */
+    private boolean wrapsTransactionBoundary() {
+        Processor processor = getOutput();
+        // the boundary is wrapped in the WrapProcessor of transacted(), and maybe in interceptors
+        for (int depth = 0; depth < MAX_DELEGATE_DEPTH && processor != null; depth++) {
+            if (processor instanceof MicronautTransactionErrorHandler errorHandler) {
+                return errorHandler.transactionBoundary && errorHandler.transactionKey.equals(transactionKey);
+            }
+            processor = processor instanceof DelegateProcessor delegate ? delegate.getProcessor() : null;
+        }
+        return false;
     }
 
     @Override
@@ -155,13 +222,20 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     private void processInTransaction(Exchange exchange) {
         String redelivered = Boolean.toString(exchange.isExternalRedelivered());
         String ids = ExchangeHelper.logIds(exchange);
+        UnitOfWork unitOfWork = exchange.getUnitOfWork();
+        // an outer scope of the same policy keeps its key, which only the scope that added it removes
+        boolean beganTransactedBy = unitOfWork != null && !unitOfWork.isTransactedBy(transactionKey);
+        TransactionScopes scopes = TransactionScopes.of(exchange);
+        boolean withoutTransaction = scopes.isWithoutTransaction() || isMicronautScopeWithoutTransaction();
+        scopes.push(transactionKey, hasTransaction(transactionPolicy.getTransactionDefinition().getPropagationBehavior(), withoutTransaction, scopes));
         try {
-            if (exchange.getUnitOfWork() != null) {
-                exchange.getUnitOfWork().beginTransactedBy(transactionKey);
+            TransactionDefinition definition = transactionDefinition(withoutTransaction);
+            if (beganTransactedBy) {
+                unitOfWork.beginTransactedBy(transactionKey);
             }
             inflightTransactedExchanges.add(exchange);
             LOG.debug("Transaction begin ({}) redelivered({}) for {}", transactionKey, redelivered, ids);
-            processInTransactionTemplate(exchange);
+            processInTransactionTemplate(exchange, definition);
             logTransactionCommit(redelivered, ids);
         } catch (TransactionRollbackException e) {
             // only thrown to roll the transaction back
@@ -171,8 +245,9 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
             logTransactionRollback(redelivered, ids, e, false);
         } finally {
             inflightTransactedExchanges.remove(exchange);
-            if (exchange.getUnitOfWork() != null) {
-                exchange.getUnitOfWork().endTransactedBy(transactionKey);
+            scopes.pop();
+            if (beganTransactedBy) {
+                unitOfWork.endTransactedBy(transactionKey);
             }
         }
 
@@ -186,8 +261,63 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         }
     }
 
-    private void processInTransactionTemplate(Exchange exchange) {
-        transactionPolicy.execute(status -> {
+    /**
+     * The definition of the transaction to run the exchange in.
+     *
+     * <p>Micronaut Data joins the scope of a {@code NOT_SUPPORTED} or {@code NEVER} transaction,
+     * which has no transaction, for the {@code REQUIRED}, {@code NESTED} and {@code MANDATORY}
+     * propagations. As the transaction of an outer route is suspended there, a {@code REQUIRED} or
+     * {@code NESTED} route starts a new transaction, like with Spring, and a {@code MANDATORY} one
+     * fails.</p>
+     *
+     * @param withoutTransaction Whether the exchange is in a scope without a transaction
+     * @return The transaction definition
+     */
+    private TransactionDefinition transactionDefinition(boolean withoutTransaction) {
+        TransactionDefinition definition = transactionPolicy.getTransactionDefinition();
+        if (!withoutTransaction) {
+            return definition;
+        }
+        return switch (definition.getPropagationBehavior()) {
+            case REQUIRED, NESTED -> {
+                DefaultTransactionDefinition requiresNew = new DefaultTransactionDefinition(definition);
+                requiresNew.setPropagationBehavior(TransactionDefinition.Propagation.REQUIRES_NEW);
+                yield requiresNew;
+            }
+            case MANDATORY -> throw new IllegalTransactionStateException(
+                "No existing transaction found for transaction marked with propagation 'mandatory'");
+            default -> definition;
+        };
+    }
+
+    /**
+     * Whether the current Micronaut transaction is the scope of a {@code NOT_SUPPORTED} or
+     * {@code NEVER} transaction, for example of a Micronaut method that sends the exchange.
+     *
+     * @return Whether the current Micronaut transaction scope has no transaction
+     */
+    private boolean isMicronautScopeWithoutTransaction() {
+        return transactionPolicy.getTransactionOperations().findTransactionStatus()
+            .map(status -> !status.isNewTransaction() && switch (status.getTransactionDefinition().getPropagationBehavior()) {
+                case NOT_SUPPORTED, NEVER -> true;
+                default -> false;
+            })
+            .orElse(false);
+    }
+
+    private boolean hasTransaction(TransactionDefinition.Propagation propagation, boolean withoutTransaction,
+                                   TransactionScopes scopes) {
+        return switch (propagation) {
+            case REQUIRED, REQUIRES_NEW, NESTED, MANDATORY -> true;
+            case NOT_SUPPORTED, NEVER -> false;
+            case SUPPORTS -> !withoutTransaction
+                && (scopes.hasTransaction() || transactionPolicy.getTransactionOperations().findTransactionStatus().isPresent());
+        };
+    }
+
+    private void processInTransactionTemplate(Exchange exchange, TransactionDefinition definition) {
+        transactionPolicy.execute(definition, status -> {
+
             processByErrorHandler(exchange);
             if (forcedShutdown) {
                 LOG.debug("Forced shutdown in progress, marking exchange for rollback: {}", exchange.getExchangeId());
@@ -243,6 +373,71 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         } else {
             LOG.atLevel(level).log("Transaction rollback ({}) redelivered({}) for {} caught: {}",
                 transactionKey, redelivered, ids, e != null ? e.getMessage() : null);
+        }
+    }
+
+    /**
+     * The transaction scopes of an exchange, innermost last: the policies whose error handlers
+     * process the exchange in a transaction, or without one for {@code NOT_SUPPORTED} and
+     * {@code NEVER}. A copy of the exchange gets a copy of its scopes.
+     */
+    private static final class TransactionScopes implements SafeCopyProperty {
+
+        private static final String PROPERTY = "CamelMicronautTransactionScopes";
+
+        private final Deque<Scope> scopes;
+
+        private TransactionScopes(Deque<Scope> scopes) {
+            this.scopes = scopes;
+        }
+
+        static TransactionScopes of(Exchange exchange) {
+            TransactionScopes scopes = exchange.getExchangeExtension().getSafeCopyProperty(PROPERTY, TransactionScopes.class);
+            if (scopes == null) {
+                scopes = new TransactionScopes(new ArrayDeque<>());
+                exchange.getExchangeExtension().setSafeCopyProperty(PROPERTY, scopes);
+            }
+            return scopes;
+        }
+
+        /**
+         * @param exchange The exchange
+         * @return The key of the policy of the innermost scope, if any
+         */
+        static @Nullable String current(Exchange exchange) {
+            TransactionScopes scopes = exchange.getExchangeExtension().getSafeCopyProperty(PROPERTY, TransactionScopes.class);
+            Scope scope = scopes != null ? scopes.scopes.peekLast() : null;
+            return scope != null ? scope.key() : null;
+        }
+
+        boolean hasTransaction() {
+            Scope scope = scopes.peekLast();
+            return scope != null && scope.transactional();
+        }
+
+        boolean isWithoutTransaction() {
+            Scope scope = scopes.peekLast();
+            return scope != null && !scope.transactional();
+        }
+
+        void push(String key, boolean transactional) {
+            scopes.addLast(new Scope(key, transactional));
+        }
+
+        void pop() {
+            scopes.pollLast();
+        }
+
+        @Override
+        public SafeCopyProperty safeCopy() {
+            return new TransactionScopes(new ArrayDeque<>(scopes));
+        }
+
+        /**
+         * @param key           The key of the policy
+         * @param transactional Whether the scope has a transaction
+         */
+        private record Scope(String key, boolean transactional) {
         }
     }
 
