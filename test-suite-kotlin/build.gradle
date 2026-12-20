@@ -19,6 +19,7 @@ dependencies {
     testImplementation(projects.micronautCamelJms)
     testImplementation(projects.micronautCamelAmqp)
     testImplementation(projects.micronautCamelJpa)
+    testImplementation(projects.micronautCamelJsonSchema)
     testImplementation(projects.micronautCamelPlatformHttp)
     testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)

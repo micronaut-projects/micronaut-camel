@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.camel.http;
+package io.micronaut.camel.jsonschema;
 
 import io.micronaut.context.annotation.Property;
 import io.micronaut.http.HttpRequest;
@@ -25,28 +25,24 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
-import static io.micronaut.camel.http.JsonSchemaApiDocTest.map;
-import static io.micronaut.camel.http.JsonSchemaApiDocTest.schemas;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static io.micronaut.camel.jsonschema.JsonSchemaApiDocTest.map;
+import static io.micronaut.camel.jsonschema.JsonSchemaApiDocTest.schemas;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 @MicronautTest
 @Property(name = "spec.name", value = "JsonSchemaApiDocTest")
 @Property(name = "camel.rest.context-path", value = "/api")
-@Property(name = "openapi.version", value = "3.1.0")
-class JsonSchemaApiDoc31Test {
+@Property(name = "micronaut.camel.json-schema.openapi.enabled", value = "false")
+class JsonSchemaApiDocDisabledTest {
 
     @Inject
     @Client("/")
     HttpClient httpClient;
 
     @Test
-    void theSchemasKeepTheirDialectInOpenApi31() {
+    void theApiDocumentHasTheSchemasOfCamel() {
         Map<?, ?> document = httpClient.toBlocking().retrieve(HttpRequest.GET("/api/api-doc"), Map.class);
 
-        assertEquals("3.1.0", document.get("openapi"));
-        Map<String, Object> parcel = map(schemas(document).get("Parcel"));
-        assertEquals("JsonSchemaApiDocTest.Parcel", parcel.get("title"));
-        assertEquals(Map.of("description", "The weight", "type", "integer", "exclusiveMinimum", 0),
-            map(parcel.get("properties")).get("weight"));
+        assertFalse(map(schemas(document).get("Parcel")).containsKey("title"));
     }
 }

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.camel.http;
+package io.micronaut.camel.jsonschema;
 
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;

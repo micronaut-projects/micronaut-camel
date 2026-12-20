@@ -123,6 +123,7 @@ testing {
                 implementation(mnValidation.micronaut.validation.processor)
 
                 implementation(projects.micronautCamelCore)
+                implementation(projects.micronautCamelJsonSchema)
                 implementation(libs.camel.direct)
                 implementation(libs.camel.json.validator)
                 implementation(libs.camel.mock)

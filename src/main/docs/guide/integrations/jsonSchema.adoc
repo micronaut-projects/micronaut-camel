@@ -1,10 +1,10 @@
 https://micronaut-projects.github.io/micronaut-json-schema/latest/guide/[Micronaut JSON Schema] writes a JSON schema for each type annotated with `@JsonSchema` at build time. Micronaut Camel uses those schemas to validate messages, by resource or by type, and to describe the types of the REST DSL in its API documents. The configuration schemas of the Camel modules validate the `+camel.*+` options too: see <<configurationValidation, Validating the configuration at build time>>.
 
-Add the annotation processor of Micronaut JSON Schema, and its annotations:
+Add the `micronaut-camel-json-schema` module, which brings the annotations of Micronaut JSON Schema, and the annotation processor of Micronaut JSON Schema:
+
+dependency:io.micronaut.camel:micronaut-camel-json-schema[]
 
 dependency:io.micronaut.jsonschema:micronaut-json-schema-processor[scope="annotationProcessor"]
-
-dependency:io.micronaut.jsonschema:micronaut-json-schema-annotations[]
 
 snippet::io.micronaut.camel.docs.jsonschema.Order[tags="order", indent=0, title="A type with a JSON schema"]
 

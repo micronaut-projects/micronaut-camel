@@ -188,6 +188,7 @@ testing {
                 annotationProcessor(mnJsonSchema.micronaut.json.schema.processor)
                 annotationProcessor(mnSerde.micronaut.serde.processor)
                 implementation(projects.micronautCamelCore)
+                implementation(projects.micronautCamelJsonSchema)
                 implementation(mnTest.micronaut.test.junit5)
                 implementation(mnJsonSchema.micronaut.json.schema.annotations)
                 implementation(mnSerde.micronaut.serde.jackson)

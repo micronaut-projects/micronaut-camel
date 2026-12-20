@@ -29,6 +29,7 @@ dependencies {
     testCompileOnly(projects.micronautCamelProcessor)
     testImplementation(mn.groovy)
     testImplementation(projects.micronautCamelCore)
+    testImplementation(projects.micronautCamelJsonSchema)
     testImplementation(projects.micronautCamelTest)
     testImplementation(projects.micronautCamelPlatformHttp)
     testImplementation(projects.micronautCamelHttpClient)
