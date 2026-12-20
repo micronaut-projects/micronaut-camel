@@ -25,6 +25,7 @@ import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.cookie.Cookie;
 import io.micronaut.http.cookie.SameSite;
+import io.micronaut.http.exceptions.HttpStatusException;
 import org.apache.camel.Exchange;
 import org.apache.camel.ExchangePropertyKey;
 import org.apache.camel.Message;
@@ -39,7 +40,10 @@ import org.apache.camel.support.ExchangeHelper;
 import org.apache.camel.support.MessageHelper;
 import org.apache.camel.support.ObjectHelper;
 import org.apache.camel.support.http.HttpUtil;
+import org.apache.camel.util.IOHelper;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -50,12 +54,15 @@ import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static org.apache.camel.util.CollectionHelper.appendEntry;
 
@@ -69,12 +76,17 @@ import static org.apache.camel.util.CollectionHelper.appendEntry;
 @Internal
 final class MicronautPlatformHttpBinding {
 
+    private static final Logger LOG = LoggerFactory.getLogger(MicronautPlatformHttpBinding.class);
     private static final String CONTENT_TYPE_ON_EXCEPTION = "text/plain; charset=utf-8";
     private static final String COOKIES_TO_ADD = MicronautPlatformHttpBinding.class.getName() + ".cookies";
     private static final Set<String> BODILESS_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+    // request headers that never belong in a response, even when a route sets them
+    private static final Set<String> NEVER_RETURNED = caseInsensitive(Set.of(
+        HttpHeaders.COOKIE, HttpHeaders.AUTHORIZATION, HttpHeaders.PROXY_AUTHORIZATION, HttpHeaders.HOST,
+        HttpHeaders.ORIGIN, HttpHeaders.REFERER));
 
     private final PlatformHttpEndpoint endpoint;
-    private final PlatformHttpPath httpPath;
+    private final Set<String> pathVariables;
 
     /**
      * @param endpoint The endpoint
@@ -82,7 +94,7 @@ final class MicronautPlatformHttpBinding {
      */
     MicronautPlatformHttpBinding(PlatformHttpEndpoint endpoint, PlatformHttpPath httpPath) {
         this.endpoint = endpoint;
-        this.httpPath = httpPath;
+        this.pathVariables = caseInsensitive(httpPath.variables());
     }
 
     /**
@@ -93,18 +105,24 @@ final class MicronautPlatformHttpBinding {
      * @param path           The request path without the server context path
      * @param pathParameters The values of the placeholders of the consumer path
      * @param body           The request body: a byte array, an input stream or {@code null}
+     * @return What the response must know of the request
+     * @throws HttpStatusException with status {@code 400} if a query or form parameter is not validly
+     *                             percent-encoded
      */
-    void readRequest(Exchange exchange, HttpRequest<?> request, String path,
-                     Map<String, String> pathParameters, @Nullable Object body) {
+    RequestData readRequest(Exchange exchange, HttpRequest<?> request, String path,
+                            Map<String, String> pathParameters, @Nullable Object body) {
         Message message = exchange.getIn();
         Map<String, Object> headers = message.getHeaders();
         HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
+        Set<String> headerNames = caseInsensitive(Set.of());
+        Set<String> parameterNames = caseInsensitive(Set.of());
 
         HttpHeaders requestHeaders = request.getHeaders();
         for (String name : requestHeaders.names()) {
             for (String value : requestHeaders.getAll(name)) {
                 if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
                     appendEntry(headers, name, value);
+                    headerNames.add(name);
                 }
             }
         }
@@ -113,15 +131,21 @@ final class MicronautPlatformHttpBinding {
             && !filter.applyFilterToExternalHeaders(Exchange.AUTHENTICATION, "Basic", exchange)) {
             appendEntry(headers, Exchange.AUTHENTICATION, "Basic");
         }
-        HttpParameters parameters = request.getParameters();
-        for (String name : parameters.names()) {
-            for (String value : parameters.getAll(name)) {
-                if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
-                    appendEntry(headers, name, value);
+        try {
+            HttpParameters parameters = request.getParameters();
+            for (String name : parameters.names()) {
+                for (String value : parameters.getAll(name)) {
+                    if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
+                        appendEntry(headers, name, value);
+                        parameterNames.add(name);
+                    }
                 }
             }
+        } catch (IllegalArgumentException e) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed query string");
         }
-        pathParameters.forEach((name, value) -> appendEntry(headers, name, value));
+        // a path parameter wins over a query parameter or header of the same name
+        headers.putAll(pathParameters);
 
         URI uri = request.getUri();
         String rawQuery = uri.getRawQuery();
@@ -152,21 +176,35 @@ final class MicronautPlatformHttpBinding {
         }
 
         if (body instanceof byte[] bytes && isFormUrlEncoded(request)) {
-            readForm(exchange, message, bytes, charset);
+            readForm(exchange, message, bytes, charset, parameterNames);
         } else {
             message.setBody(body);
         }
+        return new RequestData(request.getMethodName(), snapshot(headers, headerNames), snapshot(headers, parameterNames));
     }
 
     /**
      * Creates the response from the message of a processed exchange.
      *
+     * <p>The headers of the request, and its query and form parameters, are message headers. They are not
+     * written back to the response while the route leaves them as they are: the request headers only with
+     * {@code returnHttpRequestHeaders=true}, the parameters never. The headers {@code Cookie},
+     * {@code Authorization}, {@code Proxy-Authorization}, {@code Host}, {@code Origin} and {@code Referer}
+     * are never written, and a header whose name is not an RFC 9110 token, or whose value contains a
+     * control character such as CR or LF, is dropped.</p>
+     *
+     * <p>A response to a {@code HEAD} request, and a {@code 1xx}, {@code 204}, {@code 205} or
+     * {@code 304} response, has no body. With {@code useStreaming=true}, an {@link InputStream} body is
+     * the body of the response, to be streamed, instead of being read into memory.</p>
+     *
      * @param exchange The exchange
+     * @param request  What the response must know of the request
      * @return The response
      * @throws IOException if the body cannot be read
      * @throws NoTypeConversionAvailableException if the body cannot be converted to bytes
      */
-    MutableHttpResponse<?> writeResponse(Exchange exchange) throws IOException, NoTypeConversionAvailableException {
+    MutableHttpResponse<?> writeResponse(Exchange exchange, RequestData request)
+        throws IOException, NoTypeConversionAvailableException {
         Message message = exchange.getMessage();
         Exception exception = exchange.getException();
         Object body;
@@ -182,18 +220,21 @@ final class MicronautPlatformHttpBinding {
 
         HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
         TypeConverter typeConverter = exchange.getContext().getTypeConverter();
+        boolean returnRequestHeaders = endpoint.isReturnHttpRequestHeaders();
         for (Map.Entry<String, Object> entry : message.getHeaders().entrySet()) {
             String name = entry.getKey();
+            Object value = entry.getValue();
             // the path parameters are request data that must not leak back to the caller
-            if (httpPath.variables().contains(name) || isFramingHeader(name)) {
+            if (pathVariables.contains(name) || isFramingHeader(name) || NEVER_RETURNED.contains(name)
+                || request.isParameter(name, value) || (!returnRequestHeaders && request.isHeader(name, value))) {
                 continue;
             }
-            Iterator<?> values = ObjectHelper.createIterator(entry.getValue(), null, true);
+            Iterator<?> values = ObjectHelper.createIterator(value, null, true);
             HttpUtil.applyHeader(filter, exchange, values, typeConverter, name, (all, first) -> {
                 if (all != null) {
-                    all.forEach(v -> response.getHeaders().add(name, v));
+                    all.forEach(v -> addHeader(response, name, v));
                 } else if (first != null) {
-                    response.getHeaders().add(name, first);
+                    addHeader(response, name, first);
                 }
             });
         }
@@ -212,11 +253,88 @@ final class MicronautPlatformHttpBinding {
         if (cookies != null) {
             cookies.forEach(response::cookie);
         }
+        if (body == null) {
+            return response;
+        }
+        if (!mayHaveBody(request.method(), code)) {
+            if (body instanceof InputStream stream) {
+                IOHelper.close(stream);
+            }
+            return response;
+        }
+        if (body instanceof InputStream stream && endpoint.isUseStreaming() && exception == null) {
+            response.body(stream);
+            return response;
+        }
         byte[] bytes = toBytes(exchange, body);
-        if (bytes != null && !HttpStatus.NO_CONTENT.equals(response.status())) {
+        if (bytes != null) {
             response.body(bytes);
         }
         return response;
+    }
+
+    private static boolean mayHaveBody(String method, int code) {
+        return !"HEAD".equals(method) && code >= 200 && code != 204 && code != 205 && code != 304;
+    }
+
+    private static void addHeader(MutableHttpResponse<?> response, String name, String value) {
+        if (isToken(name) && isFieldValue(value)) {
+            response.getHeaders().add(name, value);
+        } else {
+            LOG.debug("Dropping the response header {}: invalid name or value", name);
+        }
+    }
+
+    /**
+     * @return Whether the name is a token (RFC 9110, section 5.6.2)
+     */
+    static boolean isToken(String name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            boolean valid = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
+            if (!valid) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return Whether the value is a field value without control characters other than horizontal tab
+     * (RFC 9110, section 5.5), so it cannot split the response
+     */
+    static boolean isFieldValue(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if ((c < 0x20 && c != '\t') || c == 0x7F || c > 0xFF) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, Object> snapshot(Map<String, Object> headers, Set<String> names) {
+        if (names.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> values = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String name : names) {
+            Object value = headers.get(name);
+            if (value != null) {
+                values.put(name, value);
+            }
+        }
+        return values;
+    }
+
+    private static Set<String> caseInsensitive(Collection<String> names) {
+        Set<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        set.addAll(names);
+        return set;
     }
 
     private static byte @Nullable [] toBytes(Exchange exchange, @Nullable Object body)
@@ -251,7 +369,8 @@ final class MicronautPlatformHttpBinding {
         }
     }
 
-    private void readForm(Exchange exchange, Message message, byte[] bytes, @Nullable Charset charset) {
+    private void readForm(Exchange exchange, Message message, byte[] bytes, @Nullable Charset charset,
+                          Set<String> parameterNames) {
         Charset formCharset = charset != null ? charset : StandardCharsets.UTF_8;
         String form = new String(bytes, formCharset);
         HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
@@ -261,10 +380,11 @@ final class MicronautPlatformHttpBinding {
                 continue;
             }
             int separator = pair.indexOf('=');
-            String name = URLDecoder.decode(separator < 0 ? pair : pair.substring(0, separator), formCharset);
-            String value = separator < 0 ? "" : URLDecoder.decode(pair.substring(separator + 1), formCharset);
+            String name = decodeFormComponent(separator < 0 ? pair : pair.substring(0, separator), formCharset);
+            String value = separator < 0 ? "" : decodeFormComponent(pair.substring(separator + 1), formCharset);
             if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
                 appendEntry(message.getHeaders(), name, value);
+                parameterNames.add(name);
                 appendEntry(values, name, value);
             }
         }
@@ -272,6 +392,14 @@ final class MicronautPlatformHttpBinding {
             message.setBody(values);
         } else {
             message.setBody(bytes);
+        }
+    }
+
+    private static String decodeFormComponent(String component, Charset charset) {
+        try {
+            return URLDecoder.decode(component, charset);
+        } catch (IllegalArgumentException e) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed form body");
         }
     }
 
@@ -287,9 +415,12 @@ final class MicronautPlatformHttpBinding {
 
     private static String absoluteUrl(HttpRequest<?> request, URI uri) {
         String host = request.getHeaders().get(HttpHeaders.HOST);
-        if (host == null) {
+        if (host == null || host.isBlank()) {
             InetSocketAddress server = request.getServerAddress();
-            host = server.getHostString() + ":" + server.getPort();
+            host = server != null ? server.getHostString() + ":" + server.getPort() : uri.getRawAuthority();
+        }
+        if (host == null) {
+            host = "localhost";
         }
         return (request.isSecure() ? "https" : "http") + "://" + host + uri.getRawPath();
     }
@@ -317,30 +448,36 @@ final class MicronautPlatformHttpBinding {
 
         @Override
         public void addCookie(String name, String value) {
-            CookieConfiguration configuration = endpoint.getCookieConfiguration();
-            Cookie cookie = Cookie.of(name, value)
-                .path(configuration.getCookiePath())
-                .secure(configuration.isCookieSecure())
-                .httpOnly(configuration.isCookieHttpOnly())
-                .sameSite(SameSite.valueOf(configuration.getCookieSameSite().getValue()));
-            if (configuration.getCookieDomain() != null) {
-                cookie.domain(configuration.getCookieDomain());
-            }
-            if (configuration.getCookieMaxAge() != null) {
-                cookie.maxAge(configuration.getCookieMaxAge());
+            Cookie cookie = configure(Cookie.of(name, value));
+            Long maxAge = endpoint.getCookieConfiguration().getCookieMaxAge();
+            if (maxAge != null) {
+                cookie.maxAge(maxAge);
             }
             responseCookies().add(cookie);
         }
 
         @Override
         public @Nullable String removeCookie(String name) {
-            responseCookies().add(Cookie.of(name, "").path(endpoint.getCookieConfiguration().getCookiePath()).maxAge(0));
+            // the removal must name the same cookie: its path and domain, with the same attributes
+            responseCookies().add(configure(Cookie.of(name, "")).maxAge(0));
             return getCookieValue(name);
         }
 
         @Override
         public @Nullable String getCookieValue(String name) {
             return request.getCookies().findCookie(name).map(Cookie::getValue).orElse(null);
+        }
+
+        private Cookie configure(Cookie cookie) {
+            CookieConfiguration configuration = endpoint.getCookieConfiguration();
+            cookie.path(configuration.getCookiePath())
+                .secure(configuration.isCookieSecure())
+                .httpOnly(configuration.isCookieHttpOnly())
+                .sameSite(SameSite.valueOf(configuration.getCookieSameSite().getValue()));
+            if (configuration.getCookieDomain() != null) {
+                cookie.domain(configuration.getCookieDomain());
+            }
+            return cookie;
         }
 
         @SuppressWarnings("unchecked")
@@ -351,6 +488,36 @@ final class MicronautPlatformHttpBinding {
                 exchange.setProperty(COOKIES_TO_ADD, cookies);
             }
             return cookies;
+        }
+    }
+
+    /**
+     * What the response of an exchange must know of its request: the method, and the message headers that
+     * came from request headers and from query or form parameters, with their values as the route received
+     * them.
+     *
+     * @param method     The request method
+     * @param headers    The values of the headers that came from request headers
+     * @param parameters The values of the headers that came from query or form parameters
+     */
+    record RequestData(String method, Map<String, Object> headers, Map<String, Object> parameters) {
+
+        /**
+         * @param name  A message header
+         * @param value Its value
+         * @return Whether the header is a request header the route left as it is
+         */
+        boolean isHeader(String name, @Nullable Object value) {
+            return value != null && headers.get(name) == value;
+        }
+
+        /**
+         * @param name  A message header
+         * @param value Its value
+         * @return Whether the header is a query or form parameter the route left as it is
+         */
+        boolean isParameter(String name, @Nullable Object value) {
+            return value != null && parameters.get(name) == value;
         }
     }
 }

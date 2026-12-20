@@ -36,7 +36,16 @@ import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.model.rest.RestBindingMode;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +114,36 @@ class JettyPlatformHttpTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, e.getStatus());
     }
 
+    @Test
+    void streamsAResponseBody() {
+        assertEquals("streamed content", httpClient.toBlocking().retrieve("/download"));
+    }
+
+    @Test
+    void doesNotReflectQueryParameters() {
+        HttpResponse<String> response = httpClient.toBlocking().exchange(
+            HttpRequest.GET("/users/42?Set-Cookie=SESSION%3Dattacker"), String.class);
+
+        assertEquals("user 42", response.body());
+        assertNull(response.header(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void dropsResponseHeadersThatWouldSplitTheResponse() throws IOException {
+        try (Socket socket = new Socket("localhost", server.getPort())) {
+            socket.setSoTimeout(10_000);
+            OutputStream out = socket.getOutputStream();
+            out.write(("GET /set-header?value=v%0D%0AInjected:%20yes HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .getBytes(StandardCharsets.ISO_8859_1));
+            out.flush();
+            InputStream in = socket.getInputStream();
+            String response = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+
+            assertTrue(response.startsWith("HTTP/1.1 200"), response);
+            assertFalse(response.toLowerCase().contains("\r\ninjected:"), response);
+        }
+    }
+
     /**
      * A greeting.
      *
@@ -133,6 +172,13 @@ class JettyPlatformHttpTest {
 
             from("platform-http:/boom")
                 .throwException(new IllegalStateException("Kaboom"));
+
+            from("platform-http:/download?useStreaming=true")
+                .process(e -> e.getMessage().setBody(new ByteArrayInputStream("streamed content".getBytes(StandardCharsets.UTF_8))));
+
+            from("platform-http:/set-header")
+                .setHeader("X-Echo", header("value"))
+                .setBody(constant("set"));
         }
     }
 
