@@ -7,7 +7,7 @@ With the annotation processor:
 * the `@EndpointInject` and `@Produce` injection points, the `@Converter` loaders and the camel-main configuration are generated code, which needs no reflection
 * the interfaces that `@Produce` proxies and the beans whose `@Consume` methods Camel invokes are registered for the image
 
-The `micronaut-json` data format with https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization] reads and writes JSON without reflection, including for the REST DSL. YAML routes are found on the classpath of the image, and `platform-http` routes are served by the Micronaut HTTP server.
+The `micronaut-json` data format with https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization] reads and writes JSON without reflection, including for the REST DSL. YAML routes are found on the classpath of the image, with `classpath:camel/*` or `classpath:/camel/*` patterns, and `platform-http` routes are served by the Micronaut HTTP server.
 
 === Beans called from routes
 
