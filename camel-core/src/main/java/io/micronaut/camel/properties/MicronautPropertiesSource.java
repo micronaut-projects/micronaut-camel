@@ -31,6 +31,7 @@ import org.apache.camel.util.SensitiveUtils;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -141,21 +142,43 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         for (Map.Entry<String, List<String>> entry : propertyNames(includeVariables, withheld).entrySet()) {
             // test the name first: reading a value resolves its placeholders, which may not resolve
             String name = entry.getKey();
-            if (withheld != null && (withheld.contains(name) || SensitiveUtils.containsSensitive(name))) {
-                continue;
-            }
-            if (filter.test(name)) {
-                load(answer, name);
-            } else {
-                // an indexed name, when the filter asks for it but not for the list it belongs to
-                for (String indexed : entry.getValue()) {
-                    if (filter.test(indexed)) {
-                        load(answer, indexed);
-                    }
-                }
+            if (!isWithheld(withheld, name)) {
+                load(answer, filter, name, entry.getValue());
             }
         }
         return answer;
+    }
+
+    /**
+     * Whether a bulk listing leaves a property out, as it may hold credentials.
+     *
+     * @param withheld The names of the properties whose value may hold credentials, in a bulk listing
+     * @param name The property name
+     * @return True if the property is left out
+     */
+    private static boolean isWithheld(@Nullable Set<String> withheld, String name) {
+        return withheld != null && (withheld.contains(name) || SensitiveUtils.containsSensitive(name));
+    }
+
+    /**
+     * Loads a property, or the indexed names of the list it is that the filter asks for.
+     *
+     * @param answer The properties loaded
+     * @param filter The filter
+     * @param name The property name
+     * @param indexedNames The indexed names of the list the property is, if any
+     */
+    private void load(OrderedLocationProperties answer, Predicate<String> filter, String name, List<String> indexedNames) {
+        if (filter.test(name)) {
+            load(answer, name);
+            return;
+        }
+        // an indexed name, when the filter asks for it but not for the list it belongs to
+        for (String indexed : indexedNames) {
+            if (filter.test(indexed)) {
+                load(answer, indexed);
+            }
+        }
     }
 
     @Override
@@ -330,25 +353,18 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             return text.toString().contains("${");
         }
         if (value instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (SensitiveUtils.containsSensitive(String.valueOf(entry.getKey())) || mayHoldCredentials(entry.getValue())) {
-                    return true;
-                }
-            }
-        } else if (value instanceof Iterable<?> elements) {
-            for (Object element : elements) {
-                if (mayHoldCredentials(element)) {
-                    return true;
-                }
-            }
-        } else if (value instanceof Object[] elements) {
-            for (Object element : elements) {
-                if (mayHoldCredentials(element)) {
-                    return true;
-                }
-            }
+            return map.entrySet().stream().anyMatch(entry ->
+                SensitiveUtils.containsSensitive(String.valueOf(entry.getKey())) || mayHoldCredentials(entry.getValue()));
         }
-        return false;
+        if (value instanceof Iterable<?> elements) {
+            for (Object element : elements) {
+                if (mayHoldCredentials(element)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return value instanceof Object[] elements && Arrays.stream(elements).anyMatch(MicronautPropertiesSource::mayHoldCredentials);
     }
 
     /**
