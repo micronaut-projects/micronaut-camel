@@ -227,7 +227,8 @@ class CamelServiceIndexGeneratorTest {
 
         @Override
         public void registerServiceImplementation(Class<?> serviceType, String simpleServiceName) {
-            services.put(serviceType.getName(), simpleServiceName);
+            // as Micronaut AOT, which writes the service file with the package of the generated sources
+            services.put(serviceType.getName(), getPackageName() + "." + simpleServiceName);
         }
 
         @Override
