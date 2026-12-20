@@ -22,13 +22,17 @@ import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
 import org.apache.camel.TypeConversionException;
 import org.apache.camel.TypeConverter;
+import org.apache.camel.converter.stream.InputStreamCache;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -71,6 +75,87 @@ class JsonTypeConverterTest {
     @Test
     void failsForInvalidJson() {
         assertThrows(TypeConversionException.class, () -> converter().convertTo(Book.class, "{\"title\":"));
+    }
+
+    @Test
+    void skipsOnlyACompleteByteOrderMark() {
+        byte[] json = "{\"title\":\"Camel\",\"pages\":100}".getBytes(StandardCharsets.UTF_8);
+        byte[] withBom = concat(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}, json);
+        byte[] partialBom = concat(new byte[] {(byte) 0xEF}, json);
+
+        assertEquals(new Book("Camel", 100), converter().convertTo(Book.class, withBom));
+        assertEquals(new Book("Camel", 100), converter().convertTo(Book.class, new ByteArrayInputStream(withBom)));
+        assertEquals(new Book("Camel", 100), converter().convertTo(Book.class, "\uFEFF{\"title\":\"Camel\",\"pages\":100}"));
+        assertNull(converter().tryConvertTo(Book.class, partialBom));
+        assertNull(converter().tryConvertTo(Book.class, new ByteArrayInputStream(partialBom)));
+    }
+
+    @Test
+    void leavesStreamCachesReadable() throws Exception {
+        byte[] json = "{\"title\":\"Camel\",\"pages\":100}".getBytes(StandardCharsets.UTF_8);
+        InputStreamCache cache = new InputStreamCache(json);
+
+        assertEquals(new Book("Camel", 100), converter().convertTo(Book.class, cache));
+        assertArrayEquals(json, cache.readAllBytes(), "the cache is reset after the conversion");
+
+        cache.reset();
+        InputStreamCache xml = new InputStreamCache("<book/>".getBytes(StandardCharsets.UTF_8));
+        assertNull(converter().tryConvertTo(Book.class, xml));
+        assertEquals("<book/>", new String(xml.readAllBytes(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void readsOnlyStreamsItCanResetAndNeverClosesThem() {
+        byte[] json = "{\"title\":\"Camel\",\"pages\":100}".getBytes(StandardCharsets.UTF_8);
+        TrackingStream resettable = new TrackingStream(json, true);
+        TrackingStream oneShot = new TrackingStream(json, false);
+
+        assertEquals(new Book("Camel", 100), converter().convertTo(Book.class, resettable));
+        assertFalse(resettable.closed, "the body stream belongs to the caller");
+        assertNull(converter().tryConvertTo(Book.class, oneShot));
+        assertEquals(0, oneShot.position(), "a stream that cannot be reset is not read");
+    }
+
+    @Test
+    void convertsOnlySerdeableObjectsToMaps() {
+        assertNull(converter().tryConvertTo(Map.class, Size.LARGE));
+    }
+
+    private static byte[] concat(byte[] first, byte[] second) {
+        byte[] bytes = new byte[first.length + second.length];
+        System.arraycopy(first, 0, bytes, 0, first.length);
+        System.arraycopy(second, 0, bytes, first.length, second.length);
+        return bytes;
+    }
+
+    @Serdeable
+    public enum Size {
+        SMALL, LARGE
+    }
+
+    static final class TrackingStream extends ByteArrayInputStream {
+        private final boolean resettable;
+        boolean closed;
+
+        TrackingStream(byte[] bytes, boolean resettable) {
+            super(bytes);
+            this.resettable = resettable;
+        }
+
+        @Override
+        public boolean markSupported() {
+            return resettable;
+        }
+
+        int position() {
+            return pos;
+        }
+
+        @Override
+        public void close() throws IOException {
+            closed = true;
+            super.close();
+        }
     }
 
     @Serdeable

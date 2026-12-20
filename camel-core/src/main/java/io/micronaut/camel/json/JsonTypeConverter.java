@@ -20,14 +20,16 @@ import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.JsonMapper;
+import io.micronaut.json.tree.JsonNode;
 import org.apache.camel.Exchange;
+import org.apache.camel.StreamCache;
 import org.apache.camel.TypeConversionException;
 import org.apache.camel.support.TypeConverterSupport;
 import org.jspecify.annotations.Nullable;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -36,7 +38,11 @@ import java.util.Map;
  * ({@code @Serdeable} types) and JSON:
  *
  * <ul>
- *     <li>JSON objects in a {@code String}, {@code byte[]} or {@code InputStream} to a serializable type</li>
+ *     <li>JSON objects in a {@code String}, {@code byte[]} or {@code InputStream} to a serializable type: the
+ *     converter looks at the first character (after a UTF-8 byte order mark) first, and converts only JSON objects,
+ *     so the other converters can convert other content; it reads only streams that it can reset, such as Camel's
+ *     stream caches, peeks at most 8 KB, resets a stream cache after reading it, and never
+ *     closes the stream</li>
  *     <li>a serializable type to a JSON {@code String}, instead of its {@code toString()}</li>
  *     <li>a serializable type to a {@code Map}</li>
  * </ul>
@@ -51,6 +57,11 @@ final class JsonTypeConverter extends TypeConverterSupport {
 
     private static final String SERIALIZABLE = "io.micronaut.serde.annotation.Serdeable$Serializable";
     private static final String DESERIALIZABLE = "io.micronaut.serde.annotation.Serdeable$Deserializable";
+
+    // the bytes read to find the first character of a stream
+    private static final int PEEK_LIMIT = 8192;
+    // the byte order mark of UTF-8
+    private static final byte[] BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
     private final JsonMapper jsonMapper;
 
@@ -74,7 +85,9 @@ final class JsonTypeConverter extends TypeConverterSupport {
             }
             if (Map.class.isAssignableFrom(type) && type.isAssignableFrom(LinkedHashMap.class)) {
                 if (!(value instanceof Map<?, ?>) && isSerdeable(value.getClass(), SERIALIZABLE)) {
-                    return (T) jsonMapper.readValueFromTree(jsonMapper.writeValueToTree(value), Argument.mapOf(String.class, Object.class));
+                    JsonNode tree = jsonMapper.writeValueToTree(value);
+                    // a type written as a string or a number, such as an enum, is no map
+                    return tree.isObject() ? (T) jsonMapper.readValueFromTree(tree, Argument.mapOf(String.class, Object.class)) : null;
                 }
                 return null;
             }
@@ -82,18 +95,77 @@ final class JsonTypeConverter extends TypeConverterSupport {
                 return null;
             }
             if (value instanceof CharSequence text) {
-                return isJsonObject(text) ? jsonMapper.readValue(text.toString(), type) : null;
+                if (!isJsonObject(text)) {
+                    return null;
+                }
+                String json = text.toString();
+                return jsonMapper.readValue(json.charAt(0) == '\uFEFF' ? json.substring(1) : json, type);
             }
             if (value instanceof byte[] bytes) {
-                return isJsonObject(new String(bytes, StandardCharsets.UTF_8)) ? jsonMapper.readValue(bytes, type) : null;
+                return isJsonObject(bytes, bytes.length) ? jsonMapper.readValue(bytes, type) : null;
             }
             if (value instanceof InputStream in) {
-                return jsonMapper.readValue(in, type);
+                return readStream(in, type);
             }
             return null;
         } catch (IOException | RuntimeException e) {
             throw new TypeConversionException(value, type, e);
         }
+    }
+
+    /**
+     * Reads a JSON object from a stream that can be reset, without closing it. Other streams are left to the other
+     * converters, which could not read them any more.
+     */
+    private <T> @Nullable T readStream(InputStream in, Class<T> type) throws IOException {
+        if (in instanceof StreamCache cache) {
+            boolean object;
+            try {
+                object = startsWithObject(in);
+            } finally {
+                cache.reset();
+            }
+            if (!object) {
+                return null;
+            }
+            try {
+                return jsonMapper.readValue(new NonClosingInputStream(in), type);
+            } finally {
+                // the body stays readable
+                cache.reset();
+            }
+        }
+        if (!in.markSupported()) {
+            return null;
+        }
+        in.mark(PEEK_LIMIT);
+        boolean object;
+        try {
+            object = startsWithObject(in);
+        } finally {
+            in.reset();
+        }
+        return object ? jsonMapper.readValue(new NonClosingInputStream(in), type) : null;
+    }
+
+    private static boolean startsWithObject(InputStream in) throws IOException {
+        byte[] head = in.readNBytes(PEEK_LIMIT);
+        return isJsonObject(head, head.length);
+    }
+
+    /**
+     * Whether bytes hold a JSON object, from their first character after the whitespace and a complete UTF-8 byte
+     * order mark.
+     */
+    static boolean isJsonObject(byte[] bytes, int length) {
+        int start = length >= BOM.length && bytes[0] == BOM[0] && bytes[1] == BOM[1] && bytes[2] == BOM[2] ? BOM.length : 0;
+        for (int i = start; i < length; i++) {
+            byte b = bytes[i];
+            if (b != ' ' && b != '\t' && b != '\n' && b != '\r') {
+                return b == '{';
+            }
+        }
+        return false;
     }
 
     private static boolean isSerdeable(Class<?> type, String annotation) {
@@ -110,12 +182,27 @@ final class JsonTypeConverter extends TypeConverterSupport {
     }
 
     private static boolean isJsonObject(CharSequence text) {
-        for (int i = 0; i < text.length(); i++) {
+        for (int i = text.length() > 0 && text.charAt(0) == '\uFEFF' ? 1 : 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (!Character.isWhitespace(c)) {
                 return c == '{';
             }
         }
         return false;
+    }
+
+    /**
+     * A stream whose {@link #close()} leaves the stream it reads open, as the stream is the body of the exchange.
+     */
+    private static final class NonClosingInputStream extends FilterInputStream {
+
+        NonClosingInputStream(InputStream in) {
+            super(in);
+        }
+
+        @Override
+        public void close() {
+            // the caller closes the stream
+        }
     }
 }

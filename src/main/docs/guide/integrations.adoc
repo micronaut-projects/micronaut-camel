@@ -50,9 +50,9 @@ snippet::io.micronaut.camel.docs.integrations.IntegrationRoutes[tags="routes", i
 
 When a `JsonMapper` is present, Camel's type converter converts JSON to the types that Micronaut Serialization deserializes, and those types to JSON:
 
-* a JSON object in a `String`, `byte[]` or `InputStream` body to a `@Serdeable` type, for example with `convertBodyTo(Order.class)`, `getBody(Order.class)` or a bean method parameter
+* a JSON object in a `String`, `byte[]` or `InputStream` body to a `@Serdeable` type, for example with `convertBodyTo(Order.class)`, `getBody(Order.class)` or a bean method parameter. Only content whose first character, after a UTF-8 byte order mark, is `{` is converted, so other content, such as XML, is left to the other converters. Streams are read only when they can be reset, such as Camel's stream caches, which stay readable after the conversion, and they are not closed
 * a `@Serdeable` type to a JSON `String`, instead of the result of its `toString()` method
-* a `@Serdeable` type to a `Map`
+* a `@Serdeable` type written as a JSON object to a `Map`
 
 The converter is a fallback, so the type converters of Camel and of the application, such as `@Converter` methods, come first. Maps are converted to `@Serdeable` types by the Micronaut conversion service, as before, and conversions to other JDK types are left to Camel. Set `micronaut.camel.json.type-converter.enabled` to `false` to disable the converter.
 
