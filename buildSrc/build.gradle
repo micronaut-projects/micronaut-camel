@@ -10,4 +10,12 @@ repositories {
 dependencies {
     // provides the io.micronaut.build.internal.kotlin-ksp plugin of test-suite-kotlin
     implementation(providers.gradleProperty("micronaut-build-version").map { "io.micronaut.build.internal:micronaut-kotlin-build-plugins:${it}" }.get())
+
+    testImplementation(platform(libs.junit.build.bom))
+    testImplementation('org.junit.jupiter:junit-jupiter')
+    testRuntimeOnly('org.junit.platform:junit-platform-launcher')
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
 }

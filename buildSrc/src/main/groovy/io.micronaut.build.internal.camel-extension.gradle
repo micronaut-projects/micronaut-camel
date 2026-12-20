@@ -21,6 +21,8 @@ def generateSources = tasks.register('generateCamelExtensionSources', GenerateCa
     it.artifactId = artifactId
     packageName = extension.packageName as String
     title = extension.title as String
+    // the processor then reads the models of these extensions only, not the whole catalog
+    extensionNames = (extension.extensions as List<Map<String, Object>>).collect { it.name as String }.unique()
     outputDirectory = layout.buildDirectory.dir('generated/sources/camel-extension/java')
 }
 
