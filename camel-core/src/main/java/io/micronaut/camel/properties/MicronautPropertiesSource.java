@@ -49,7 +49,10 @@ import java.util.stream.Collectors;
  * <p>Camel resolves {@code {{name}}} placeholders through it, and camel-main reads every
  * {@code camel.*} option from it, so {@code camel.main.*}, {@code camel.component.*} and the other
  * Camel configuration groups can be set in any Micronaut property source. Loading the properties in
- * bulk returns the properties of the whole environment that the filter Camel passes accepts.</p>
+ * bulk with a filter returns the properties of the whole environment that the filter Camel passes
+ * accepts. Loading them without a filter, which only lists them, as Camel's developer console does,
+ * leaves out the properties that come from environment variables, which often hold credentials, as
+ * Camel's own properties component does.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -65,6 +68,11 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     private static final PropertiesLocation PROPERTIES_LOCATION = new PropertiesLocation(LOCATION);
     private static final String CAMEL_VARIABLE_PREFIX = "CAMEL_";
     private static final List<String> CAMEL_PLUGGABLE_PREFIXES = List.of("CAMEL_COMPONENT_", "CAMEL_DATAFORMAT_", "CAMEL_LANGUAGE_");
+    /**
+     * The indexed names of a property that is not a list. It is shared, so that the names of the
+     * properties that are not lists, such as those of environment variables, allocate nothing.
+     */
+    private static final List<String> NOT_INDEXED = List.of();
 
     private final Environment environment;
     private final Map<String, List<String>> variableNames = new ConcurrentHashMap<>();
@@ -98,15 +106,28 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return value;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The properties that only come from environment variables are left out: the values of the
+     * process environment are not listed in bulk, as they often hold credentials. They are still
+     * resolved by name, and loaded with a filter.</p>
+     *
+     * @return The properties of the property sources that are not environment variables
+     */
     @Override
     public Properties loadProperties() {
-        return loadProperties(name -> true);
+        return load(name -> true, false);
     }
 
     @Override
     public Properties loadProperties(Predicate<String> filter) {
+        return load(filter, true);
+    }
+
+    private Properties load(Predicate<String> filter, boolean includeVariables) {
         OrderedLocationProperties answer = new OrderedLocationProperties();
-        for (Map.Entry<String, List<String>> entry : propertyNames().entrySet()) {
+        for (Map.Entry<String, List<String>> entry : propertyNames(includeVariables).entrySet()) {
             // test the name first: reading a value resolves its placeholders, which may not resolve
             String name = entry.getKey();
             if (filter.test(name)) {
@@ -148,22 +169,25 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * names of the list it is, if any. The values are read from the environment, so the property
      * source that wins in Micronaut wins here too.
      *
+     * @param includeVariables Whether to include the names of environment variables
      * @return The property names
      */
-    private Map<String, List<String>> propertyNames() {
+    private Map<String, List<String>> propertyNames(boolean includeVariables) {
         Map<String, List<String>> names = new LinkedHashMap<>();
         Set<String> variables = new HashSet<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
-            if (propertySource.getConvention() == PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
-                addVariableNames(names, variables, propertySource);
-            } else {
+            if (propertySource.getConvention() != PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
                 for (String name : propertySource) {
                     addNames(names, name, propertySource.get(name));
                 }
+            } else if (includeVariables) {
+                addVariableNames(names, variables, propertySource);
             }
         }
-        // forget the variables a refreshed property source no longer has
-        variableNames.keySet().retainAll(variables);
+        if (includeVariables) {
+            // forget the variables a refreshed property source no longer has
+            variableNames.keySet().retainAll(variables);
+        }
         return names;
     }
 
@@ -178,10 +202,11 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         boolean processEnvironment = isProcessEnvironment(propertySource);
         for (String variable : propertySource) {
             // camel-main reads the CAMEL_* variables of the process environment itself
-            if (!processEnvironment || !variable.toUpperCase(Locale.US).startsWith(CAMEL_VARIABLE_PREFIX)) {
+            if (!processEnvironment || !isCamelVariable(variable)) {
                 variables.add(variable);
                 for (String name : variableNames.computeIfAbsent(variable, MicronautPropertiesSource::environmentVariableNames)) {
-                    names.computeIfAbsent(name, n -> new ArrayList<>());
+                    // the name of a variable is never indexed: no list is allocated for it
+                    names.putIfAbsent(name, NOT_INDEXED);
                 }
             }
         }
@@ -192,6 +217,10 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      */
     Set<String> cachedVariables() {
         return Set.copyOf(variableNames.keySet());
+    }
+
+    private static boolean isCamelVariable(String variable) {
+        return variable.regionMatches(true, 0, CAMEL_VARIABLE_PREFIX, 0, CAMEL_VARIABLE_PREFIX.length());
     }
 
     private static boolean isProcessEnvironment(PropertySource propertySource) {
@@ -208,9 +237,8 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * @return The property names
      */
     private static List<String> environmentVariableNames(String variable) {
-        String upperCase = variable.toUpperCase(Locale.US);
-        if (upperCase.startsWith(CAMEL_VARIABLE_PREFIX)) {
-            return List.copyOf(camelMainNames(upperCase));
+        if (isCamelVariable(variable)) {
+            return List.copyOf(camelMainNames(variable.toUpperCase(Locale.US)));
         }
         String name = variable.toLowerCase(Locale.ENGLISH);
         List<String> derived = List.of("");
@@ -258,10 +286,16 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             return;
         }
         String list = listName(name);
-        List<String> indexed = names.computeIfAbsent(list, n -> new ArrayList<>());
-        if (!list.equals(name)) {
-            indexed.add(name);
+        if (list.equals(name)) {
+            names.putIfAbsent(name, NOT_INDEXED);
+            return;
         }
+        List<String> indexed = names.get(list);
+        if (indexed == null || indexed == NOT_INDEXED) {
+            indexed = new ArrayList<>();
+            names.put(list, indexed);
+        }
+        indexed.add(name);
     }
 
     /**

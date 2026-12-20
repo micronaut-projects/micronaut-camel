@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -91,7 +92,7 @@ class MicronautPropertiesSourceTest {
             assertEquals("Hi", source.getProperty("greeting.prefix"));
 
             assertEquals(Map.of("greeting.prefix", "Hi"), source.loadProperties(key -> key.startsWith("greeting.")));
-            assertEquals("Hi", source.loadProperties().getProperty("greeting-prefix"));
+            assertEquals("Hi", source.loadProperties(key -> key.equals("greeting-prefix")).getProperty("greeting-prefix"));
             // the CAMEL_* variables get the names camel-main gives them, which know the option names
             Properties camel = source.loadProperties(key -> key.startsWith("camel.component.seda"));
             assertEquals(Map.of("camel.component.seda.queue-size", "7"), camel);
@@ -230,6 +231,51 @@ class MicronautPropertiesSourceTest {
             assertEquals(Map.of("greeting.names[0]", "Fred"), source.loadProperties(key -> key.equals("greeting.names[0]")));
             // a filter that accepts both names gets the list only, as camel-main cannot bind both
             assertEquals(Map.of("greeting.names", "Fred,Barney"), source.loadProperties(key -> key.startsWith("greeting.")));
+        }
+    }
+
+    @Test
+    void doesNotListThePropertiesOfEnvironmentVariables() {
+        PropertySource variables = variables("custom-env", Map.of(
+            "PAYMENTS_API_TOKEN", "s3cr3t",
+            "GREETING_PREFIX", "Hi"), 0);
+        PropertySource application = PropertySource.of("application", Map.of(
+            "greeting.prefix", "Hello",
+            "greeting.suffix", "!"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables, application).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            Properties listed = source.loadProperties();
+            assertFalse(listed.containsValue("s3cr3t"), "the variables are not listed");
+            assertFalse(listed.containsKey("payments.api.token"));
+            assertFalse(listed.containsKey("greeting-prefix"));
+            // a property of a file is listed, with the value that wins in the environment
+            String prefix = context.getEnvironment().getRequiredProperty("greeting.prefix", String.class);
+            assertEquals(prefix, listed.getProperty("greeting.prefix"));
+            assertEquals("!", listed.getProperty("greeting.suffix"));
+
+            // the variables are still resolved by name and loaded when a filter asks for them
+            assertEquals("s3cr3t", source.getProperty("payments.api.token"));
+            assertEquals(Map.of("payments.api.token", "s3cr3t"), source.loadProperties(key -> key.equals("payments.api.token")));
+        }
+    }
+
+    @Test
+    void loadsAListWhoseNameIsAlsoThatOfAnEnvironmentVariable() {
+        for (int order : new int[] {-1000, 1000}) {
+            PropertySource variables = variables("custom-env", Map.of("GREETING_NAMES", "Wilma,Betty"), order);
+            PropertySource application = PropertySource.of("application", Map.of(
+                "greeting.names[0]", "Fred",
+                "greeting.names[1]", "Barney"));
+            try (ApplicationContext context = ApplicationContext.builder().propertySources(variables, application).start()) {
+                MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+                // the list and its indexed names are kept whichever source comes first
+                Properties greeting = source.loadProperties(key -> key.startsWith("greeting."));
+                assertEquals(Set.of("greeting.names"), greeting.stringPropertyNames());
+                assertTrue(source.loadProperties(key -> key.equals("greeting.names[1]")).containsKey("greeting.names[1]")
+                    || context.getEnvironment().getProperty("greeting.names[1]", String.class).isEmpty());
+            }
         }
     }
 
