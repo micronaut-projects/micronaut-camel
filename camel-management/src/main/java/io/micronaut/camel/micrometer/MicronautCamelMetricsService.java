@@ -45,6 +45,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Camel metrics service that camel-main enables with {@code camel.metrics.enabled=true}, recording
@@ -267,9 +269,9 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
     }
 
     /**
-     * Returns whether route metrics are removed when routes are reloaded.
+     * Returns whether the message history meters of reloaded routes are removed when routes are reloaded.
      *
-     * @return Whether route metrics are removed when routes are reloaded
+     * @return Whether the message history meters of reloaded routes are removed
      */
     public boolean isClearOnReload() {
         return clearOnReload;
@@ -278,7 +280,8 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
     /**
      * Sets {@code camel.metrics.clear-on-reload}.
      *
-     * @param clearOnReload Whether to remove route metrics when routes are reloaded
+     * @param clearOnReload Whether to remove the message history meters of the reloaded routes, and of the
+     *                      routes the reload removed, when routes are reloaded
      */
     public void setClearOnReload(boolean clearOnReload) {
         this.clearOnReload = clearOnReload;
@@ -441,7 +444,7 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
                 new InstrumentedThreadPoolFactory(registry, context.getExecutorServiceManager().getThreadPoolFactory()));
         }
         if (clearOnReload) {
-            managementStrategy.addEventNotifier(new ClearOnReloadNotifier(registry, context.getName()));
+            managementStrategy.addEventNotifier(new ClearOnReloadNotifier(registry, context));
         }
     }
 
@@ -475,22 +478,30 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
     }
 
     /**
-     * Removes the route metrics of the Camel context, except the exchange counters, when Camel reloads
-     * routes. The meter registry is shared with the application and with other Camel contexts, so only the
-     * meters tagged with the context's name are removed.
+     * Removes the message history meters of the reloaded routes, and of the routes the reload removed, when
+     * Camel reloads routes, so that the timers of nodes that no longer exist do not remain. The message history
+     * registers its timers with each exchange, so they are registered again with the nodes of the new routes.
+     *
+     * <p>The other route meters are left as they are. The route policy removes the meters of a route when the
+     * route is removed and registers new ones when the route is added again, and both the route policy and the
+     * exchange event notifier keep the meters they registered, so a removed meter would no longer be exported
+     * while they still record into it. The meters are selected by the {@code kind} tag that Camel gives them,
+     * whatever the naming strategy, and by the name of the Camel context, as the meter registry is shared with
+     * the application and with other Camel contexts.</p>
      */
     static final class ClearOnReloadNotifier extends SimpleEventNotifierSupport {
 
         private final MeterRegistry registry;
-        private final String camelContextName;
+        private final CamelContext camelContext;
+        private final Set<String> reloadedRouteIds = ConcurrentHashMap.newKeySet();
 
         /**
-         * @param registry         The meter registry
-         * @param camelContextName The name of the Camel context whose route metrics are removed
+         * @param registry     The meter registry
+         * @param camelContext The Camel context whose reloaded routes are cleared
          */
-        ClearOnReloadNotifier(MeterRegistry registry, String camelContextName) {
+        ClearOnReloadNotifier(MeterRegistry registry, CamelContext camelContext) {
             this.registry = registry;
-            this.camelContextName = camelContextName;
+            this.camelContext = camelContext;
         }
 
         @Override
@@ -500,22 +511,28 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
 
         @Override
         public void notify(CamelEvent event) {
-            if (event instanceof CamelEvent.RouteReloadedEvent reloaded && reloaded.getIndex() >= reloaded.getTotal()) {
-                List<Meter> routeMeters = registry.getMeters().stream()
-                    .filter(this::isRouteMeter)
-                    .toList();
-                routeMeters.forEach(registry::remove);
+            if (event instanceof CamelEvent.RouteReloadedEvent reloaded) {
+                if (reloaded.getRoute() != null) {
+                    reloadedRouteIds.add(reloaded.getRoute().getRouteId());
+                }
+                if (reloaded.getIndex() >= reloaded.getTotal()) {
+                    // each reloaded route has its event, and the last one ends the reload
+                    Set<String> routeIds = Set.copyOf(reloadedRouteIds);
+                    reloadedRouteIds.clear();
+                    List<Meter> meters = registry.getMeters().stream()
+                        .filter(meter -> isClearedMeter(meter.getId(), routeIds))
+                        .toList();
+                    meters.forEach(registry::remove);
+                }
             }
         }
 
-        private boolean isRouteMeter(Meter meter) {
-            Meter.Id id = meter.getId();
-            String name = id.getName();
-            boolean camel = name.startsWith("camel_") || name.startsWith("camel.");
-            boolean exchanges = name.startsWith("camel.exchanges.") || name.startsWith("camel_exchanges_");
-            return camel && !exchanges
-                && id.getTag(MicrometerConstants.ROUTE_ID_TAG) != null
-                && camelContextName.equals(id.getTag(MicrometerConstants.CAMEL_CONTEXT_TAG));
+        private boolean isClearedMeter(Meter.Id id, Set<String> reloadedRoutes) {
+            String routeId = id.getTag(MicrometerConstants.ROUTE_ID_TAG);
+            return routeId != null
+                && MicrometerMessageHistoryNamingStrategy.MESSAGE_HISTORIES.test(id)
+                && camelContext.getName().equals(id.getTag(MicrometerConstants.CAMEL_CONTEXT_TAG))
+                && (reloadedRoutes.contains(routeId) || camelContext.getRoute(routeId) == null);
         }
     }
 }
