@@ -55,9 +55,17 @@ loadScripts(document, 'script');</script>
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/registry/CamelInternal.html" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a></div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/AutoStartupExclude.html" title="annotation interface in io.micronaut.camel.test">AutoStartupExclude</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Excludes routes from starting automatically.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/registry/CamelInternal.html" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Marks a bean that bootstraps Camel, which the Camel registry never returns.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/ExcludeRoutes.html" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Excludes route builders from the Camel context of the test.</div>
 </div>
 <div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/registry/MicronautBeanRepository.html" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
@@ -65,13 +73,33 @@ loadScripts(document, 'script');</script>
 </div>
 <div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">A Camel <code>LoadablePropertiesSource</code> backed by the Micronaut <code>Environment</code>.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/registry/MicronautRegistry.html" title="class in io.micronaut.camel.registry">MicronautRegistry</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/registry/MicronautRegistry.html" title="class in io.micronaut.camel.registry">MicronautRegistry</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">The Camel registry of a Micronaut application.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/MockEndpoints.html" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Replaces the endpoints of the routes under test with mock endpoints.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/MockEndpointsAndSkip.html" title="annotation interface in io.micronaut.camel.test">MockEndpointsAndSkip</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Like <a href="io/micronaut/camel/test/MockEndpoints.html" title="annotation interface in io.micronaut.camel.test"><code>MockEndpoints</code></a>, but a message sent to a matching endpoint only reaches the mock
+endpoint: the original endpoint is skipped.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/ShutdownTimeout.html" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Sets how long Camel waits for in-flight exchanges when the test application stops.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/UseAdviceWith.html" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Leaves the Camel context stopped when the application starts, so the test can change routes with
+<code>AdviceWith</code> before it starts the context itself with <code>camelContext.start()</code>.</div>
 </div>
 </div>
 </div>

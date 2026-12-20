@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"io.micronaut.camel.info"},{"l":"io.micronaut.camel.properties"},{"l":"io.micronaut.camel.registry"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"io.micronaut.camel.info"},{"l":"io.micronaut.camel.properties"},{"l":"io.micronaut.camel.registry"},{"l":"io.micronaut.camel.test"}];updateSearchResults();

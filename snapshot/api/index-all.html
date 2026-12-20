@@ -49,12 +49,26 @@ loadScripts(document, 'script');</script>
 <div class="header">
 <h1>Index</h1>
 </div>
-<a href="#I:C">C</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:R">R</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a>
+<a href="#I:A">A</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a>
+<h2 class="title" id="I:A">A</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/test/AutoStartupExclude.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">AutoStartupExclude</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Excludes routes from starting automatically.</div>
+</dd>
+</dl>
 <h2 class="title" id="I:C">C</h2>
 <dl class="index">
 <dt><a href="io/micronaut/camel/registry/CamelInternal.html" class="type-name-link" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a> - Annotation Interface in <a href="io/micronaut/camel/registry/package-summary.html">io.micronaut.camel.registry</a></dt>
 <dd>
 <div class="block">Marks a bean that bootstraps Camel, which the Camel registry never returns.</div>
+</dd>
+</dl>
+<h2 class="title" id="I:E">E</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/test/ExcludeRoutes.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Excludes route builders from the Camel context of the test.</div>
 </dd>
 </dl>
 <h2 class="title" id="I:F">F</h2>
@@ -90,6 +104,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Exposes the Micronaut bean context as a Camel registry.</div>
 </dd>
+<dt><a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a> - package io.micronaut.camel.test</dt>
+<dd>
+<div class="block">Testing support for Camel routes in Micronaut tests.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:L">L</h2>
 <dl class="index">
@@ -117,6 +135,10 @@ loadScripts(document, 'script');</script>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelCoreModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelTestModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" class="type-name-link" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a> - Class in <a href="io/micronaut/camel/properties/package-summary.html">io.micronaut.camel.properties</a></dt>
 <dd>
 <div class="block">A Camel <code>LoadablePropertiesSource</code> backed by the Micronaut <code>Environment</code>.</div>
@@ -129,13 +151,57 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="io/micronaut/camel/registry/MicronautRegistry.html#%3Cinit%3E(io.micronaut.camel.registry.MicronautBeanRepository)" class="member-name-link">MicronautRegistry(MicronautBeanRepository)</a> - Constructor for class io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/MicronautRegistry.html" title="class in io.micronaut.camel.registry">MicronautRegistry</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/test/MockEndpoints.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Replaces the endpoints of the routes under test with mock endpoints.</div>
+</dd>
+<dt><a href="io/micronaut/camel/test/MockEndpointsAndSkip.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">MockEndpointsAndSkip</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Like <a href="io/micronaut/camel/test/MockEndpoints.html" title="annotation interface in io.micronaut.camel.test"><code>MockEndpoints</code></a>, but a message sent to a matching endpoint only reaches the mock
+endpoint: the original endpoint is skipped.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:R">R</h2>
 <dl class="index">
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#reloadProperties(java.lang.String)" class="member-name-link">reloadProperties(String)</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
 <dd>&nbsp;</dd>
 </dl>
-<a href="#I:C">C</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:R">R</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a></main>
+<h2 class="title" id="I:S">S</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/test/ShutdownTimeout.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Sets how long Camel waits for in-flight exchanges when the test application stops.</div>
+</dd>
+</dl>
+<h2 class="title" id="I:T">T</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/test/ShutdownTimeout.html#timeUnit()" class="member-name-link">timeUnit()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/ShutdownTimeout.html" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a></dt>
+<dd>&nbsp;</dd>
+</dl>
+<h2 class="title" id="I:U">U</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/test/UseAdviceWith.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Leaves the Camel context stopped when the application starts, so the test can change routes with
+<code>AdviceWith</code> before it starts the context itself with <code>camelContext.start()</code>.</div>
+</dd>
+</dl>
+<h2 class="title" id="I:V">V</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/test/AutoStartupExclude.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/AutoStartupExclude.html" title="annotation interface in io.micronaut.camel.test">AutoStartupExclude</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/test/ExcludeRoutes.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/ExcludeRoutes.html" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/test/MockEndpoints.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/MockEndpoints.html" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/test/MockEndpointsAndSkip.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/MockEndpointsAndSkip.html" title="annotation interface in io.micronaut.camel.test">MockEndpointsAndSkip</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/test/ShutdownTimeout.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/ShutdownTimeout.html" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/test/UseAdviceWith.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/UseAdviceWith.html" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a></dt>
+<dd>&nbsp;</dd>
+</dl>
+<a href="#I:A">A</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a></main>
 </div>
 </body>
 </html>
