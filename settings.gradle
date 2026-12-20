@@ -29,6 +29,7 @@ include 'camel-bom'
 include 'camel-components'
 include 'camel-core'
 include 'camel-http'
+include 'camel-management'
 include 'camel-processor'
 include 'camel-test'
 
