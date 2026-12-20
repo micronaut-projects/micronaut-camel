@@ -15,11 +15,7 @@
  */
 package io.micronaut.camel.kafka;
 
-import io.micronaut.camel.requires.RequiresCamelKafka;
 import io.micronaut.configuration.kafka.config.KafkaDefaultConfiguration;
-import io.micronaut.context.annotation.Requires;
-import io.micronaut.core.util.StringUtils;
-import jakarta.inject.Singleton;
 import org.apache.camel.component.kafka.DefaultKafkaClientFactory;
 import org.apache.camel.component.kafka.KafkaClientFactory;
 import org.apache.camel.component.kafka.KafkaConfiguration;
@@ -27,51 +23,69 @@ import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.producer.Producer;
 
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * The Camel {@link KafkaClientFactory} of an application that uses Micronaut Kafka. It adds the
- * common client properties of Micronaut Kafka ({@code kafka.*}, such as {@code security.protocol},
- * {@code sasl.*} and {@code ssl.*}) to the configuration of the Kafka producers and consumers Camel
- * creates.
+ * The Camel {@link KafkaClientFactory} of a Kafka component that connects to the brokers of Micronaut
+ * Kafka. It adds the common client properties of Micronaut Kafka ({@code kafka.*}, such as
+ * {@code security.protocol}, {@code sasl.*} and {@code ssl.*}) to the configuration of the Kafka
+ * producers and consumers Camel creates.
  *
- * <p>Camel options that are configured, on the component or on an endpoint, take precedence: a
- * Micronaut property only replaces a value that Camel left unset or at its default. The properties of
- * Micronaut's own consumers and producers ({@code kafka.consumers.*} and {@code kafka.producers.*})
- * are not used.</p>
+ * <p>The properties describe how to connect to Micronaut's cluster, so they are only added to a
+ * client whose {@code bootstrap.servers} are the {@code kafka.bootstrap.servers} of Micronaut Kafka:
+ * an endpoint that sets other {@code brokers} gets none of them.</p>
  *
- * <p>Camel autowires the factory into the Kafka component, so it is not used when the component's
- * {@code kafkaClientFactory} option is set or when the application defines another
- * {@link KafkaClientFactory} bean. Set {@code micronaut.camel.kafka.enabled} to {@code false} to
- * disable it.</p>
+ * <p>Camel options take precedence: a Micronaut property is added where Camel leaves the client
+ * property unset. The security properties, {@code security.protocol}, {@code sasl.*} and
+ * {@code ssl.*}, also replace the value Camel uses by default, unless the corresponding Camel option
+ * is set, on the component or on the endpoint, even to that same value. The properties of Micronaut's
+ * own consumers and producers ({@code kafka.consumers.*} and {@code kafka.producers.*}) are not
+ * used.</p>
+ *
+ * <p>{@link KafkaComponentCustomizer} gives a factory to each Kafka component whose brokers it sets
+ * from Micronaut Kafka.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
-@Singleton
-@RequiresCamelKafka
-@Requires(classes = {KafkaClientFactory.class, KafkaDefaultConfiguration.class})
-@Requires(beans = KafkaDefaultConfiguration.class)
-@Requires(missingBeans = KafkaClientFactory.class)
-@Requires(property = MicronautKafkaClientFactory.ENABLED, notEquals = StringUtils.FALSE)
-public class MicronautKafkaClientFactory extends DefaultKafkaClientFactory {
+public final class MicronautKafkaClientFactory extends DefaultKafkaClientFactory {
 
     /**
-     * The property that disables the integration with Micronaut Kafka when {@code false}.
+     * The Camel options whose name is not the client property in camel case.
      */
-    public static final String ENABLED = "micronaut.camel.kafka.enabled";
+    private static final Map<String, String> CAMEL_OPTIONS = Map.of(
+        "ssl.endpoint.identification.algorithm", "sslEndpointAlgorithm",
+        "sasl.kerberos.kinit.cmd", "kerberosInitCmd",
+        "sasl.kerberos.min.time.before.relogin", "kerberosBeforeReloginMinTime",
+        "sasl.kerberos.ticket.renew.jitter", "kerberosRenewJitter",
+        "sasl.kerberos.ticket.renew.window.factor", "kerberosRenewWindowFactor",
+        "sasl.kerberos.principal.to.local.rules", "kerberosPrincipalToLocalRules"
+    );
+    private static final String ADDITIONAL_PROPERTIES = "additionalProperties.";
 
+    private final Set<String> bootstrapServers;
     private final Properties clientProperties;
+    private final Set<String> setByCamel;
     private final Properties producerDefaults;
     private final Properties consumerDefaults;
 
     /**
-     * @param configuration The default configuration of Micronaut Kafka
+     * @param bootstrapServers The bootstrap servers of Micronaut Kafka
+     * @param clientProperties The client properties of Micronaut Kafka
+     * @param setByCamel       The client properties whose Camel option is set
      */
-    public MicronautKafkaClientFactory(KafkaDefaultConfiguration configuration) {
-        this.clientProperties = clientProperties(configuration);
+    MicronautKafkaClientFactory(String bootstrapServers, Properties clientProperties, Set<String> setByCamel) {
+        this.bootstrapServers = servers(bootstrapServers);
+        this.clientProperties = clientProperties;
+        this.setByCamel = Set.copyOf(setByCamel);
         KafkaConfiguration defaults = new KafkaConfiguration();
         this.producerDefaults = defaults.createProducerProperties();
         this.consumerDefaults = defaults.createConsumerProperties();
@@ -97,29 +111,66 @@ public class MicronautKafkaClientFactory extends DefaultKafkaClientFactory {
     }
 
     /**
+     * @param options The options of an endpoint, such as {@code securityProtocol}
+     * @return The factory of the endpoint, which also leaves the client properties of these options
+     */
+    MicronautKafkaClientFactory withEndpointOptions(Collection<String> options) {
+        Set<String> normalized = options.stream().map(MicronautKafkaClientFactory::normalize).collect(Collectors.toSet());
+        Set<String> set = new HashSet<>(setByCamel);
+        for (String key : clientProperties.stringPropertyNames()) {
+            if (options.contains(ADDITIONAL_PROPERTIES + key)
+                || Arrays.stream(camelOptions(key)).map(MicronautKafkaClientFactory::normalize).anyMatch(normalized::contains)) {
+                set.add(key);
+            }
+        }
+        return set.equals(setByCamel) ? this : new MicronautKafkaClientFactory(String.join(",", bootstrapServers), clientProperties, set);
+    }
+
+    /**
      * Adds the client properties of Micronaut Kafka to the properties of a Camel client.
      *
      * @param camelProperties The properties of the client, from the Camel options
      * @param camelDefaults   The properties Camel uses when no option is set
      * @return The merged properties
      */
-    protected Properties merge(Properties camelProperties, Properties camelDefaults) {
+    Properties merge(Properties camelProperties, Properties camelDefaults) {
         Properties merged = new Properties();
         merged.putAll(camelProperties);
+        if (!bootstrapServers.equals(servers(camelProperties.get(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG)))) {
+            // another cluster, whose security settings are not Micronaut's
+            return merged;
+        }
         for (Map.Entry<Object, Object> entry : clientProperties.entrySet()) {
-            Object key = entry.getKey();
+            String key = entry.getKey().toString();
             Object camelValue = camelProperties.get(key);
-            boolean camelDefault = camelValue != null
-                && !CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG.equals(key)
-                && Objects.equals(String.valueOf(camelValue), String.valueOf(camelDefaults.get(key)));
-            if (camelValue == null || camelDefault) {
+            if (camelValue == null || replacesDefault(key, camelValue, camelDefaults)) {
                 merged.put(key, entry.getValue());
             }
         }
         return merged;
     }
 
-    private static Properties clientProperties(KafkaDefaultConfiguration configuration) {
+    /**
+     * @param key A Kafka client property, such as {@code security.protocol}
+     * @return The names of the Camel options that set it, such as {@code securityProtocol}
+     */
+    static String[] camelOptions(String key) {
+        String[] words = key.split("\\.");
+        StringBuilder option = new StringBuilder(words[0]);
+        for (int i = 1; i < words.length; i++) {
+            if (!words[i].isEmpty()) {
+                option.append(Character.toUpperCase(words[i].charAt(0))).append(words[i].substring(1));
+            }
+        }
+        String alias = CAMEL_OPTIONS.get(key);
+        return alias == null ? new String[] {option.toString()} : new String[] {option.toString(), alias};
+    }
+
+    /**
+     * @param configuration The default configuration of Micronaut Kafka
+     * @return Its Kafka client properties
+     */
+    static Properties clientProperties(KafkaDefaultConfiguration configuration) {
         Properties properties = new Properties();
         configuration.getConfig().forEach((key, value) -> {
             if (isClientProperty(key.toString())) {
@@ -129,6 +180,16 @@ public class MicronautKafkaClientFactory extends DefaultKafkaClientFactory {
         return properties;
     }
 
+    private boolean replacesDefault(String key, Object camelValue, Properties camelDefaults) {
+        return isSecurityProperty(key)
+            && !setByCamel.contains(key)
+            && Objects.equals(String.valueOf(camelValue), String.valueOf(camelDefaults.get(key)));
+    }
+
+    private static boolean isSecurityProperty(String key) {
+        return key.equals(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG) || key.startsWith("sasl.") || key.startsWith("ssl.");
+    }
+
     private static boolean isClientProperty(String key) {
         // Kafka client properties are lower case words separated by dots, whereas the settings of
         // Micronaut Kafka itself, such as health-timeout, are hyphenated or start with a known prefix
@@ -136,5 +197,20 @@ public class MicronautKafkaClientFactory extends DefaultKafkaClientFactory {
             && !key.equals("enabled")
             && !key.startsWith("health.")
             && !key.startsWith("topics");
+    }
+
+    private static Set<String> servers(Object servers) {
+        if (servers == null) {
+            return Set.of();
+        }
+        return Arrays.stream(servers.toString().split(","))
+            .map(String::trim)
+            .filter(server -> !server.isEmpty())
+            .map(server -> server.toLowerCase(Locale.ROOT))
+            .collect(Collectors.toSet());
+    }
+
+    private static String normalize(String option) {
+        return option.replace("-", "").toLowerCase(Locale.ROOT);
     }
 }

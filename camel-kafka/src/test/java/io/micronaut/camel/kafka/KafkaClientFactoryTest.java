@@ -40,9 +40,6 @@ class KafkaClientFactoryTest {
     @Inject
     CamelContext camelContext;
 
-    @Inject
-    MicronautKafkaClientFactory clientFactory;
-
     @Test
     void theComponentUsesTheBrokersAndClientFactoryOfMicronautKafka() {
         KafkaComponent component = camelContext.getComponent("kafka", KafkaComponent.class);
@@ -53,7 +50,7 @@ class KafkaClientFactoryTest {
 
     @Test
     void onlyKafkaClientPropertiesAreAdded() {
-        Properties properties = clientFactory.getClientProperties();
+        Properties properties = clientFactory().getClientProperties();
         assertEquals("SASL_PLAINTEXT", properties.getProperty("security.protocol"));
         assertFalse(properties.containsKey("health-timeout"));
     }
@@ -61,17 +58,23 @@ class KafkaClientFactoryTest {
     @Test
     void micronautPropertiesReplaceCamelDefaultsOnly() {
         KafkaConfiguration defaults = new KafkaConfiguration();
-        Properties merged = clientFactory.merge(defaults.createProducerProperties(), defaults.createProducerProperties());
+        Properties camel = defaults.createProducerProperties();
+        camel.put("bootstrap.servers", "micronaut:9092");
+        Properties merged = clientFactory().merge(camel, defaults.createProducerProperties());
         assertEquals("SASL_PLAINTEXT", merged.getProperty("security.protocol"));
         assertEquals("PLAIN", merged.getProperty("sasl.mechanism"));
 
         KafkaConfiguration configured = new KafkaConfiguration();
         configured.setSecurityProtocol("SSL");
-        configured.setBrokers("camel:9092");
-        Properties camel = configured.createProducerProperties();
-        camel.put("bootstrap.servers", "camel:9092");
-        merged = clientFactory.merge(camel, defaults.createProducerProperties());
+        camel = configured.createProducerProperties();
+        camel.put("bootstrap.servers", "micronaut:9092");
+        merged = clientFactory().merge(camel, defaults.createProducerProperties());
         assertEquals("SSL", merged.getProperty("security.protocol"));
-        assertEquals("camel:9092", merged.getProperty("bootstrap.servers"));
+        assertEquals("micronaut:9092", merged.getProperty("bootstrap.servers"));
+    }
+
+    private MicronautKafkaClientFactory clientFactory() {
+        return assertInstanceOf(MicronautKafkaClientFactory.class,
+            camelContext.getComponent("kafka", KafkaComponent.class).getKafkaClientFactory());
     }
 }
