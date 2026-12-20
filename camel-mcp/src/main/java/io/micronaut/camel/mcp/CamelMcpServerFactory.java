@@ -29,6 +29,7 @@ import org.apache.camel.component.mcp.server.McpServerConfiguration;
 import org.apache.camel.component.mcp.server.McpServerEngine;
 import org.apache.camel.main.HttpServerConfigurationProperties;
 import org.apache.camel.main.McpServerFactory;
+import org.apache.camel.spi.ExecutorServiceManager;
 
 /**
  * Exposes Camel {@code ai-tool} routes as tools of the Micronaut MCP server, when micronaut-mcp's server and
@@ -73,6 +74,11 @@ final class CamelMcpServerFactory {
     }
 
     private static Service newMcpServer(CamelContext camelContext, HttpServerConfigurationProperties properties) {
+        // the bridge runs the routes of the tools on a thread pool of its own: with the context of the MCP request
+        ExecutorServiceManager executors = camelContext.getExecutorServiceManager();
+        if (!(executors.getThreadPoolFactory() instanceof ToolCallThreadPoolFactory)) {
+            executors.setThreadPoolFactory(new ToolCallThreadPoolFactory(executors.getThreadPoolFactory()));
+        }
         McpServerConfiguration configuration = new McpServerConfiguration();
         configuration.setTags(properties.getMcpTags());
         configuration.setToolTimeout(properties.getMcpToolTimeout());

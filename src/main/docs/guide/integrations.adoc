@@ -191,7 +191,9 @@ snippet::io.micronaut.camel.docs.integrations.WeatherTools[tags="routes", indent
 <1> The tool is exposed because its tag, `weather`, is selected. Its parameters describe its input schema.
 <2> The arguments of a call are message headers, and the body is the result of the call.
 
-The tools of stopped routes are removed from the server. The synchronous and reactive servers of the HTTP and STDIO transports are supported.
+The tools of stopped routes are removed from the server, and all the tools of Camel when the Camel context stops. The synchronous and reactive servers of the HTTP and STDIO transports are supported; the tools capability advertises list change notifications only for the STDIO transport, as the stateless server of the HTTP transport cannot send them.
+
+The route of a tool runs with the propagated context of the MCP request, so with Micronaut Security, its HTTP request and authentication are those of the request of the MCP client: an intercept URL map can protect the MCP endpoint, and `MicronautSecurityAuthorizationPolicy` the route of a tool. A route that fails returns an error result with a generic message, without the message of the exception.
 
 === Cloud and AI clients
 

@@ -16,6 +16,8 @@
 package io.micronaut.camel.mcp;
 
 import io.micronaut.context.BeanContext;
+import io.micronaut.core.async.propagation.ReactorPropagation;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -37,7 +39,11 @@ import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -45,6 +51,10 @@ import java.util.function.Function;
  * {@code camel.server.mcp-tags} as tools of the Micronaut MCP server, the role of camel-spring-boot's
  * {@code SpringAiMcpServerEngine}. It adds the tools to the MCP server bean of micronaut-mcp: the stateless
  * server of the HTTP transport, or the server of the STDIO transport, synchronous or reactive.
+ *
+ * <p>A tool call runs with the {@link PropagatedContext} of the MCP request, such as the HTTP request and its
+ * authentication, so that the authorization policies of the route apply. A call that fails is an error result
+ * with a generic message. The tools are removed from the server when the engine stops.</p>
  *
  * <p>The Micronaut MCP server owns the serving configuration ({@code micronaut.mcp.server.*}): the
  * {@code camel.server.mcp-path} and {@code camel.server.mcp-server-name} options do not apply.</p>
@@ -60,8 +70,16 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
         {"type": "object", "properties": {}, "additionalProperties": false}
         """;
 
+    private static final String EXECUTION_ERROR = "Tool execution failed";
+
+    /**
+     * The longest time to wait for a reactive MCP server to add or remove a tool.
+     */
+    private static final Duration OPERATION_TIMEOUT = Duration.ofSeconds(30);
+
     private final BeanContext beanContext;
     private final McpJsonMapper jsonMapper;
+    private final Set<String> tools = ConcurrentHashMap.newKeySet();
     private @Nullable CamelContext camelContext;
     private volatile @Nullable ToolServer server;
 
@@ -95,30 +113,58 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
     }
 
     @Override
+    protected void doStop() throws Exception {
+        ToolServer current = server;
+        if (current != null) {
+            for (String name : Set.copyOf(tools)) {
+                removeQuietly(current, name);
+            }
+        }
+        tools.clear();
+    }
+
+    @Override
     public void toolAdded(McpServerTool tool) {
+        String schema = tool.inputSchemaJson();
         McpSchema.Tool.Builder builder = McpSchema.Tool.builder()
             .name(tool.name())
             .description(tool.description())
-            .inputSchema(jsonMapper, tool.inputSchemaJson() != null ? tool.inputSchemaJson() : EMPTY_OBJECT_SCHEMA);
+            .inputSchema(jsonMapper, schema == null || schema.isBlank() ? EMPTY_OBJECT_SCHEMA : schema);
         applyAnnotations(builder, tool.annotations());
         server().add(builder.build(), arguments -> call(tool, arguments));
+        tools.add(tool.name());
         LOG.debug("MCP tool added: {}", tool.name());
     }
 
     @Override
     public void toolRemoved(String toolName) {
+        tools.remove(toolName);
+        removeQuietly(server(), toolName);
+    }
+
+    private static void removeQuietly(ToolServer server, String toolName) {
         try {
-            server().remove(toolName);
+            server.remove(toolName);
             LOG.debug("MCP tool removed: {}", toolName);
         } catch (Exception e) {
-            LOG.debug("Failed to remove MCP tool {}: {}", toolName, e.getMessage());
+            LOG.warn("Failed to remove MCP tool {}: {}", toolName, e.getMessage(), e);
         }
     }
 
     private static McpSchema.CallToolResult call(McpServerTool tool, @Nullable Map<String, Object> arguments) {
-        McpToolCallResult result = tool.handler().call(arguments != null ? arguments : Map.of());
+        McpToolCallResult result;
+        try {
+            result = tool.handler().call(arguments != null ? arguments : Map.of());
+        } catch (Exception e) {
+            // the message of an exception may reveal internals to the client
+            LOG.warn("MCP tool {} failed", tool.name(), e);
+            return McpSchema.CallToolResult.builder().addTextContent(EXECUTION_ERROR).isError(true).build();
+        }
+        if (result == null) {
+            return McpSchema.CallToolResult.builder().addTextContent(EXECUTION_ERROR).isError(true).build();
+        }
         return McpSchema.CallToolResult.builder()
-            .addTextContent(result.text())
+            .addTextContent(result.text() != null ? result.text() : "")
             .isError(result.isError())
             .build();
     }
@@ -154,24 +200,30 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
             McpStatelessAsyncServer s = statelessAsync.get();
             return new ToolServer(
                 (tool, handler) -> s.addTool(McpStatelessServerFeatures.AsyncToolSpecification.builder()
-                    .tool(tool).callHandler((context, request) -> blocking(handler, request)).build()).block(),
-                name -> s.removeTool(name).block());
+                    .tool(tool).callHandler((context, request) -> blocking(handler, request)).build()).block(OPERATION_TIMEOUT),
+                name -> s.removeTool(name).block(OPERATION_TIMEOUT));
         }
         var async = beanContext.findBean(McpAsyncServer.class);
         if (async.isPresent()) {
             McpAsyncServer s = async.get();
             return new ToolServer(
                 (tool, handler) -> s.addTool(McpServerFeatures.AsyncToolSpecification.builder()
-                    .tool(tool).callHandler((exchange, request) -> blocking(handler, request)).build()).block(),
-                name -> s.removeTool(name).block());
+                    .tool(tool).callHandler((exchange, request) -> blocking(handler, request)).build()).block(OPERATION_TIMEOUT),
+                name -> s.removeTool(name).block(OPERATION_TIMEOUT));
         }
         throw new IllegalStateException("No Micronaut MCP server: add micronaut-mcp-server-java-sdk and enable micronaut.mcp.server");
     }
 
     private static Mono<McpSchema.CallToolResult> blocking(Function<@Nullable Map<String, Object>, McpSchema.CallToolResult> handler,
                                                            McpSchema.CallToolRequest request) {
-        // Camel runs the route of the tool on the calling thread, until the tool timeout
-        return Mono.fromCallable(() -> handler.apply(request.arguments())).subscribeOn(Schedulers.boundedElastic());
+        PropagatedContext caller = PropagatedContext.getOrEmpty();
+        // Camel runs the route of the tool on the calling thread, until the tool timeout: not on an event loop, and
+        // with the propagated context of the request, from the Reactor context or the thread that called the handler
+        return Mono.deferContextual(view -> {
+            PropagatedContext context = ReactorPropagation.findPropagatedContext(view).orElse(caller);
+            return Mono.fromCallable(() -> context.propagate(() -> handler.apply(request.arguments())))
+                .subscribeOn(Schedulers.boundedElastic());
+        });
     }
 
     /**
@@ -202,7 +254,7 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
      * @param adder   Adds a tool with its handler
      * @param remover Removes a tool by name
      */
-    private record ToolServer(ToolAdder adder, java.util.function.Consumer<String> remover) {
+    private record ToolServer(ToolAdder adder, Consumer<String> remover) {
 
         void add(McpSchema.Tool tool, Function<@Nullable Map<String, Object>, McpSchema.CallToolResult> handler) {
             adder.add(tool, handler);
