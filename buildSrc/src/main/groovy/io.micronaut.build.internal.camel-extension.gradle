@@ -5,6 +5,7 @@
  */
 import io.micronaut.build.camel.GenerateCamelExtensionSources
 import io.micronaut.build.camel.JavadocWithoutFonts
+import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {
     id 'io.micronaut.build.internal.camel-module'
@@ -40,10 +41,9 @@ if (artifactId == 'camel-rocketmq') {
     }
 }
 
-def mn = versionCatalogs.named('mn')
-
 dependencies {
-    annotationProcessor(mn.findLibrary('micronaut-inject-java').get())
+    // the version catalogs of the project are not registered yet when the settings plugin applies this plugin
+    annotationProcessor(provider { project.extensions.getByType(VersionCatalogsExtension).named('mn').findLibrary('micronaut-inject-java').get().get() })
     annotationProcessor(project(':micronaut-camel-processor'))
 
     api(project(':micronaut-camel-core'))
