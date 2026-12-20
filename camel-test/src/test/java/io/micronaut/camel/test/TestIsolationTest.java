@@ -172,8 +172,10 @@ class TestIsolationTest {
     }
 
     /**
-     * Fails the start of Camel after the listener of {@link UseAdviceWith} has set Camel's no-start
-     * option, and before it restores the option once the context is left stopped.
+     * Fails the start of Camel while the listener of {@link UseAdviceWith} has Camel's no-start option
+     * set. The option is checked before and after the context starts, so that the start fails whichever
+     * order camel-main calls the listeners in: after the listener of the test annotations sets the
+     * option, or before it restores the option.
      */
     @Singleton
     @Requires(property = "camel.test.routes", value = "failing-start")
@@ -181,7 +183,16 @@ class TestIsolationTest {
         static final AtomicBoolean SAW_NO_START = new AtomicBoolean();
 
         @Override
+        public void beforeStart(BaseMainSupport main) {
+            failIfLeftStopped();
+        }
+
+        @Override
         public void afterStart(BaseMainSupport main) {
+            failIfLeftStopped();
+        }
+
+        private static void failIfLeftStopped() {
             if (DefaultCamelContext.isNoStart()) {
                 SAW_NO_START.set(true);
                 throw new IllegalStateException("Camel failed to start");
