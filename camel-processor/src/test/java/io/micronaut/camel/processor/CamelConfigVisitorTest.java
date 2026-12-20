@@ -191,6 +191,29 @@ class CamelConfigVisitorTest {
         assertEquals(List.of(), fieldNames(requirement));
     }
 
+    @Test
+    void optionNamesOfTheSamePropertyGenerateItOnce(@TempDir Path output) throws Exception {
+        ComponentModel model = new ComponentModel();
+        model.setName("collisions");
+        model.setTitle("Collisions");
+        model.setGroupId("org.apache.camel");
+        model.setArtifactId("camel-collisions");
+        model.addComponentOption(option("class", "The class", null));
+        model.addComponentOption(option("foo-bar", "Dashed", null));
+        model.addComponentOption(option("fooBar", "Camel case", null));
+        model.addComponentOption(option("Enabled", "Enabled option", null));
+
+        Class<?> configuration = compile(output, ConfigurationGenerator.extensionConfiguration("test", CamelKind.COMPONENT, model,
+            visitorContext()));
+
+        assertEquals(List.of("optionClass", "optionFooBar", "Enabled"), fieldNames(configuration));
+        assertEquals(String.class, configuration.getMethod("getClassOption").getReturnType());
+        configuration.getMethod("setClass", String.class);
+        configuration.getMethod("setFooBar", String.class);
+        assertEquals("foo-bar", ConfigurationGenerator.propertyName("fooBar"));
+        assertEquals("foo-bar", ConfigurationGenerator.propertyName("foo-bar"));
+    }
+
     private static ComponentModel.ComponentOptionModel option(String name, String description, String defaultValue) {
         ComponentModel.ComponentOptionModel option = new ComponentModel.ComponentOptionModel();
         option.setName(name);

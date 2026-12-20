@@ -76,13 +76,13 @@ final class ConfigurationGenerator {
         }
         configurationProperties(builder, prefix);
 
-        Set<String> names = new HashSet<>();
+        Set<String> properties = new HashSet<>();
         for (BaseOptionModel option : kind.options(model)) {
-            if (names.add(option.getName())) {
+            if (option.getName() != null && properties.add(propertyName(option.getName()))) {
                 addOption(builder, option.getName(), option);
             }
         }
-        if (names.add("enabled")) {
+        if (properties.add(propertyName("enabled"))) {
             addProperty(builder, "enabled", TypeDef.of(Boolean.class),
                 "Whether Camel applies the options under " + Names.code(prefix) + ".", "true", false);
         }
@@ -96,10 +96,10 @@ final class ConfigurationGenerator {
             .addJavadoc("The " + Names.code(group) + " options of Camel. " + Names.javadoc(description)
                 + "\n\n<p>Camel applies these options when it starts.</p>");
         configurationProperties(builder, prefix);
-        Set<String> names = new HashSet<>();
+        Set<String> properties = new HashSet<>();
         for (MainModel.MainOptionModel option : options) {
             String name = option.getName().substring(group.length() + 1);
-            if (names.add(name)) {
+            if (properties.add(propertyName(name))) {
                 addOption(builder, name, option);
             }
         }
@@ -135,10 +135,38 @@ final class ConfigurationGenerator {
         addProperty(builder, name, type, doc.toString(), defaultValue, option.isDeprecated());
     }
 
+    /**
+     * @param name The name of a Camel option, relative to the prefix of the class
+     * @return The suffix of its accessor methods, such as {@code FooBar} for {@code foo-bar} or {@code fooBar}
+     */
+    static String accessor(String name) {
+        return Names.typeName(NameUtils.capitalize(name));
+    }
+
+    /**
+     * Camel options whose names map to the same accessor methods, such as {@code foo-bar} and
+     * {@code fooBar}, are the same Micronaut property: the class has the first of them only.
+     *
+     * @param name The name of a Camel option, relative to the prefix of the class
+     * @return The name of the Micronaut property of the option, in kebab case
+     */
+    static String propertyName(String name) {
+        return NameUtils.hyphenate(NameUtils.decapitalize(accessor(name)), true);
+    }
+
+    /**
+     * @param accessor The suffix of the accessor methods of an option
+     * @return The name of the getter: {@code getClassOption} for an option named {@code class}, since
+     * {@code getClass()} is final in {@link Object}
+     */
+    static String getterName(String accessor) {
+        return "Class".equals(accessor) ? "getClassOption" : "get" + accessor;
+    }
+
     private static void addProperty(ClassDef.ClassDefBuilder builder, String name, TypeDef type, String doc,
                                     @Nullable String defaultValue, boolean deprecated) {
-        String fieldName = SourceVersion.isKeyword(name) || !SourceVersion.isIdentifier(name) ? "option" + Names.typeName(name) : name;
-        String accessor = Names.typeName(NameUtils.capitalize(name));
+        String accessor = accessor(name);
+        String fieldName = SourceVersion.isKeyword(name) || !SourceVersion.isIdentifier(name) ? "option" + accessor : name;
         String fullDoc = defaultValue != null ? doc + " Default: " + Names.code(defaultValue) + "." : doc;
 
         FieldDef field = FieldDef.builder(fieldName, type)
@@ -147,7 +175,7 @@ final class ConfigurationGenerator {
             .build();
         builder.addField(field);
 
-        MethodDef.MethodDefBuilder getter = MethodDef.builder("get" + accessor)
+        MethodDef.MethodDefBuilder getter = MethodDef.builder(getterName(accessor))
             .addModifiers(Modifier.PUBLIC)
             .addAnnotation(NULLABLE)
             .addJavadoc(fullDoc + "\n\n@return The value, or {@code null} when it is not set");
