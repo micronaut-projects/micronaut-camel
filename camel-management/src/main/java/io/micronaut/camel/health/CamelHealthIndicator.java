@@ -25,10 +25,8 @@ import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.health.HealthCheck;
-import org.apache.camel.health.HealthCheckHelper;
 import org.apache.camel.impl.health.DefaultHealthCheckRegistry;
 
-import java.util.Collection;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -65,7 +63,7 @@ final class CamelHealthIndicator extends AbstractCamelHealthIndicator {
     }
 
     @Override
-    Collection<HealthCheck.Result> invoke(CamelContext camelContext) {
-        return HealthCheckHelper.invokeReadiness(camelContext);
+    HealthCheck.Kind kind() {
+        return HealthCheck.Kind.READINESS;
     }
 }
