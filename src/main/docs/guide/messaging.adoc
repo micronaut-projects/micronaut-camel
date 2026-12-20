@@ -100,13 +100,13 @@ Micronaut JMS registers two `ConnectionFactory` beans per broker, the factory of
 |Property |Effect
 
 |`micronaut.camel.jms.connection-factory`
-|The name of the connection factory to use when there are several brokers, such as `activeMqArtemisConnectionFactory`
+|The name of the connection factory to use when there are several brokers, such as `activeMqArtemisConnectionFactory`; for the `amqp` component, the name of the Qpid JMS connection factory to use when there are several
 
 |`micronaut.camel.jms.pooled`
 |`true` to use the connection pool of Micronaut JMS instead
 |===
 
-The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. `micronaut-camel-sjms` and `micronaut-camel-amqp` depend on `micronaut-camel-jms`, which selects the connection factory for all three, so the `micronaut.camel.jms.*` properties apply to them too. The `amqp` component needs an AMQP 1.0 connection factory, so it is given the Qpid JMS `JmsConnectionFactory` bean of the application, if there is exactly one, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
+The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. `micronaut-camel-sjms` and `micronaut-camel-amqp` depend on `micronaut-camel-jms`, which selects the connection factory for all three, so the `micronaut.camel.jms.*` properties apply to them too. The `amqp` component needs an AMQP 1.0 connection factory, so it is given a Qpid JMS `JmsConnectionFactory` bean of the application: the one named by `micronaut.camel.jms.connection-factory`, if there is one with that name, otherwise the only one, or the primary one among several, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
 
 === RabbitMQ
 

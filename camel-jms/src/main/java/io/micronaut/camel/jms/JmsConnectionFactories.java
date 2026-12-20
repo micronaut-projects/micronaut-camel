@@ -21,6 +21,7 @@ import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.jms.pool.JMSConnectionPool;
 import jakarta.inject.Singleton;
 import jakarta.jms.ConnectionFactory;
@@ -82,13 +83,19 @@ public final class JmsConnectionFactories {
     }
 
     /**
-     * Selects the only connection factory of a type, or the primary one when there are several.
+     * Selects a connection factory of a type, such as the Qpid JMS factory of the AMQP component: the
+     * one named by {@code micronaut.camel.jms.connection-factory}, when it is set and there is a
+     * factory of the type with that name, otherwise the only factory of the type, or the primary one
+     * when there are several.
      *
      * @param type The type of connection factory
      * @param <T>  The type of connection factory
      * @return The connection factory, or {@code null} when none or several match
      */
     public <T extends ConnectionFactory> @Nullable T select(Class<T> type) {
+        if (name != null && !beanContext.getBeanDefinitions(type, Qualifiers.byName(name)).isEmpty()) {
+            return BeanProviders.findSingle(beanContext, type, name, definition -> true).orElse(null);
+        }
         return BeanProviders.findSingle(beanContext, type).orElse(null);
     }
 }
