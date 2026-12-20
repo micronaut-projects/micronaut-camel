@@ -40,7 +40,7 @@ snippet::io.micronaut.camel.docs.jsonschema.OrderRoutes[tags="contract", indent=
 
 <1> Camel converts the JSON body to an `Order`, with the <<integrations, JSON type converter>>, then validates it against the schema of `Order`.
 
-The validators validate a `String` or other JSON body as is, and an instance of the type as the JSON it is serialized to. They use the validator of https://micronaut-projects.github.io/micronaut-json-schema/latest/guide/#validation[Micronaut JSON Schema] when the application has it, and fail with a `JsonSchemaValidationException`, whose `getErrors()` lists the errors:
+The validators validate a `String` or other JSON body as is, and an instance of the type as the JSON it is serialized to. A stream body stays readable for the rest of the route: a stream cache is reset after it is read, and another stream is replaced with the JSON read from it. They use the validator of https://micronaut-projects.github.io/micronaut-json-schema/latest/guide/#validation[Micronaut JSON Schema] when the application has it, and fail with a `JsonSchemaValidationException`, whose `getErrors()` lists the errors:
 
 dependency:io.micronaut.jsonschema:micronaut-json-schema-validation[]
 

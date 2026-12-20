@@ -26,11 +26,19 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
+import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
+import org.apache.camel.ValidationException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.jsonvalidator.JsonValidationException;
 import org.apache.camel.component.mock.MockEndpoint;
+import org.apache.camel.converter.stream.InputStreamCache;
+import org.apache.camel.spi.DataType;
+import org.apache.camel.spi.Validator;
+import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -65,6 +73,31 @@ class JsonValidatorEndpointValidatorTest {
         JsonValidationException validation = assertInstanceOf(JsonValidationException.class, e.getCause());
         // the errors of the nested type too, whose schema is referenced by the schema of the shipment
         assertEquals(3, validation.getNumberOfErrors(), validation.getMessage());
+    }
+
+    @Test
+    void keepsAStreamCacheBodyReadable() throws Exception {
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getIn().setBody(new InputStreamCache(VALID.getBytes(StandardCharsets.UTF_8)));
+
+        validator.validate(exchange.getIn(), new DataType(Shipment.class));
+
+        assertEquals(VALID, exchange.getIn().getBody(String.class));
+    }
+
+    @Test
+    void stopsWithoutLeavingAProducer() throws Exception {
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getIn().setBody(VALID);
+        validator.validate(exchange.getIn(), new DataType(Shipment.class));
+
+        validator.stop();
+        validator.start();
+
+        exchange.getIn().setBody("{\"id\":\"S1\"}");
+        assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
     }
 
     @JsonSchema

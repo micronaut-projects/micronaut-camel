@@ -26,13 +26,19 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
+import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
+import org.apache.camel.converter.stream.InputStreamCache;
+import org.apache.camel.spi.DataType;
 import org.apache.camel.spi.Resource;
+import org.apache.camel.spi.Validator;
+import org.apache.camel.support.DefaultExchange;
 import org.apache.camel.support.PluginHelper;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -86,6 +92,30 @@ class JsonSchemaValidatorsTest {
             }
         }
         assertFalse(PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:Unknown").exists());
+    }
+
+    @Test
+    void keepsAStreamCacheBodyReadable() throws Exception {
+        String json = "{\"id\":\"S3\",\"weight\":4}";
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getIn().setBody(new InputStreamCache(json.getBytes(StandardCharsets.UTF_8)));
+
+        validator.validate(exchange.getIn(), new DataType(Shipment.class));
+
+        assertEquals(json, exchange.getIn().getBody(String.class));
+    }
+
+    @Test
+    void replacesAStreamBodyWithItsJson() throws Exception {
+        String json = "{\"id\":\"S4\",\"weight\":5}";
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getIn().setBody(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+
+        validator.validate(exchange.getIn(), new DataType(Shipment.class));
+
+        assertEquals(json, exchange.getIn().getBody(String.class));
     }
 
     @Test

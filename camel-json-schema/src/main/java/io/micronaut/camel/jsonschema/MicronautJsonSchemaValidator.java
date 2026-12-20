@@ -64,7 +64,7 @@ final class MicronautJsonSchemaValidator extends Validator {
         }
         Set<? extends ValidationMessage> messages;
         try {
-            Object value = type.isInstance(body) ? body : message.getMandatoryBody(String.class);
+            Object value = type.isInstance(body) ? body : JsonBodies.json(message);
             messages = schema == null ? validator.validate(value, type) : validator.validate(value, schema);
         } catch (IOException | RuntimeException | InvalidPayloadException e) {
             throw new ValidationException("JSON schema validation of " + type.getName() + " failed: " + e.getMessage(),

@@ -22,6 +22,7 @@ import org.apache.camel.Producer;
 import org.apache.camel.ValidationException;
 import org.apache.camel.spi.DataType;
 import org.apache.camel.spi.Validator;
+import org.apache.camel.support.DefaultExchange;
 import org.apache.camel.support.service.ServiceHelper;
 import org.jspecify.annotations.Nullable;
 
@@ -59,21 +60,24 @@ final class JsonValidatorEndpointValidator extends Validator {
         if (message.getBody() == null) {
             throw new ValidationException(exchange, "No body to validate against the JSON schema of " + type.getName());
         }
-        Exchange copy = exchange.copy();
+        // an exchange of its own, with the JSON only: the message validated may be the out message of the
+        // exchange, and a copy of the exchange would share the position of a stream cache body
+        Exchange validation = new DefaultExchange(exchange.getContext());
         try {
             // a type instance becomes JSON with the JSON type converter of Micronaut Camel
-            copy.getIn().setBody(message.getMandatoryBody(String.class));
-            producer().process(copy);
+            validation.getIn().setBody(JsonBodies.json(message));
+            producer().process(validation);
         } catch (ValidationException e) {
             throw e;
         } catch (Exception e) {
             throw new ValidationException("JSON schema validation of " + type.getName() + " failed: " + e.getMessage(), exchange, e);
         }
-        if (copy.getException() instanceof ValidationException e) {
+        Exception failure = validation.getException();
+        if (failure instanceof ValidationException e) {
             throw e;
-        } else if (copy.getException() != null) {
-            throw new ValidationException("JSON schema validation of " + type.getName() + " failed: " + copy.getException().getMessage(),
-                exchange, copy.getException());
+        } else if (failure != null) {
+            throw new ValidationException("JSON schema validation of " + type.getName() + " failed: " + failure.getMessage(),
+                exchange, failure);
         }
     }
 
@@ -98,7 +102,15 @@ final class JsonValidatorEndpointValidator extends Validator {
 
     @Override
     protected void doStop() throws Exception {
-        ServiceHelper.stopService(producer);
-        producer = null;
+        // under the lock of the creation of the producer, so that a validation running meanwhile does not
+        // leave a started producer behind
+        lock.lock();
+        try {
+            Producer stopped = producer;
+            producer = null;
+            ServiceHelper.stopService(stopped);
+        } finally {
+            lock.unlock();
+        }
     }
 }
