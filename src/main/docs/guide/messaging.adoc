@@ -27,7 +27,7 @@ Each integration is a module, `micronaut-camel-<component>`, which adds the Came
 |`spring-rabbitmq`
 |`micronaut-camel-spring-rabbitmq`
 |Micronaut RabbitMQ
-|`connectionFactory` and `amqpAdmin`, Spring AMQP beans created from `+rabbitmq.*+`
+|`connectionFactory`, a Spring AMQP connection factory created from `+rabbitmq.*+`
 |`micronaut.camel.rabbitmq.enabled`
 
 |`nats`
@@ -125,7 +125,7 @@ rabbitmq:
   password: guest
 ----
 
-For each connection of Micronaut RabbitMQ, Micronaut Camel creates a Spring AMQP `CachingConnectionFactory` and a `RabbitAdmin`, which the component autowires as its `connectionFactory` and `amqpAdmin`. Spring AMQP recovers connections itself, so the automatic recovery of the RabbitMQ client is disabled for these connections only. An application that defines its own Spring AMQP connection factory marks it `@Primary`, or disables the integration.
+For each connection of Micronaut RabbitMQ, Micronaut Camel creates a Spring AMQP `CachingConnectionFactory`, which the component autowires as its `connectionFactory`. Spring AMQP recovers connections itself, so the automatic recovery of the RabbitMQ client is disabled for these connections only. An application that defines its own Spring AMQP connection factory marks it `@Primary`, or disables the integration. No `amqpAdmin` is created: Camel declares exchanges, queues and bindings with the connection factory of each endpoint, so on the broker that the endpoint uses.
 
 === NATS
 

@@ -23,22 +23,24 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.rabbitmq.connect.RabbitConnectionFactoryConfig;
-import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.amqp.rabbit.core.RabbitAdmin;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Creates the Spring AMQP {@link ConnectionFactory} and {@link AmqpAdmin} that the Camel Spring
- * RabbitMQ component ({@code camel-spring-rabbitmq}) autowires, from the connection configuration of
- * Micronaut RabbitMQ ({@code rabbitmq.*}).
+ * Creates the Spring AMQP {@link ConnectionFactory} that the Camel Spring RabbitMQ component
+ * ({@code camel-spring-rabbitmq}) autowires, from the connection configuration of Micronaut RabbitMQ
+ * ({@code rabbitmq.*}).
  *
- * <p>There is a connection factory, and an admin, per connection of Micronaut RabbitMQ, named after
- * it. An application that defines its own Spring AMQP connection factory marks it {@code @Primary},
- * so that Camel autowires it, or sets {@code micronaut.camel.rabbitmq.enabled} to {@code false}.</p>
+ * <p>There is a connection factory per connection of Micronaut RabbitMQ, named after it. An
+ * application that defines its own Spring AMQP connection factory marks it {@code @Primary}, so that
+ * Camel autowires it, or sets {@code micronaut.camel.rabbitmq.enabled} to {@code false}.</p>
+ *
+ * <p>No {@code AmqpAdmin} bean is created: without one, Camel declares exchanges, queues and bindings
+ * with a {@code RabbitAdmin} of the connection factory of each endpoint, so they are declared on the
+ * broker the endpoint uses, whichever connection factory it has.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -74,19 +76,21 @@ final class SpringRabbitFactory {
     }
 
     /**
-     * The admin with which Camel declares exchanges, queues and bindings.
-     *
-     * @param connectionFactory The connection factory
-     * @return The admin
+     * @param addresses The addresses of the brokers
+     * @return The addresses in the format of Spring AMQP, {@code host:port} separated by commas, with
+     * IPv6 hosts in brackets
      */
-    @EachBean(CachingConnectionFactory.class)
-    RabbitAdmin springRabbitAdmin(CachingConnectionFactory connectionFactory) {
-        return new RabbitAdmin(connectionFactory);
+    static String format(List<Address> addresses) {
+        return addresses.stream()
+            .map(SpringRabbitFactory::format)
+            .collect(Collectors.joining(","));
     }
 
-    private static String format(List<Address> addresses) {
-        return addresses.stream()
-            .map(address -> address.getPort() < 0 ? address.getHost() : address.getHost() + ':' + address.getPort())
-            .collect(Collectors.joining(","));
+    private static String format(Address address) {
+        String host = address.getHost();
+        if (host.indexOf(':') >= 0 && !host.startsWith("[")) {
+            host = '[' + host + ']';
+        }
+        return address.getPort() < 0 ? host : host + ':' + address.getPort();
     }
 }

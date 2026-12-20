@@ -33,7 +33,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
-import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 import java.util.Map;
@@ -41,6 +40,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest
@@ -87,7 +87,8 @@ class SpringRabbitBridgeTest implements TestPropertyProvider {
     void routesUseTheConnectionOfMicronautRabbitmq() throws Exception {
         SpringRabbitMQComponent component = camelContext.getComponent("spring-rabbitmq", SpringRabbitMQComponent.class);
         CachingConnectionFactory connectionFactory = assertInstanceOf(CachingConnectionFactory.class, component.getConnectionFactory());
-        assertInstanceOf(RabbitAdmin.class, component.getAmqpAdmin());
+        // Camel declares the queue with an admin of the endpoint's connection factory
+        assertNull(component.getAmqpAdmin());
         assertEquals(rabbit.getAmqpPort(), connectionFactory.getPort());
         assertFalse(connectionFactory.getRabbitConnectionFactory().isAutomaticRecoveryEnabled());
         // the configuration of Micronaut RabbitMQ is left unchanged
