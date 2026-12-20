@@ -20,6 +20,8 @@ import io.micronaut.context.BeanProvider;
 import io.micronaut.context.event.ShutdownEvent;
 import io.micronaut.context.event.StartupEvent;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.annotation.Order;
+import io.micronaut.core.order.Ordered;
 import io.micronaut.runtime.event.annotation.EventListener;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
@@ -49,11 +51,13 @@ final class CamelLifecycle {
     }
 
     /**
-     * Adds the routes and starts Camel.
+     * Adds the routes and starts Camel. It runs before the other startup listeners, so that they
+     * can send messages to the routes.
      *
      * @param event The startup event
      */
     @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     void onStartup(StartupEvent event) {
         // create the context bean first, so beans collected as routes can inject it
         camelContext.get();
@@ -65,11 +69,14 @@ final class CamelLifecycle {
     }
 
     /**
-     * Stops Camel before the beans it uses are destroyed.
+     * Stops Camel before the beans it uses are destroyed. It runs before the other shutdown
+     * listeners, so that the routes are stopped, and their in-flight exchanges completed, before
+     * those listeners release what the routes use.
      *
      * @param event The shutdown event
      */
     @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     void onShutdown(ShutdownEvent event) {
         main.shutdownCamel();
     }

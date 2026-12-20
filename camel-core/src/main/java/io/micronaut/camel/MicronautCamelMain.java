@@ -19,6 +19,8 @@ import io.micronaut.core.annotation.Internal;
 import org.apache.camel.CamelContext;
 import org.apache.camel.main.SimpleMain;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Bootstraps Camel inside a Micronaut application with camel-main.
  *
@@ -32,6 +34,7 @@ import org.apache.camel.main.SimpleMain;
 @Internal
 final class MicronautCamelMain extends SimpleMain {
 
+    private final AtomicBoolean shutdown = new AtomicBoolean();
     private volatile boolean routesEnabled;
 
     /**
@@ -59,9 +62,13 @@ final class MicronautCamelMain extends SimpleMain {
     }
 
     /**
-     * Stops Camel and releases its resources.
+     * Stops Camel and releases its resources. Only the first call does: Camel is stopped when the
+     * application shuts down and again when this bean is destroyed.
      */
     void shutdownCamel() {
+        if (!shutdown.compareAndSet(false, true)) {
+            return;
+        }
         try {
             stop();
         } finally {
