@@ -16,13 +16,17 @@
 package io.micronaut.camel.event;
 
 import io.micronaut.camel.registry.CamelInternal;
-import io.micronaut.context.BeanProvider;
 import io.micronaut.context.event.ApplicationEventListener;
 import io.micronaut.core.annotation.Internal;
 import jakarta.inject.Singleton;
 
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
+
 /**
- * Forwards the application events to the consumers of the {@code micronaut-event} component.
+ * Forwards the application events to the started consumers of the {@code micronaut-event} component.
+ * It holds the consumers itself, so that an application event does not create the component when no
+ * route uses it.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -32,14 +36,26 @@ import jakarta.inject.Singleton;
 @Internal
 final class MicronautEventDispatcher implements ApplicationEventListener<Object> {
 
-    private final BeanProvider<MicronautEventComponent> component;
-
-    MicronautEventDispatcher(BeanProvider<MicronautEventComponent> component) {
-        this.component = component;
-    }
+    private final Set<MicronautEventConsumer> consumers = new CopyOnWriteArraySet<>();
 
     @Override
     public void onApplicationEvent(Object event) {
-        component.get().dispatch(event);
+        for (MicronautEventConsumer consumer : consumers) {
+            consumer.onEvent(event);
+        }
+    }
+
+    /**
+     * @param consumer A consumer to deliver the application events to
+     */
+    void register(MicronautEventConsumer consumer) {
+        consumers.add(consumer);
+    }
+
+    /**
+     * @param consumer A consumer to no longer deliver the application events to
+     */
+    void unregister(MicronautEventConsumer consumer) {
+        consumers.remove(consumer);
     }
 }

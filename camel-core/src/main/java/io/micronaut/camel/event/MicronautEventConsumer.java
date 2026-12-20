@@ -17,16 +17,17 @@ package io.micronaut.camel.event;
 
 import org.apache.camel.Exchange;
 import org.apache.camel.Processor;
+import org.apache.camel.Suspendable;
 import org.apache.camel.support.DefaultConsumer;
 
 /**
  * Receives the Micronaut application events of the type of its endpoint, on the thread that
- * publishes them.
+ * publishes them. A suspended consumer, like a stopped one, receives no events.
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
-final class MicronautEventConsumer extends DefaultConsumer {
+final class MicronautEventConsumer extends DefaultConsumer implements Suspendable {
 
     MicronautEventConsumer(MicronautEventEndpoint endpoint, Processor processor) {
         super(endpoint, processor);
@@ -40,29 +41,48 @@ final class MicronautEventConsumer extends DefaultConsumer {
     @Override
     protected void doStart() throws Exception {
         super.doStart();
-        getEndpoint().getComponent().register(this);
+        dispatcher().register(this);
     }
 
     @Override
     protected void doStop() throws Exception {
-        getEndpoint().getComponent().unregister(this);
+        dispatcher().unregister(this);
         super.doStop();
     }
 
+    @Override
+    protected void doSuspend() throws Exception {
+        dispatcher().unregister(this);
+        super.doSuspend();
+    }
+
+    @Override
+    protected void doResume() throws Exception {
+        super.doResume();
+        dispatcher().register(this);
+    }
+
     void onEvent(Object event) {
-        if (!getEndpoint().getEventType().isInstance(event)) {
+        if (isSuspendingOrSuspended() || !getEndpoint().getEventType().isInstance(event)) {
             return;
         }
         Exchange exchange = createExchange(false);
-        exchange.getMessage().setBody(event);
         try {
-            getProcessor().process(exchange);
-        } catch (Exception e) {
-            exchange.setException(e);
+            exchange.getMessage().setBody(event);
+            try {
+                getProcessor().process(exchange);
+            } catch (Exception e) {
+                exchange.setException(e);
+            }
+            if (exchange.getException() != null) {
+                getExceptionHandler().handleException("Error processing the application event " + event, exchange, exchange.getException());
+            }
+        } finally {
+            releaseExchange(exchange, false);
         }
-        if (exchange.getException() != null) {
-            getExceptionHandler().handleException("Error processing the application event " + event, exchange, exchange.getException());
-        }
-        releaseExchange(exchange, false);
+    }
+
+    private MicronautEventDispatcher dispatcher() {
+        return getEndpoint().getComponent().dispatcher();
     }
 }
