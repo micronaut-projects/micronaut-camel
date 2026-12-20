@@ -50,13 +50,17 @@ final class CamelTestAnnotations extends MainListenerSupport {
 
     private static final Logger LOG = LoggerFactory.getLogger(CamelTestAnnotations.class);
     private static final int DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 10;
+    private static final String SHUTDOWN_TIMEOUT = "camel.main.shutdown-timeout";
+    private static final String SHUTDOWN_TIMEOUT_CAMEL_CASE = "camel.main.shutdownTimeout";
 
+    private final Environment environment;
     private final Class<?> testClass;
 
     /**
      * @param environment The environment
      */
     CamelTestAnnotations(Environment environment) {
+        this.environment = environment;
         this.testClass = environment.getRequiredProperty(ACTIVE_TEST_CLASS, Class.class);
     }
 
@@ -122,12 +126,26 @@ final class CamelTestAnnotations extends MainListenerSupport {
             configured == null || configured.isBlank() ? excluded : configured + "," + excluded);
     }
 
+    /**
+     * Sets the shutdown timeout of the test: the one of its {@link ShutdownTimeout} annotation, else
+     * the {@code camel.main.shutdown-timeout} the application configures, else 10 seconds.
+     *
+     * @param camelContext The Camel context
+     */
     private void applyShutdownTimeout(CamelContext camelContext) {
         ShutdownTimeout shutdownTimeout = testClass.getAnnotation(ShutdownTimeout.class);
+        if (shutdownTimeout == null && isShutdownTimeoutConfigured()) {
+            // camel-main has applied it already
+            return;
+        }
         int timeout = shutdownTimeout != null ? shutdownTimeout.value() : DEFAULT_SHUTDOWN_TIMEOUT_SECONDS;
         TimeUnit unit = shutdownTimeout != null ? shutdownTimeout.timeUnit() : TimeUnit.SECONDS;
         camelContext.getShutdownStrategy().setTimeout(timeout);
         camelContext.getShutdownStrategy().setTimeUnit(unit);
+    }
+
+    private boolean isShutdownTimeoutConfigured() {
+        return environment.containsProperty(SHUTDOWN_TIMEOUT) || environment.containsProperty(SHUTDOWN_TIMEOUT_CAMEL_CASE);
     }
 
     private void mock(CamelContext camelContext, String pattern, boolean skip) {

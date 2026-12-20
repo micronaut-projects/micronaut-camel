@@ -90,6 +90,36 @@ class TestIsolationTest {
         }
     }
 
+    @Test
+    void theConfiguredShutdownTimeoutIsKept() {
+        try (ApplicationContext context = run(PlainTest.class, "orders", Map.of("camel.main.shutdown-timeout", 3))) {
+            assertShutdownTimeout(context, 3, TimeUnit.SECONDS);
+        }
+        try (ApplicationContext context = run(PlainTest.class, "orders", Map.of("camel.main.shutdownTimeout", 4))) {
+            assertShutdownTimeout(context, 4, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void theShutdownTimeoutOfTheTestWinsOverTheConfiguredOne() {
+        try (ApplicationContext context = run(TimedTest.class, "orders", Map.of("camel.main.shutdown-timeout", 3))) {
+            assertShutdownTimeout(context, 500, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    @Test
+    void theShutdownTimeoutOfATestIsTenSecondsByDefault() {
+        try (ApplicationContext context = run(PlainTest.class, "orders")) {
+            assertShutdownTimeout(context, 10, TimeUnit.SECONDS);
+        }
+    }
+
+    private static void assertShutdownTimeout(ApplicationContext context, long timeout, TimeUnit unit) {
+        CamelContext camelContext = context.getBean(CamelContext.class);
+        assertEquals(timeout, camelContext.getShutdownStrategy().getTimeout());
+        assertEquals(unit, camelContext.getShutdownStrategy().getTimeUnit());
+    }
+
     private static ApplicationContext run(Class<?> testClass, String routes) {
         return run(testClass, routes, Map.of());
     }
@@ -108,6 +138,10 @@ class TestIsolationTest {
 
     @UseAdviceWith
     static final class AdvisedTest {
+    }
+
+    @ShutdownTimeout(value = 500, timeUnit = TimeUnit.MILLISECONDS)
+    static final class TimedTest {
     }
 
     static final class PlainTest {

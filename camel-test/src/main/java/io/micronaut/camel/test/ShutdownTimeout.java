@@ -26,6 +26,9 @@ import java.util.concurrent.TimeUnit;
 /**
  * Sets how long Camel waits for in-flight exchanges when the test application stops.
  *
+ * <p>Without it, a test uses the {@code camel.main.shutdown-timeout} its application configures, or
+ * else 10 seconds.</p>
+ *
  * @author Graeme Rocher
  * @since 1.0.0
  */
