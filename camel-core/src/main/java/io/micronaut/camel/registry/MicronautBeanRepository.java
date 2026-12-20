@@ -66,20 +66,22 @@ public final class MicronautBeanRepository implements BeanRepository {
 
     @Override
     public @Nullable Object lookupByName(String name) {
-        return definitionByName(name).map(this::getBean).orElse(null);
+        return definitionByName(name)
+            .or(() -> definitionByCollisionName(name))
+            .map(this::getBean)
+            .orElse(null);
     }
 
     @Override
     public <T> @Nullable T lookupByNameAndType(String name, Class<T> type) {
-        Optional<BeanDefinition<?>> definition = definitionByName(name);
-        if (definition.isPresent() && type.isAssignableFrom(definition.get().getBeanType())) {
-            return type.cast(getBean(definition.get()));
+        Optional<BeanDefinition<T>> definition = select(candidates(type, name), name);
+        if (definition.isPresent()) {
+            return getBean(definition.get());
         }
-        Collection<BeanDefinition<T>> candidates = candidates(type, name);
-        if (candidates.size() == 1) {
-            return getBean(candidates.iterator().next());
-        }
-        return null;
+        return definitionByCollisionName(name)
+            .filter(d -> type.isAssignableFrom(d.getBeanType()))
+            .<T>map(this::getBean)
+            .orElse(null);
     }
 
     /**
@@ -87,8 +89,9 @@ public final class MicronautBeanRepository implements BeanRepository {
      *
      * <p>Every bean of the type is returned, even when several beans have the same name, such as two
      * beans of the same type produced by unnamed {@code @Factory} methods. Such a name is kept by the
-     * bean {@link #lookupByName(String)} returns for it, if any, and the other beans get the name
-     * followed by {@code #} and a number.</p>
+     * bean {@link #lookupByNameAndType(String, Class)} returns for it, if any, and the other beans
+     * get the name followed by {@code #} and a number. Both lookups by name find a bean by that name
+     * too.</p>
      */
     @Override
     public <T> Map<String, T> findByTypeWithName(Class<T> type) {
@@ -105,21 +108,11 @@ public final class MicronautBeanRepository implements BeanRepository {
                 continue;
             }
             // as for a lookup by name, an explicit qualifier wins over a match on the class name
-            List<BeanDefinition<T>> qualified = sameName.stream()
-                .filter(d -> qualifiedName(d).filter(name::equals).isPresent())
-                .toList();
-            @Nullable BeanDefinition<T> owner = qualified.size() == 1 ? qualified.get(0) : null;
-            int index = 1;
+            @Nullable BeanDefinition<T> owner = select(sameName, name).orElse(null);
+            Map<BeanDefinition<?>, String> collisionNames = collisionNames(name);
             for (BeanDefinition<T> definition : sameName) {
-                if (definition == owner) {
-                    beans.put(name, getBean(definition));
-                } else {
-                    String unique;
-                    do {
-                        unique = name + '#' + index++;
-                    } while (byName.containsKey(unique) || beans.containsKey(unique));
-                    beans.put(unique, getBean(definition));
-                }
+                String unique = definition == owner ? name : collisionNames.get(definition);
+                beans.put(unique != null ? unique : name, getBean(definition));
             }
         }
         return beans;
@@ -181,15 +174,82 @@ public final class MicronautBeanRepository implements BeanRepository {
 
     private Optional<BeanDefinition<?>> definitionByName(String name) {
         // not cached here: the bean context caches the candidates, and drops them when a bean is registered
-        Collection<BeanDefinition<Object>> candidates = candidates(Object.class, name);
+        return select(candidates(Object.class, name), name).map(d -> d);
+    }
+
+    /**
+     * The bean a lookup by name selects among candidates: the only one, or else the only one whose
+     * qualifier is the name, as an explicit {@code @Named} qualifier wins over a match on the class
+     * name.
+     *
+     * @param candidates The candidates
+     * @param name The name
+     * @param <T> The bean type
+     * @return The bean, if one is selected
+     */
+    private static <T> Optional<BeanDefinition<T>> select(Collection<BeanDefinition<T>> candidates, String name) {
         if (candidates.size() == 1) {
             return Optional.of(candidates.iterator().next());
         }
-        // prefer an explicit @Named qualifier over a match on the class name
-        List<BeanDefinition<Object>> named = candidates.stream()
+        List<BeanDefinition<T>> named = candidates.stream()
             .filter(d -> qualifiedName(d).filter(name::equals).isPresent())
             .toList();
         return named.size() == 1 ? Optional.of(named.get(0)) : Optional.empty();
+    }
+
+    /**
+     * The bean of a name that {@link #findByTypeWithName(Class)} gives a bean that shares its name
+     * with others, such as {@code reporter#1}.
+     *
+     * @param name The name
+     * @return The bean, if the name is such a name
+     */
+    private Optional<BeanDefinition<?>> definitionByCollisionName(String name) {
+        int separator = name.lastIndexOf('#');
+        if (separator <= 0 || separator == name.length() - 1 || !isDigits(name, separator + 1)) {
+            return Optional.empty();
+        }
+        return collisionNames(name.substring(0, separator)).entrySet().stream()
+            .filter(entry -> entry.getValue().equals(name))
+            .<BeanDefinition<?>>map(Map.Entry::getKey)
+            .findFirst();
+    }
+
+    /**
+     * The names of the beans that share a name, other than the bean a lookup by that name selects:
+     * the name followed by {@code #} and a number, skipping the names of other beans. The names do
+     * not depend on the type looked up, so that a lookup by name finds the bean that
+     * {@link #findByTypeWithName(Class)} gives the name.
+     *
+     * @param name The shared name
+     * @return The name of each bean
+     */
+    private Map<BeanDefinition<?>, String> collisionNames(String name) {
+        List<BeanDefinition<Object>> sameName = candidates(Object.class, name).stream()
+            .filter(d -> nameOf(d).equals(name))
+            .toList();
+        @Nullable BeanDefinition<Object> owner = select(sameName, name).orElse(null);
+        Map<BeanDefinition<?>, String> names = new LinkedHashMap<>();
+        int index = 1;
+        for (BeanDefinition<Object> definition : sameName) {
+            if (definition != owner) {
+                String unique;
+                do {
+                    unique = name + '#' + index++;
+                } while (!candidates(Object.class, unique).isEmpty());
+                names.put(definition, unique);
+            }
+        }
+        return names;
+    }
+
+    private static boolean isDigits(String text, int start) {
+        for (int i = start; i < text.length(); i++) {
+            if (!Character.isDigit(text.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private <T> Collection<BeanDefinition<T>> candidates(Class<T> type, String name) {

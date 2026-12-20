@@ -27,6 +27,7 @@ import org.apache.camel.component.properties.PropertiesLocation;
 import org.apache.camel.main.MainHelper;
 import org.apache.camel.spi.LoadablePropertiesSource;
 import org.apache.camel.util.OrderedLocationProperties;
+import org.apache.camel.util.SensitiveUtils;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -109,11 +110,18 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     /**
      * {@inheritDoc}
      *
-     * <p>The properties that only come from environment variables are left out: the values of the
-     * process environment are not listed in bulk, as they often hold credentials. They are still
-     * resolved by name, and loaded with a filter.</p>
+     * <p>As the values are listed in bulk, such as by Camel's developer console, the properties that
+     * may hold credentials are left out:</p>
+     * <ul>
+     *     <li>those that only come from environment variables, as the process environment often
+     *     holds credentials;</li>
+     *     <li>those whose name Camel considers sensitive, such as a password or a token;</li>
+     *     <li>those whose value has a placeholder, as resolving it may read any other property,
+     *     an environment variable included.</li>
+     * </ul>
+     * <p>They are still resolved by name, and loaded with a filter.</p>
      *
-     * @return The properties of the property sources that are not environment variables
+     * @return The properties that may be listed
      */
     @Override
     public Properties loadProperties() {
@@ -127,9 +135,14 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
 
     private Properties load(Predicate<String> filter, boolean includeVariables) {
         OrderedLocationProperties answer = new OrderedLocationProperties();
-        for (Map.Entry<String, List<String>> entry : propertyNames(includeVariables).entrySet()) {
+        // in a bulk listing, the names of the properties that may hold credentials
+        @Nullable Set<String> withheld = includeVariables ? null : new HashSet<>();
+        for (Map.Entry<String, List<String>> entry : propertyNames(includeVariables, withheld).entrySet()) {
             // test the name first: reading a value resolves its placeholders, which may not resolve
             String name = entry.getKey();
+            if (withheld != null && (withheld.contains(name) || SensitiveUtils.containsSensitive(name))) {
+                continue;
+            }
             if (filter.test(name)) {
                 load(answer, name);
             } else {
@@ -170,15 +183,17 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * source that wins in Micronaut wins here too.
      *
      * @param includeVariables Whether to include the names of environment variables
+     * @param withheld If not null, the set to which the names of the properties whose value has a
+     * placeholder are added
      * @return The property names
      */
-    private Map<String, List<String>> propertyNames(boolean includeVariables) {
+    private Map<String, List<String>> propertyNames(boolean includeVariables, @Nullable Set<String> withheld) {
         Map<String, List<String>> names = new LinkedHashMap<>();
         Set<String> variables = new HashSet<>();
         for (PropertySource propertySource : environment.getPropertySources()) {
             if (propertySource.getConvention() != PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
                 for (String name : propertySource) {
-                    addNames(names, name, propertySource.get(name));
+                    addNames(names, withheld, name, propertySource.get(name));
                 }
             } else if (includeVariables) {
                 addVariableNames(names, variables, propertySource);
@@ -279,13 +294,16 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         return translated.stringPropertyNames();
     }
 
-    private static void addNames(Map<String, List<String>> names, String name, @Nullable Object value) {
+    private static void addNames(Map<String, List<String>> names, @Nullable Set<String> withheld, String name, @Nullable Object value) {
         if (value instanceof Map<?, ?> map) {
             // a nested map holds properties of its own
-            map.forEach((key, nested) -> addNames(names, name + '.' + key, nested));
+            map.forEach((key, nested) -> addNames(names, withheld, name + '.' + key, nested));
             return;
         }
         String list = listName(name);
+        if (withheld != null && hasPlaceholder(value)) {
+            withheld.add(list);
+        }
         if (list.equals(name)) {
             names.putIfAbsent(name, NOT_INDEXED);
             return;
@@ -296,6 +314,32 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             names.put(list, indexed);
         }
         indexed.add(name);
+    }
+
+    /**
+     * Whether a raw value has a placeholder that Micronaut resolves when the value is read.
+     *
+     * @param value The raw value of a property source
+     * @return True if the value, or an element of it, has a placeholder
+     */
+    private static boolean hasPlaceholder(@Nullable Object value) {
+        if (value instanceof CharSequence text) {
+            return text.toString().contains("${");
+        }
+        if (value instanceof Iterable<?> elements) {
+            for (Object element : elements) {
+                if (hasPlaceholder(element)) {
+                    return true;
+                }
+            }
+        } else if (value instanceof Object[] elements) {
+            for (Object element : elements) {
+                if (hasPlaceholder(element)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

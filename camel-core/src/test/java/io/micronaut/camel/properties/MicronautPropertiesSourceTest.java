@@ -261,6 +261,32 @@ class MicronautPropertiesSourceTest {
     }
 
     @Test
+    void doesNotListSensitivePropertiesNorValuesWithPlaceholders() {
+        PropertySource variables = variables("custom-env", Map.of("PAYMENTS_API_TOKEN", "s3cr3t"), 0);
+        PropertySource application = PropertySource.of("application", Map.of(
+            "greeting.prefix", "Hello",
+            "payments.token-copy", "${payments.api.token}",
+            "payments.tokens", List.of("plain", "${payments.api.token}"),
+            "datasource.password", "hunter2"));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables, application).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            Properties listed = source.loadProperties();
+            assertFalse(listed.containsValue("s3cr3t"), "a placeholder is not resolved in a bulk listing");
+            assertFalse(listed.toString().contains("s3cr3t"));
+            assertFalse(listed.containsKey("payments.token-copy"));
+            assertFalse(listed.containsKey("payments.tokens"));
+            assertFalse(listed.containsKey("datasource.password"), "a sensitive property is not listed");
+            assertEquals("Hello", listed.getProperty("greeting.prefix"));
+
+            // they are still resolved by name and loaded when a filter asks for them
+            assertEquals("s3cr3t", source.getProperty("payments.token-copy"));
+            assertEquals("hunter2", source.getProperty("datasource.password"));
+            assertEquals(Map.of("datasource.password", "hunter2"), source.loadProperties(key -> key.equals("datasource.password")));
+        }
+    }
+
+    @Test
     void loadsAListWhoseNameIsAlsoThatOfAnEnvironmentVariable() {
         for (int order : new int[] {-1000, 1000}) {
             PropertySource variables = variables("custom-env", Map.of("GREETING_NAMES", "Wilma,Betty"), order);

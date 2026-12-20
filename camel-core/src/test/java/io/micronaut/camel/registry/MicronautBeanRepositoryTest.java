@@ -28,6 +28,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -113,6 +114,21 @@ class MicronautBeanRepositoryTest {
         assertInstanceOf(NamedReporter.class, reporters.get("reporter"));
         assertEquals(Reporter.class, reporters.get("reporter#1").getClass());
         assertSame(reporters.get("reporter"), repository.lookupByName("reporter"));
+    }
+
+    @Test
+    void looksUpEveryBeanByTheNameItIsFoundWith() {
+        for (Class<?> type : List.of(Reporter.class, LambdaRouteBuilder.class, MailerConfig.class)) {
+            Map<String, ?> beans = repository.findByTypeWithName(type);
+            beans.forEach((name, bean) -> {
+                assertSame(bean, repository.lookupByNameAndType(name, type), name);
+                if (name.contains("#")) {
+                    assertSame(bean, repository.lookupByName(name), name);
+                }
+            });
+        }
+        assertNull(repository.lookupByName("reporter#9"));
+        assertNull(repository.lookupByNameAndType("reporter#1", Pricer.class));
     }
 
     @Test
