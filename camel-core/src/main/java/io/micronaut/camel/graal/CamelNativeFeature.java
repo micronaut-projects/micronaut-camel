@@ -25,14 +25,19 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -44,13 +49,18 @@ import java.util.zip.ZipFile;
  *     <li>the classes that Camel's service files under {@code META-INF/services/org/apache/camel} name:
  *     components, data formats, languages, configurers, URI factories, route loaders and the others
  *     Camel resolves by name and instantiates by reflection</li>
- *     <li>the type converter loaders that Camel's {@code TypeConverterLoader} files list</li>
+ *     <li>the type converter loaders and the fallback type converters that Camel's {@code TypeConverterLoader},
+ *     {@code UberTypeConverterLoader} and {@code FallbackTypeConverter} files list</li>
  *     <li>the {@code @Produce} interfaces Camel creates proxies of, and the classes Camel invokes by
  *     reflection, which the Micronaut Camel annotation processor lists under
  *     {@code META-INF/micronaut-camel/native}</li>
  *     <li>the route builders, whose fields and methods Camel inspects, and the exception types that
  *     {@code onException} and {@code doCatch} refer to by name</li>
  * </ul>
+ *
+ * <p>The classes Camel only instantiates, the type converter loaders, the fallback type converters, the
+ * configurers and the URI factories, are registered for their constructors only. The service files are read
+ * from the class path and the module path of the image.</p>
  *
  * <p>Everything else is initialized at runtime, as on the JVM.</p>
  *
@@ -62,8 +72,14 @@ public final class CamelNativeFeature implements Feature {
 
     static final String SERVICES = "META-INF/services/org/apache/camel/";
     static final String NATIVE_METADATA = "META-INF/micronaut-camel/native/";
-    private static final String TYPE_CONVERTER_LOADER = SERVICES + "TypeConverterLoader";
-    private static final String UBER_TYPE_CONVERTER_LOADER = SERVICES + "UberTypeConverterLoader";
+    // the files that list class names, one per line, rather than a class= property
+    private static final Set<String> CLASS_LISTS = Set.of(
+        SERVICES + "TypeConverterLoader",
+        SERVICES + "UberTypeConverterLoader",
+        SERVICES + "FallbackTypeConverter"
+    );
+    // the service directories of the classes that Camel only instantiates
+    private static final List<String> INSTANTIATED_SERVICES = List.of(SERVICES + "configurer/", SERVICES + "urifactory/");
 
     @Override
     public String getDescription() {
@@ -72,26 +88,24 @@ public final class CamelNativeFeature implements Feature {
 
     @Override
     public void beforeAnalysis(BeforeAnalysisAccess access) {
-        Set<String> reflective = new LinkedHashSet<>();
-        Set<String> proxies = new LinkedHashSet<>();
-        for (Path entry : access.getApplicationClassPath()) {
+        Registrations registrations = new Registrations();
+        for (Path entry : applicationEntries(access)) {
             try {
-                if (Files.isDirectory(entry)) {
-                    scanDirectory(entry, reflective, proxies);
-                } else if (Files.isRegularFile(entry) && entry.toString().endsWith(".jar")) {
-                    scanJar(entry, reflective, proxies);
-                }
+                scan(entry, registrations);
             } catch (IOException e) {
                 throw new IllegalStateException("Failed to scan " + entry + " for Camel services", e);
             }
         }
-        for (String className : reflective) {
-            Class<?> type = access.findClassByName(className);
-            if (type != null) {
-                registerAll(type);
+        Registrar registrar = new RuntimeReflectionRegistrar();
+        for (String className : registrations.reflective) {
+            registerAll(access.findClassByName(className), registrar);
+        }
+        for (String className : registrations.instantiated) {
+            if (!registrations.reflective.contains(className)) {
+                registerConstructors(access.findClassByName(className), registrar);
             }
         }
-        for (String className : proxies) {
+        for (String className : registrations.proxies) {
             Class<?> type = access.findClassByName(className);
             if (type != null && type.isInterface()) {
                 RuntimeProxyCreation.register(type);
@@ -99,12 +113,37 @@ public final class CamelNativeFeature implements Feature {
         }
         Class<?> routesBuilder = access.findClassByName("org.apache.camel.RoutesBuilder");
         if (routesBuilder != null) {
-            access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerAll(type), routesBuilder);
+            access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerAll(type, registrar), routesBuilder);
         }
-        access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerType(type), Throwable.class);
+        access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerType(type, registrar), Throwable.class);
     }
 
-    private static void scanDirectory(Path root, Set<String> reflective, Set<String> proxies) throws IOException {
+    /**
+     * @param access The access of the feature
+     * @return The entries of the class path and of the module path of the application, without duplicates
+     */
+    static Collection<Path> applicationEntries(FeatureAccess access) {
+        Set<Path> entries = new LinkedHashSet<>(access.getApplicationClassPath());
+        entries.addAll(access.getApplicationModulePath());
+        return entries;
+    }
+
+    /**
+     * Reads the Camel service files and the native metadata files of a class path or module path entry.
+     *
+     * @param entry         A directory or a JAR file
+     * @param registrations The registrations to add to
+     * @throws IOException if the entry cannot be read
+     */
+    static void scan(Path entry, Registrations registrations) throws IOException {
+        if (Files.isDirectory(entry)) {
+            scanDirectory(entry, registrations);
+        } else if (Files.isRegularFile(entry) && entry.toString().endsWith(".jar")) {
+            scanJar(entry, registrations);
+        }
+    }
+
+    private static void scanDirectory(Path root, Registrations registrations) throws IOException {
         for (String prefix : List.of(SERVICES, NATIVE_METADATA)) {
             Path directory = root.resolve(prefix);
             if (!Files.isDirectory(directory)) {
@@ -114,22 +153,25 @@ public final class CamelNativeFeature implements Feature {
                 for (Path file : files.filter(Files::isRegularFile).toList()) {
                     String name = root.relativize(file).toString().replace('\\', '/');
                     try (InputStream in = Files.newInputStream(file)) {
-                        read(name, in, reflective, proxies);
+                        read(name, in, registrations);
                     }
                 }
             }
         }
     }
 
-    private static void scanJar(Path jar, Set<String> reflective, Set<String> proxies) throws IOException {
+    private static void scanJar(Path jar, Registrations registrations) throws IOException {
         try (ZipFile zip = new ZipFile(jar.toFile())) {
+            if (!mayContainMetadata(zip)) {
+                return;
+            }
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 String name = entry.getName();
                 if (!entry.isDirectory() && (name.startsWith(SERVICES) || name.startsWith(NATIVE_METADATA))) {
                     try (InputStream in = zip.getInputStream(entry)) {
-                        read(name, in, reflective, proxies);
+                        read(name, in, registrations);
                     }
                 }
             }
@@ -137,31 +179,59 @@ public final class CamelNativeFeature implements Feature {
     }
 
     /**
+     * Whether a JAR may contain Camel service files or native metadata files, so that the entries of the
+     * JARs that do not, most of the class path, are not read one by one. A JAR that records its directories,
+     * as Maven and Gradle build them, contains them only if it records their directories.
+     *
+     * @param zip The JAR
+     * @return Whether its entries need to be read
+     */
+    static boolean mayContainMetadata(ZipFile zip) {
+        if (zip.getEntry(SERVICES) != null || zip.getEntry(NATIVE_METADATA) != null) {
+            return true;
+        }
+        // a JAR without directory entries can only be searched entry by entry
+        return zip.getEntry("META-INF/") == null;
+    }
+
+    /**
      * Reads the class names of a Camel service file or of a native metadata file.
      *
-     * @param name       The path of the file
-     * @param in         Its content
-     * @param reflective The classes to register for reflection
-     * @param proxies    The interfaces to register for proxies
+     * @param name          The path of the file
+     * @param in            Its content
+     * @param registrations The registrations to add to
      * @throws IOException if the file cannot be read
      */
-    static void read(String name, InputStream in, Set<String> reflective, Set<String> proxies) throws IOException {
-        List<String> lines = lines(in);
-        boolean loaderList = name.equals(TYPE_CONVERTER_LOADER) || name.equals(UBER_TYPE_CONVERTER_LOADER);
-        for (String line : lines) {
-            if (loaderList) {
-                reflective.add(line);
-            } else if (name.startsWith(NATIVE_METADATA)) {
-                value(line, "reflect=").ifPresent(reflective::add);
-                value(line, "proxy=").ifPresent(proxies::add);
-            } else {
-                value(line, "class=").ifPresent(reflective::add);
+    static void read(String name, InputStream in, Registrations registrations) throws IOException {
+        if (CLASS_LISTS.contains(name)) {
+            // instantiated with their no-argument constructor, and then used through their interfaces
+            registrations.instantiated.addAll(lines(in));
+        } else if (name.startsWith(NATIVE_METADATA)) {
+            for (String line : lines(in)) {
+                value(line, "reflect", registrations.reflective);
+                value(line, "proxy", registrations.proxies);
+            }
+        } else {
+            Properties properties = new Properties();
+            try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            }
+            String className = properties.getProperty("class");
+            if (className != null && !className.isBlank()) {
+                boolean instantiated = INSTANTIATED_SERVICES.stream().anyMatch(name::startsWith);
+                (instantiated ? registrations.instantiated : registrations.reflective).add(className.trim());
             }
         }
     }
 
-    private static java.util.Optional<String> value(String line, String key) {
-        return line.startsWith(key) ? java.util.Optional.of(line.substring(key.length()).trim()) : java.util.Optional.empty();
+    private static void value(String line, String key, Set<String> values) {
+        int separator = line.indexOf('=');
+        if (separator > 0 && line.substring(0, separator).trim().equals(key)) {
+            String value = line.substring(separator + 1).trim();
+            if (!value.isEmpty()) {
+                values.add(value);
+            }
+        }
     }
 
     private static List<String> lines(InputStream in) throws IOException {
@@ -178,22 +248,132 @@ public final class CamelNativeFeature implements Feature {
         return lines;
     }
 
-    private static void registerType(Class<?> type) {
-        RuntimeReflection.register(type);
+    private static void registerType(Class<?> type, Registrar registrar) {
+        isolated(() -> {
+            registrar.register(type);
+            return null;
+        });
     }
 
-    private static void registerAll(@Nullable Class<?> type) {
+    /**
+     * Registers a class and its constructors, for the classes Camel only instantiates.
+     *
+     * @param type      The class, if it is on the class path of the image
+     * @param registrar The registrar
+     */
+    static void registerConstructors(@Nullable Class<?> type, Registrar registrar) {
         if (type == null) {
             return;
         }
+        registerType(type, registrar);
+        registerMembers(type::getDeclaredConstructors, registrar);
+    }
+
+    /**
+     * Registers a class and all its constructors, methods and fields. Each kind of member and each member is
+     * registered on its own, so that a member whose signature refers to a class of an optional dependency
+     * that is not on the class path does not prevent the registration of the others.
+     *
+     * @param type      The class, if it is on the class path of the image
+     * @param registrar The registrar
+     */
+    static void registerAll(@Nullable Class<?> type, Registrar registrar) {
+        if (type == null) {
+            return;
+        }
+        registerType(type, registrar);
+        registerMembers(type::getDeclaredConstructors, registrar);
+        registerMembers(type::getDeclaredMethods, registrar);
+        registerMembers(type::getMethods, registrar);
+        Field[] fields = isolated(type::getDeclaredFields);
+        if (fields != null) {
+            for (Field field : fields) {
+                isolated(() -> {
+                    registrar.register(field);
+                    return null;
+                });
+            }
+        }
+    }
+
+    private static void registerMembers(Supplier<? extends Executable[]> members, Registrar registrar) {
+        Executable[] executables = isolated(members);
+        if (executables != null) {
+            for (Executable executable : executables) {
+                isolated(() -> {
+                    registrar.register(executable);
+                    return null;
+                });
+            }
+        }
+    }
+
+    private static <T> @Nullable T isolated(Supplier<T> action) {
         try {
-            RuntimeReflection.register(type);
-            RuntimeReflection.register(type.getDeclaredConstructors());
-            RuntimeReflection.register(type.getDeclaredMethods());
-            RuntimeReflection.register(type.getMethods());
-            RuntimeReflection.register(type.getDeclaredFields());
+            return action.get();
         } catch (LinkageError e) {
-            // a class of an optional dependency that is not on the classpath
+            // a class of an optional dependency that is not on the class path
+            return null;
+        }
+    }
+
+    /**
+     * The classes and interfaces that the service files and the native metadata files name.
+     */
+    static final class Registrations {
+        /**
+         * The classes to register with all their members.
+         */
+        final Set<String> reflective = new LinkedHashSet<>();
+        /**
+         * The classes to register with their constructors only.
+         */
+        final Set<String> instantiated = new LinkedHashSet<>();
+        /**
+         * The interfaces to register for proxies.
+         */
+        final Set<String> proxies = new LinkedHashSet<>();
+    }
+
+    /**
+     * Registers classes and members for reflection.
+     */
+    interface Registrar {
+
+        /**
+         * @param type A class to register
+         */
+        void register(Class<?> type);
+
+        /**
+         * @param executable A constructor or method to register
+         */
+        void register(Executable executable);
+
+        /**
+         * @param field A field to register
+         */
+        void register(Field field);
+    }
+
+    /**
+     * Registers with {@link RuntimeReflection}, when the image is built.
+     */
+    private static final class RuntimeReflectionRegistrar implements Registrar {
+
+        @Override
+        public void register(Class<?> type) {
+            RuntimeReflection.register(type);
+        }
+
+        @Override
+        public void register(Executable executable) {
+            RuntimeReflection.register(executable);
+        }
+
+        @Override
+        public void register(Field field) {
+            RuntimeReflection.register(field);
         }
     }
 }
