@@ -107,12 +107,17 @@ final class EhcacheComponentCustomizer implements ComponentCustomizer {
         if (manager.isEmpty()) {
             return;
         }
-        // the caches that Camel configures itself are not the Micronaut caches
-        Map<String, CacheConfiguration> camelCaches = component.getCachesConfigurations();
         Set<String> micronautCaches = cacheConfigurations.stream()
             .map(EhcacheConfiguration::getName)
-            .filter(cache -> camelCaches == null || !camelCaches.containsKey(cache))
             .collect(Collectors.toUnmodifiableSet());
-        component.setCacheManager(new MicronautEhcacheCacheManager(manager.get(), micronautCaches, caches));
+        // the caches that Camel configures itself are not the Micronaut caches: camel-main binds the
+        // caches-configurations option once the component is customized, so they are read when a route asks for a cache
+        component.setCacheManager(new MicronautEhcacheCacheManager(manager.get(), micronautCaches,
+            alias -> configuredByCamel(component, alias), caches));
+    }
+
+    private static boolean configuredByCamel(EhcacheComponent component, String alias) {
+        Map<String, CacheConfiguration> camelCaches = component.getCachesConfigurations();
+        return camelCaches != null && camelCaches.containsKey(alias);
     }
 }

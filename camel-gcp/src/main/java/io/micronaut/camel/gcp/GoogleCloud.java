@@ -17,6 +17,7 @@ package io.micronaut.camel.gcp;
 
 import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.core.util.SupplierUtil;
@@ -75,6 +76,7 @@ final class GoogleCloud {
      * {@code file:} of {@code gcp.credentials.location} or the {@code base64:} of
      * {@code gcp.credentials.encoded-key}; empty when the credentials are those that Google Cloud
      * detects from the environment
+     * @throws ConfigurationException if both {@code gcp.credentials.location} and {@code gcp.credentials.encoded-key} are set
      */
     Optional<String> serviceAccountKey() {
         return serviceAccountKey.get();
@@ -87,8 +89,8 @@ final class GoogleCloud {
         Optional<String> location = credentials.getLocation().filter(StringUtils::isNotEmpty);
         Optional<String> encodedKey = credentials.getEncodedKey().filter(StringUtils::isNotEmpty);
         if (location.isPresent() && encodedKey.isPresent()) {
-            // Micronaut GCP rejects this configuration
-            return Optional.empty();
+            // rejected as Micronaut GCP rejects it, which the application may never ask for its credentials
+            throw new ConfigurationException("Both gcp.credentials.location and gcp.credentials.encoded-key are set: set only one of them");
         }
         return location.map(file -> "file:" + file).or(() -> encodedKey.map(key -> "base64:" + key));
     }

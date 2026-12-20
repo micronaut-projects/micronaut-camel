@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.gcp;
 
+import com.google.auth.oauth2.GoogleCredentials;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Replaces;
@@ -30,11 +31,15 @@ import org.junit.jupiter.api.Test;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The credentials of {@code gcp.credentials.*}, and the project looked up once.
@@ -87,6 +92,22 @@ class GoogleCloudComponentCustomizerTest {
     }
 
     @Test
+    void bothKeysAreRejected() {
+        String key = Base64.getEncoder().encodeToString("{\"type\":\"service_account\"}".getBytes(UTF_8));
+        try (ApplicationContext context = run(Map.of(
+            "gcp.credentials.location", "/secrets/service-account.json",
+            "gcp.credentials.encoded-key", key))) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+
+            Exception e = assertThrows(Exception.class, () -> camelContext.getComponent("google-pubsub"));
+
+            assertTrue(causes(e).anyMatch(ConfigurationException.class::isInstance), "rejected: " + e);
+            // the application never asked Micronaut GCP for its credentials, which rejects them too
+            assertTrue(context.getActiveBeanRegistrations(GoogleCredentials.class).isEmpty());
+        }
+    }
+
+    @Test
     void theProjectIsLookedUpOnce() {
         PROJECT_LOOKUPS.set(0);
         try (ApplicationContext context = run(Map.of("spec.name", "GoogleCloudComponentCustomizerTest.lookups"))) {
@@ -99,6 +120,10 @@ class GoogleCloudComponentCustomizerTest {
 
             assertEquals(1, PROJECT_LOOKUPS.get());
         }
+    }
+
+    private static Stream<Throwable> causes(Throwable e) {
+        return Stream.iterate(e, Objects::nonNull, Throwable::getCause);
     }
 
     private static ApplicationContext run(Map<String, Object> properties) {

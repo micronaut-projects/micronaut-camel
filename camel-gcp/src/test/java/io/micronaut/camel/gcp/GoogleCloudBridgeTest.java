@@ -44,7 +44,7 @@ class GoogleCloudBridgeTest {
     @Test
     void theComponentsUseTheDetectedProject() {
         // as when the application runs on Google Cloud, or with GOOGLE_CLOUD_PROJECT set
-        System.setProperty("GOOGLE_CLOUD_PROJECT", "detected-project");
+        String previous = System.setProperty("GOOGLE_CLOUD_PROJECT", "detected-project");
         try (ApplicationContext context = ApplicationContext.run()) {
             CamelContext camelContext = context.getBean(CamelContext.class);
 
@@ -52,7 +52,12 @@ class GoogleCloudBridgeTest {
             assertEquals("detected-project", camelContext.getEndpoint("google-pubsub:{{gcp.project-id}}:orders",
                 GooglePubsubEndpoint.class).getProjectId());
         } finally {
-            System.clearProperty("GOOGLE_CLOUD_PROJECT");
+            // the value that the JVM had, for the later tests
+            if (previous == null) {
+                System.clearProperty("GOOGLE_CLOUD_PROJECT");
+            } else {
+                System.setProperty("GOOGLE_CLOUD_PROJECT", previous);
+            }
         }
     }
 

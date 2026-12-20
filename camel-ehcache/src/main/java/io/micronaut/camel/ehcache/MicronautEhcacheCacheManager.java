@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The cache manager of Micronaut Cache for Ehcache, as the Camel Ehcache component sees it. A cache
@@ -48,17 +49,20 @@ final class MicronautEhcacheCacheManager implements CacheManager {
 
     private final CacheManager cacheManager;
     private final Set<String> micronautCaches;
+    private final Predicate<String> configuredByCamel;
     private final BeanProvider<EhcacheSyncCache> caches;
 
     /**
-     * @param cacheManager    The cache manager of Micronaut
-     * @param micronautCaches The names of the caches of {@code ehcache.caches.*}
-     * @param caches          The Micronaut cache beans
+     * @param cacheManager      The cache manager of Micronaut
+     * @param micronautCaches   The names of the caches of {@code ehcache.caches.*}
+     * @param configuredByCamel Whether Camel configures a cache itself, which is then not the Micronaut cache
+     * @param caches            The Micronaut cache beans
      */
     MicronautEhcacheCacheManager(CacheManager cacheManager, Set<String> micronautCaches,
-                                 BeanProvider<EhcacheSyncCache> caches) {
+                                 Predicate<String> configuredByCamel, BeanProvider<EhcacheSyncCache> caches) {
         this.cacheManager = cacheManager;
         this.micronautCaches = micronautCaches;
+        this.configuredByCamel = configuredByCamel;
         this.caches = caches;
     }
 
@@ -72,7 +76,7 @@ final class MicronautEhcacheCacheManager implements CacheManager {
     @Override
     @SuppressWarnings("unchecked")
     public <K, V> @Nullable Cache<K, V> getCache(String alias, Class<K> keyType, Class<V> valueType) {
-        if (micronautCaches.contains(alias)) {
+        if (micronautCaches.contains(alias) && !configuredByCamel.test(alias)) {
             // the Micronaut cache, with the key and value types of its configuration
             Optional<EhcacheSyncCache> cache = caches.find(Qualifiers.byName(alias));
             if (cache.isPresent()) {

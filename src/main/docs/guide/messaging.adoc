@@ -154,6 +154,32 @@ mqtt:
 
 With `camel-pulsar` and https://micronaut-projects.github.io/micronaut-pulsar/latest/guide/[Micronaut Pulsar], the `pulsar` component uses the `PulsarClient` of Micronaut Pulsar, configured with `+pulsar.*+`: Camel autowires the client from the application context, so no integration code is involved.
 
+camel-pulsar depends on the shaded `pulsar-client`, and Micronaut Pulsar on `pulsar-client-original`, which has classes with the same names but other dependencies, so that the client implementation would depend on the order of the classpath. Micronaut Pulsar only uses the client API, which the shaded client has: exclude `pulsar-client-original` from Micronaut Pulsar.
+
+[source,groovy,subs="attributes"]
+.build.gradle
+----
+implementation("org.apache.camel:camel-pulsar")
+implementation("io.micronaut.pulsar:micronaut-pulsar") {
+    exclude group: "org.apache.pulsar", module: "pulsar-client-original"
+}
+----
+
+[source,xml]
+.pom.xml
+----
+<dependency>
+    <groupId>io.micronaut.pulsar</groupId>
+    <artifactId>micronaut-pulsar</artifactId>
+    <exclusions>
+        <exclusion>
+            <groupId>org.apache.pulsar</groupId>
+            <artifactId>pulsar-client-original</artifactId>
+        </exclusion>
+    </exclusions>
+</dependency>
+----
+
 [configuration]
 ----
 pulsar:

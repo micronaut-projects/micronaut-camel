@@ -43,11 +43,15 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code servlet:} endpoints, and the REST DSL with the {@code servlet} component, are then served
  * by the container, next to the Micronaut servlet.
  *
+ * <p>The servlet is only registered when {@code camel.servlet.mapping.enabled} is {@code true}: unlike the Micronaut
+ * routes, its requests are not seen by the Micronaut server filters, such as those of Micronaut Security, so adding
+ * the module does not by itself expose routes that the security of the application does not cover.</p>
+ *
  * <p>The container hands the requests below the mapping of the servlet, {@code /camel/*} by
  * default, to Camel's servlet directly: the Micronaut server filters, such as those of Micronaut
  * Security, CORS and tracing, do not apply to them, and the Micronaut routes below the mapping are
  * not reachable. The initializer fails when the mapping is already the mapping of another servlet,
- * and logs a warning for the Micronaut routes that the mapping hides.</p>
+ * and logs a warning for the Micronaut routes that the mapping hides from the Micronaut servlet.</p>
  *
  * <p>The {@code camel.servlet.mapping.*} options of Camel Spring Boot configure the registration.
  * They are not {@code @ConfigurationProperties}: the module holds the generated configuration of
@@ -60,7 +64,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @Singleton
 @Internal
 @Requires(classes = ServletContainerInitializer.class)
-@Requires(property = CamelServletInitializer.PREFIX + ".enabled", notEquals = StringUtils.FALSE)
+@Requires(property = CamelServletInitializer.PREFIX + ".enabled", value = StringUtils.TRUE)
 final class CamelServletInitializer implements ServletContainerInitializer {
 
     /**
@@ -139,7 +143,7 @@ final class CamelServletInitializer implements ServletContainerInitializer {
             return;
         }
         try {
-            List<String> hidden = MicronautRoutes.hiddenBy(beanContext, contextPath);
+            List<String> hidden = MicronautRoutes.hiddenBy(beanContext, contextPath, micronautMapping);
             if (!hidden.isEmpty()) {
                 LOG.warn("The Camel servlet {}, mapped to {}, receives the requests to these Micronaut routes, which "
                         + "Micronaut then does not serve: {}. Set {}.context-path to another mapping to serve them",

@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @MicronautTest
 @Property(name = "spec.name", value = "ServletComponentTest")
+@Property(name = "camel.servlet.mapping.enabled", value = "true")
 class ServletComponentTest {
 
     @Inject

@@ -24,7 +24,13 @@ import org.apache.camel.component.pulsar.PulsarEndpoint;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.junit.jupiter.api.Test;
 
+import java.net.URL;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Camel autowires the {@link PulsarClient} of Micronaut Pulsar into the {@code pulsar} component.
@@ -39,6 +45,17 @@ class PulsarBridgeTest {
 
     @Inject
     PulsarClient pulsarClient;
+
+    @Test
+    void theShadedClientIsTheOnlyImplementation() throws Exception {
+        // pulsar-client-original, which has classes with the same names, is excluded from Micronaut Pulsar
+        List<URL> implementations = Collections.list(getClass().getClassLoader()
+            .getResources("org/apache/pulsar/client/impl/PulsarClientImpl.class"));
+
+        assertFalse(implementations.isEmpty());
+        assertTrue(implementations.stream().noneMatch(url -> url.toString().contains("pulsar-client-original")), implementations.toString());
+        assertTrue(pulsarClient.getClass().getName().startsWith("org.apache.pulsar.client.impl."));
+    }
 
     @Test
     void theComponentUsesTheMicronautClient() {

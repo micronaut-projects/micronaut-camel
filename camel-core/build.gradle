@@ -56,10 +56,9 @@ tasks.named('test', Test) {
 
 testing {
     suites {
-        // Camel autowires the PulsarClient of Micronaut Pulsar, with no integration code: the test has a
-        // classpath of its own, as Micronaut Pulsar's shaded pulsar-client and camel-pulsar's
-        // pulsar-client-original have classes with the same names, which the other test dependencies
-        // reorder
+        // Camel autowires the PulsarClient of Micronaut Pulsar, with no integration code, on the dependencies
+        // that the guide documents: camel-pulsar's shaded pulsar-client is the only client implementation, as
+        // Micronaut Pulsar's pulsar-client-original, which has classes with the same names, is excluded
         pulsarTest(JvmTestSuite) {
             useJUnitJupiter()
             dependencies {
@@ -67,7 +66,10 @@ testing {
                 implementation(project())
                 implementation(mnTest.micronaut.test.junit5)
                 implementation(libs.camel.pulsar)
-                implementation(mnPulsar.micronaut.pulsar)
+                implementation(mnPulsar.micronaut.pulsar) {
+                    // Micronaut Pulsar uses only the client API, which the shaded pulsar-client of camel-pulsar has
+                    exclude group: 'org.apache.pulsar', module: 'pulsar-client-original'
+                }
                 runtimeOnly(mnLogging.logback.classic)
             }
         }

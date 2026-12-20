@@ -31,43 +31,64 @@ import java.util.List;
 @Internal
 final class MicronautRoutes {
 
+    // the precedence of the mappings that select a path, as the servlet containers select a servlet
+    private static final int NONE = 0;
+    private static final int DEFAULT = 1;
+    private static final int EXTENSION = 2;
+    private static final int PREFIX = 3;
+    private static final int EXACT = Integer.MAX_VALUE;
+
     private MicronautRoutes() {
     }
 
     /**
-     * @param beanContext The bean context, which has the router
-     * @param mapping     The mapping of a servlet, such as {@code /camel/*}
-     * @return The routes, such as {@code /camel/status}, that the mapping hides
+     * @param beanContext      The bean context, which has the router
+     * @param mapping          The mapping of a servlet, such as {@code /camel/*}
+     * @param micronautMapping The mapping of the Micronaut servlet, such as {@code /*}
+     * @return The routes, such as {@code /camel/status}, whose requests the container hands to the servlet
+     * rather than to the Micronaut servlet
      */
-    static List<String> hiddenBy(BeanContext beanContext, String mapping) {
+    static List<String> hiddenBy(BeanContext beanContext, String mapping, String micronautMapping) {
         return beanContext.findBean(Router.class)
             .map(router -> router.uriRoutes()
                 .map(route -> route.getUriMatchTemplate().toPathString())
-                .filter(path -> isHidden(path, mapping))
+                .filter(path -> isHidden(path, mapping, micronautMapping))
                 .distinct()
                 .toList())
             .orElse(List.of());
     }
 
     /**
-     * @param template The path template of a route, such as {@code /camel/{id}}
-     * @param mapping  The mapping of a servlet: a path prefix ({@code /camel/*}), an extension
-     *                 ({@code *.do}) or an exact path
-     * @return Whether the requests of the route go to the servlet, as far as the literal start of the
-     * template tells
+     * @param template         The path template of a route, such as {@code /camel/{id}}
+     * @param mapping          The mapping of a servlet: a path prefix ({@code /camel/*}), an extension
+     *                         ({@code *.do}), the default servlet ({@code /}) or an exact path
+     * @param micronautMapping The mapping of the Micronaut servlet
+     * @return Whether the container hands the requests of the route to the servlet rather than to the Micronaut
+     * servlet, as far as the literal start of the template tells: an exact path, then the longest path prefix, then
+     * an extension, then the default servlet. With the Micronaut servlet mapped to {@code /*}, a path prefix that
+     * matches every path, an extension mapping hides no route
      */
-    static boolean isHidden(String template, String mapping) {
+    static boolean isHidden(String template, String mapping, String micronautMapping) {
         int variable = template.indexOf('{');
         String literal = variable < 0 ? template : template.substring(0, variable);
         boolean exact = variable < 0;
+        int precedence = precedence(literal, exact, mapping);
+        return precedence > NONE && precedence > precedence(literal, exact, micronautMapping);
+    }
+
+    private static int precedence(String literal, boolean exact, String mapping) {
         if (mapping.endsWith("/*")) {
             String prefix = mapping.substring(0, mapping.length() - 2);
-            return literal.equals(prefix) || literal.startsWith(prefix + '/');
+            // the longest path prefix wins
+            return literal.equals(prefix) || literal.startsWith(prefix + '/') ? PREFIX + prefix.length() : NONE;
         }
         if (mapping.startsWith("*.")) {
-            return exact && literal.endsWith(mapping.substring(1));
+            return exact && literal.endsWith(mapping.substring(1)) ? EXTENSION : NONE;
         }
-        // the default servlet, "/", only receives the requests that no other servlet maps
-        return exact && !"/".equals(mapping) && literal.equals(mapping);
+        if ("/".equals(mapping)) {
+            // the requests that no other servlet maps
+            return DEFAULT;
+        }
+        return exact && literal.equals(mapping) ? EXACT : NONE;
     }
 }

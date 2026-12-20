@@ -100,7 +100,7 @@ The engine supports the options `matchOnUriPrefix`, `httpMethodRestrict`, `consu
 
 === The servlet component
 
-Applications on a servlet container of https://micronaut-projects.github.io/micronaut-servlet/latest/guide/[Micronaut Servlet] (Jetty, Tomcat or Undertow) can also use Camel's https://camel.apache.org/components/next/servlet-component.html[servlet] component, for example to keep the URIs of routes written for Camel Spring Boot. The `micronaut-camel-servlet` module registers Camel's servlet, `CamelHttpTransportServlet`, with the servlet container of the application:
+Applications on a servlet container of https://micronaut-projects.github.io/micronaut-servlet/latest/guide/[Micronaut Servlet] (Jetty, Tomcat or Undertow) can also use Camel's https://camel.apache.org/components/next/servlet-component.html[servlet] component, for example to keep the URIs of routes written for Camel Spring Boot. The `micronaut-camel-servlet` module registers Camel's servlet, `CamelHttpTransportServlet`, with the servlet container of the application, once `camel.servlet.mapping.enabled` is `true`:
 
 dependency:io.micronaut.camel:micronaut-camel-servlet[]
 
@@ -126,8 +126,8 @@ The `camel.servlet.mapping.*` options of Camel Spring Boot configure the servlet
 |Property |Default |Description
 
 |`camel.servlet.mapping.enabled`
-|`true`
-|Whether the servlet is registered
+|`false`
+|Whether the servlet is registered: set it to `true` to serve the `servlet:` routes, which the Micronaut server filters do not protect (see the warning below)
 
 |`camel.servlet.mapping.context-path`
 |`/camel/*`
@@ -143,9 +143,10 @@ The `camel.servlet.mapping.*` options of Camel Spring Boot configure the servlet
 camel:
   servlet:
     mapping:
+      enabled: true
       context-path: /services/*
 ----
 
 WARNING: The Camel servlet is registered with the servlet container directly, next to the Micronaut servlet: the container hands the requests below its mapping to Camel's servlet binding, as with Camel Spring Boot, and the Micronaut server filters do not apply to them. Micronaut Security (`intercept-url-map`, `@Secured`), CORS, tracing and the other filters do not protect or observe the `servlet:` routes: secure them with Camel or with filters of the servlet container. Prefer the `platform-http` component, described above, which serves routes with the Micronaut HTTP server, and its filters, on every server, including the servlet containers.
 
-The mapping also hides the Micronaut routes below it, which the container hands to the Camel servlet too. The application logs a warning that lists the hidden routes when it starts, for example a controller at `/camel/status`, or the `camel` management endpoint at `/camel` when the application has Micronaut Management: change `camel.servlet.mapping.context-path`, or the path of the route, so that they do not overlap. A path that only starts with the same letters, such as `/camelroutes`, is not hidden. A mapping that is the mapping of another servlet, such as `/*`, the mapping of the Micronaut servlet (`micronaut.servlet.mapping`), fails the startup of the application.
+The mapping also hides Micronaut routes, which the container hands to the Camel servlet when it ranks the Camel mapping before the mapping of the Micronaut servlet: an exact path, then the longest path prefix, then an extension such as `*.do`. With the Micronaut servlet mapped to `/*`, an extension mapping therefore receives no request. The application logs a warning that lists the hidden routes when it starts, for example a controller at `/camel/status`, or the `camel` management endpoint at `/camel` when the application has Micronaut Management: change `camel.servlet.mapping.context-path`, or the path of the route, so that they do not overlap. A path that only starts with the same letters, such as `/camelroutes`, is not hidden. A mapping that is the mapping of another servlet, such as `/*`, the mapping of the Micronaut servlet (`micronaut.servlet.mapping`), fails the startup of the application.
