@@ -4,6 +4,7 @@
  * catalog and applies this plugin to them.
  */
 import io.micronaut.build.camel.GenerateCamelExtensionSources
+import io.micronaut.build.camel.JavadocWithoutFonts
 
 plugins {
     id 'io.micronaut.build.internal.camel-module'
@@ -28,11 +29,13 @@ def generateSources = tasks.register('generateCamelExtensionSources', GenerateCa
 
 sourceSets.main.java.srcDir(generateSources)
 
-configurations.configureEach {
-    resolutionStrategy.capabilitiesResolution {
-        // camel-rocketmq has the relocated at.yawk.lz4:lz4-java and RocketMQ the original org.lz4:lz4-java
-        withCapability('org.lz4:lz4-java') {
-            selectHighestVersion()
+if (artifactId == 'camel-rocketmq') {
+    configurations.configureEach {
+        resolutionStrategy.capabilitiesResolution {
+            // camel-rocketmq has the relocated at.yawk.lz4:lz4-java and RocketMQ the original org.lz4:lz4-java
+            withCapability('org.lz4:lz4-java') {
+                selectHighestVersion()
+            }
         }
     }
 }
@@ -48,9 +51,8 @@ dependencies {
 }
 
 // All modules go to Maven Central in one bundle: leave the fonts of JDK 23+ javadoc, 4 MB per
-// module, out of the javadoc jars of the hundreds of extension modules
+// module, out of the javadoc jars of the hundreds of extension modules. The javadoc tool is only
+// resolved when the task runs.
 tasks.withType(Javadoc).configureEach {
-    if (javadocTool.get().metadata.languageVersion.asInt() >= 23) {
-        options.addBooleanOption('-no-fonts', true)
-    }
+    doFirst(new JavadocWithoutFonts())
 }

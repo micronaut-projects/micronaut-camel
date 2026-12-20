@@ -26,6 +26,11 @@ def addExtensions = { String kind, List<String> names, Closure<ArtifactModel<?>>
         if (excluded.any { it.matcher(artifactId).matches() }) {
             continue
         }
+        if (!(artifactId ==~ /camel-[a-z0-9][a-z0-9.-]*/)) {
+            // the module is named micronaut-<artifactId> and its package after the rest of the name
+            throw new GradleException("Unexpected artifact ID '$artifactId' of Camel extension ${extension.name}: " +
+                "expected camel-<name>. Exclude it in the io.micronaut.build.internal.camel-extensions settings plugin.")
+        }
         Map<String, Object> artifact = artifacts.computeIfAbsent(artifactId) { [
             artifactId : it,
             module     : 'micronaut-' + it,
@@ -58,7 +63,9 @@ gradle.settingsEvaluated { Settings s ->
     artifacts.keySet().each { String artifactId ->
         def existing = s.findProject(":$artifactId")
         if (existing == null) {
-            File dir = new File(s.rootDir, "target/camel-extensions/$artifactId")
+            // under the build directory of the root project, which its clean task deletes: Gradle
+            // wants the directory of a project to exist, so it is created again on the next build
+            File dir = new File(s.rootDir, "build/camel-extensions/$artifactId")
             dir.mkdirs()
             s.include(":$artifactId")
             existing = s.project(":$artifactId")
