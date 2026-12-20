@@ -45,7 +45,7 @@ dependencies {
     testImplementation(libs.camel.kafka)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.seda)
-    testImplementation(libs.camel.sql)
+    testImplementation(projects.micronautCamelSql)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
     testImplementation(mnSql.micronaut.jdbc.hikari)

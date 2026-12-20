@@ -13,12 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.camel.json;
+package io.micronaut.camel.sql;
 
-import io.micronaut.cache.SyncCache;
-import io.micronaut.camel.cache.MicronautCacheAggregationRepository;
-import io.micronaut.camel.jdbc.JsonJdbcCamelCodec;
-import io.micronaut.camel.leveldb.JsonLevelDBSerializer;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Property;
@@ -26,44 +22,39 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.AggregationStrategy;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
-import org.apache.camel.component.leveldb.LevelDBAggregationRepository;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.processor.aggregate.jdbc.JdbcAggregationRepository;
 import org.apache.camel.spi.AggregationRepository;
 import org.apache.camel.spi.RecoverableAggregationRepository;
 import org.apache.camel.support.DefaultExchange;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The aggregation repositories that store exchanges as JSON with the Micronaut JSON mapper.
+ * camel-sql's JDBC aggregation repository storing the exchanges as JSON with {@link JsonJdbcCamelCodec}.
  */
 @MicronautTest
-@Property(name = "spec.name", value = "AggregationRepositoriesTest")
-@Property(name = "micronaut.caches.aggregations.maximum-size", value = "100")
-class AggregationRepositoriesTest {
+@Property(name = "spec.name", value = "JsonJdbcCamelCodecTest")
+class JsonJdbcCamelCodecTest {
 
     @Inject
     CamelContext camelContext;
@@ -72,38 +63,22 @@ class AggregationRepositoriesTest {
     ProducerTemplate producerTemplate;
 
     @Inject
-    @Named("jdbc")
-    RecoverableAggregationRepository jdbc;
+    RecoverableAggregationRepository repository;
 
-    @Inject
-    @Named("cache")
-    RecoverableAggregationRepository cache;
-
-    @Inject
-    @Named("leveldb")
-    RecoverableAggregationRepository leveldb;
-
-    @ParameterizedTest
-    @ValueSource(strings = {"jdbc", "cache", "leveldb"})
-    void aggregatesSerializableBodies(String repository) throws Exception {
-        MockEndpoint aggregated = camelContext.getEndpoint("mock:" + repository, MockEndpoint.class);
+    @Test
+    void aggregatesSerdeableBodies() throws Exception {
+        MockEndpoint aggregated = camelContext.getEndpoint("mock:aggregated", MockEndpoint.class);
         aggregated.expectedMessageCount(1);
 
-        producerTemplate.sendBodyAndHeader("direct:" + repository, new Order("book", 1), "basket", "a");
-        producerTemplate.sendBodyAndHeader("direct:" + repository, new Order("pen", 2), "basket", "a");
+        producerTemplate.sendBodyAndHeader("direct:aggregate", new Order("book", 1), "basket", "a");
+        producerTemplate.sendBodyAndHeader("direct:aggregate", new Order("pen", 2), "basket", "a");
 
         aggregated.assertIsSatisfied();
         assertEquals(List.of(new Order("book", 1), new Order("pen", 2)), aggregated.getReceivedExchanges().get(0).getMessage().getBody());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"jdbc", "cache", "leveldb"})
-    void recoversCompletedExchanges(String name) {
-        RecoverableAggregationRepository repository = switch (name) {
-            case "jdbc" -> jdbc;
-            case "cache" -> cache;
-            default -> leveldb;
-        };
+    @Test
+    void recoversCompletedExchanges() {
         String key = UUID.randomUUID().toString();
         Exchange exchange = new DefaultExchange(camelContext);
         exchange.getMessage().setBody(new Order("cup", 3));
@@ -119,13 +94,12 @@ class AggregationRepositoriesTest {
         repository.remove(camelContext, key, stored);
 
         assertNull(repository.get(camelContext, key));
-        Set<String> completed = repository.scan(camelContext);
-        assertTrue(completed.contains(stored.getExchangeId()));
+        assertTrue(repository.scan(camelContext).contains(stored.getExchangeId()));
         assertEquals(new Order("cup", 3), repository.recover(camelContext, stored.getExchangeId()).getMessage().getBody());
 
         repository.confirm(camelContext, stored.getExchangeId());
 
-        assertTrue(!repository.scan(camelContext).contains(stored.getExchangeId()));
+        assertFalse(repository.scan(camelContext).contains(stored.getExchangeId()));
     }
 
     @Serdeable
@@ -133,11 +107,10 @@ class AggregationRepositoriesTest {
     }
 
     @Factory
-    @Requires(property = "spec.name", value = "AggregationRepositoriesTest")
+    @Requires(property = "spec.name", value = "JsonJdbcCamelCodecTest")
     static class Repositories {
 
         @Singleton
-        @Named("jdbc")
         @Bean(typed = {RecoverableAggregationRepository.class, AggregationRepository.class})
         JdbcAggregationRepository jdbc(JsonJdbcCamelCodec codec) throws SQLException {
             DriverManagerDataSource dataSource = new DriverManagerDataSource("jdbc:h2:mem:aggregations;DB_CLOSE_DELAY=-1", "sa", "");
@@ -151,54 +124,25 @@ class AggregationRepositoriesTest {
             repository.setJdbcCamelCodec(codec);
             return repository;
         }
-
-        @Singleton
-        @Named("cache")
-        @Bean(typed = {RecoverableAggregationRepository.class, AggregationRepository.class})
-        MicronautCacheAggregationRepository cache(@Named("aggregations") SyncCache<?> cache, JsonExchangeCodec codec) {
-            return new MicronautCacheAggregationRepository(cache, codec);
-        }
-
-        @Singleton
-        @Named("leveldb")
-        @Bean(typed = {RecoverableAggregationRepository.class, AggregationRepository.class})
-        LevelDBAggregationRepository leveldb(JsonLevelDBSerializer serializer) {
-            String file = Path.of("build", "tmp", "leveldb", UUID.randomUUID().toString()).toString();
-            LevelDBAggregationRepository repository = new LevelDBAggregationRepository("orders", file);
-            repository.setSerializer(serializer);
-            return repository;
-        }
     }
 
     @Singleton
-    @Requires(property = "spec.name", value = "AggregationRepositoriesTest")
+    @Requires(property = "spec.name", value = "JsonJdbcCamelCodecTest")
     static class Routes extends RouteBuilder {
 
-        private final RecoverableAggregationRepository jdbc;
-        private final RecoverableAggregationRepository cache;
-        private final RecoverableAggregationRepository leveldb;
+        private final AggregationRepository repository;
 
-        Routes(@Named("jdbc") RecoverableAggregationRepository jdbc,
-               @Named("cache") RecoverableAggregationRepository cache,
-               @Named("leveldb") RecoverableAggregationRepository leveldb) {
-            this.jdbc = jdbc;
-            this.cache = cache;
-            this.leveldb = leveldb;
+        Routes(AggregationRepository repository) {
+            this.repository = repository;
         }
 
         @Override
         public void configure() {
-            aggregate("jdbc", jdbc);
-            aggregate("cache", cache);
-            aggregate("leveldb", leveldb);
-        }
-
-        private void aggregate(String name, AggregationRepository repository) {
-            from("direct:" + name)
+            from("direct:aggregate")
                 .aggregate(header("basket"), new OrderList())
                 .aggregationRepository(repository)
                 .completionSize(2)
-                .to("mock:" + name);
+                .to("mock:aggregated");
         }
     }
 

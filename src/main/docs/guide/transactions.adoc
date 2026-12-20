@@ -123,7 +123,11 @@ snippet::io.micronaut.camel.docs.transactions.OrderRoutes[tags="routes", indent=
 
 === Storing aggregated exchanges as JSON
 
-`JdbcAggregationRepository` stores the exchanges being aggregated with Java serialization by default, so every body and header must be `Serializable`, and, in a native image, registered for serialization. The `JsonJdbcCamelCodec` bean of `micronaut-camel-core` stores them as JSON with the Micronaut `JsonMapper` instead, when `micronaut-serde-jackson` (or `micronaut-jackson-databind`) is on the classpath:
+`JdbcAggregationRepository` stores the exchanges being aggregated with Java serialization by default, so every body and header must be `Serializable`, and, in a native image, registered for serialization. The `JsonJdbcCamelCodec` bean of the `micronaut-camel-sql` module stores them as JSON with the Micronaut `JsonMapper` instead, when `micronaut-serde-jackson` (or `micronaut-jackson-databind`) is on the classpath. The module brings `camel-sql`:
+
+dependency:io.micronaut.camel:micronaut-camel-sql[]
+
+dependency:io.micronaut.serde:micronaut-serde-jackson[]
 
 snippet::io.micronaut.camel.docs.transactions.OrderAggregations[tags="repository", indent=0, title="An aggregation repository storing JSON", languages="java"]
 
@@ -138,7 +142,9 @@ The JSON keeps the type of every value, so that the body and the headers are rea
 
 Like Camel's own codec, it stores the exchange ID, the body, the headers and the aggregation properties. Headers of other types are left out, and a body of another type fails the aggregation. The headers of introspected types are stored only with the repository's `allowSerializedHeaders` option. Other types are never instantiated from the stored type names, so the repository's `deserializationFilter` is not needed. The tables are the same as with Java serialization.
 
-The `JsonExchangeCodec` bean behind the codec can be used by other repositories, such as `MicronautCacheAggregationRepository` (see the <<integrations, Micronaut integrations>>), and the `JsonLevelDBSerializer` bean stores the exchanges of camel-leveldb's `LevelDBAggregationRepository` with it, with `repository.setSerializer(serializer)`.
+The `JsonExchangeCodec` bean behind the codec can be used by other repositories, such as `MicronautCacheAggregationRepository` (see the <<integrations, Micronaut integrations>>), and the `JsonLevelDBSerializer` bean of the `micronaut-camel-leveldb` module, which brings `camel-leveldb`, stores the exchanges of camel-leveldb's `LevelDBAggregationRepository` with it, with `repository.setSerializer(serializer)`:
+
+dependency:io.micronaut.camel:micronaut-camel-leveldb[]
 
 === JPA
 

@@ -15,7 +15,7 @@
  */
 package io.micronaut.camel.graal;
 
-import io.micronaut.camel.jdbc.JsonJdbcCamelCodec;
+import io.micronaut.camel.sql.JsonJdbcCamelCodec;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;

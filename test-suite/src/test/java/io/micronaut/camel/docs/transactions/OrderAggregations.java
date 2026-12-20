@@ -16,7 +16,7 @@
 package io.micronaut.camel.docs.transactions;
 
 // tag::repository[]
-import io.micronaut.camel.jdbc.JsonJdbcCamelCodec;
+import io.micronaut.camel.sql.JsonJdbcCamelCodec;
 import io.micronaut.context.annotation.Factory;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;

@@ -47,7 +47,7 @@ Register the other types of serialized bodies and headers in the reachability me
 }
 ----
 
-Alternatively, store the exchanges as JSON with Micronaut Serialization, whose `@Serdeable` types need no metadata: the `JsonJdbcCamelCodec` of the JDBC aggregation repository (see <<transactions, Transactions and Databases>>), the `JsonLevelDBSerializer` of the LevelDB repository, or the `MicronautCacheAggregationRepository` on a Micronaut cache.
+Alternatively, store the exchanges as JSON with Micronaut Serialization, whose `@Serdeable` types need no metadata: the `JsonJdbcCamelCodec` of the JDBC aggregation repository, in `micronaut-camel-sql` (see <<transactions, Transactions and Databases>>), the `JsonLevelDBSerializer` of the LevelDB repository, in `micronaut-camel-leveldb`, or the `MicronautCacheAggregationRepository` on a Micronaut cache.
 
 === Unsupported in a native image
 

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.camel.jdbc;
+package io.micronaut.camel.sql;
 
 import io.micronaut.camel.json.JsonExchangeCodec;
 import io.micronaut.context.annotation.Requires;

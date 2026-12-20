@@ -19,10 +19,6 @@ dependencies {
     // the GraalVM feature, only used when building a native image
     compileOnly(mn.graalvm.nativeimage)
 
-    // exchange persistence with the Micronaut JSON mapper
-    compileOnly(libs.camel.sql)
-    compileOnly(libs.camel.leveldb)
-
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testImplementation(mnTest.micronaut.test.junit5)
@@ -38,7 +34,6 @@ dependencies {
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.seda)
     testImplementation(libs.camel.sql)
-    testImplementation(libs.camel.leveldb)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
     testImplementation(libs.camel.file)
