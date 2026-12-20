@@ -9,6 +9,8 @@ With the annotation processor:
 
 The `micronaut-json` data format with https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization] reads and writes JSON without reflection, including for the REST DSL. YAML routes are found on the classpath of the image, with `classpath:camel/*` or `classpath:/camel/*` patterns, and `platform-http` routes are served by the Micronaut HTTP server.
 
+The YAML DSL's parser detects UTF-32 encoded routes: when `camel-yaml-dsl` is on the classpath of the image, the feature adds the UTF-32 charsets it needs, rather than all charsets (`-H:+AddAllCharsets`), which would make every image larger.
+
 === Beans called from routes
 
 Camel invokes the methods of a bean called from a route, with `bean(...)`, a `bean:` endpoint or the `method` language, by reflection. Annotate such beans with `@ReflectiveAccess`:

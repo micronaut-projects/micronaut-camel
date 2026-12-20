@@ -17,6 +17,7 @@ package io.micronaut.camel.graal;
 
 import io.micronaut.core.annotation.Internal;
 import org.graalvm.nativeimage.hosted.Feature;
+import org.graalvm.nativeimage.hosted.RuntimeClassInitialization;
 import org.graalvm.nativeimage.hosted.RuntimeProxyCreation;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 import org.jspecify.annotations.Nullable;
@@ -56,6 +57,7 @@ import java.util.zip.ZipFile;
  *     {@code META-INF/micronaut-camel/native}</li>
  *     <li>the route builders, whose fields and methods Camel inspects, and the exception types that
  *     {@code onException} and {@code doCatch} refer to by name</li>
+ *     <li>when the YAML DSL is present, the UTF-32 charsets its parser detects, rather than every charset</li>
  * </ul>
  *
  * <p>The classes Camel only instantiates, the type converter loaders, the fallback type converters, the
@@ -80,10 +82,21 @@ public final class CamelNativeFeature implements Feature {
     );
     // the service directories of the classes that Camel only instantiates
     private static final List<String> INSTANTIATED_SERVICES = List.of(SERVICES + "configurer/", SERVICES + "urifactory/");
+    // snakeyaml-engine's reader, whose static initializer looks up the UTF-32 charsets it detects
+    private static final String YAML_UNICODE_READER = "org.snakeyaml.engine.v2.api.YamlUnicodeReader";
 
     @Override
     public String getDescription() {
         return "Registers the Camel extensions and the classes Camel uses by reflection";
+    }
+
+    @Override
+    public void afterRegistration(AfterRegistrationAccess access) {
+        if (access.findClassByName(YAML_UNICODE_READER) != null) {
+            // initialized when the image is built, the reader keeps the UTF-32 charsets in the image heap,
+            // so the image does not need all charsets (-H:+AddAllCharsets)
+            RuntimeClassInitialization.initializeAtBuildTime(YAML_UNICODE_READER);
+        }
     }
 
     @Override
