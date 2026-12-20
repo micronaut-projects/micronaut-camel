@@ -39,5 +39,11 @@ jobs:
           GPG_FILE: ${{ secrets.GPG_FILE }}
           DEVELOCITY_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
         run: |
-          echo $GPG_FILE | base64 -d > secring.gpg
+          # micronaut-build reads the key ring from ~/.gnupg/secring.gpg when the repository root has none:
+          # it is written there, outside the checkout, and removed when the step ends, even if it fails
+          GPG_HOME="$HOME/.gnupg"
+          mkdir -p "$GPG_HOME"
+          chmod 700 "$GPG_HOME"
+          trap 'rm -f "$GPG_HOME/secring.gpg"' EXIT
+          (umask 077 && printf '%s' "$GPG_FILE" | base64 -d > "$GPG_HOME/secring.gpg")
           ./gradlew publishToSonatype closeAndReleaseSonatypeStagingRepository
