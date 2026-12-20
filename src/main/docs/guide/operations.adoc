@@ -254,9 +254,9 @@ Adding the `camel-debug` dependency enables the debugger on its own, with the JM
 
 === Camel CLI
 
-The Camel CLI of https://camel.apache.org/manual/camel-jbang.html[Camel JBang] lists and controls the Camel applications that run on the machine: `camel ps` lists them, `camel get route` shows their routes, `camel trace` and `camel debug` follow their messages, and `camel stop` stops them. A Micronaut application appears in the CLI when it has the CLI connector:
+The Camel CLI of https://camel.apache.org/manual/camel-jbang.html[Camel JBang] lists and controls the Camel applications that run on the machine: `camel ps` lists them, `camel get route` shows their routes, `camel trace` and `camel debug` follow their messages, and `camel stop` stops them. A Micronaut application appears in the CLI when it has the `micronaut-camel-cli` module, which adds Camel's CLI connector, `camel-cli-connector`:
 
-dependency:org.apache.camel:camel-cli-connector[]
+dependency:io.micronaut.camel:micronaut-camel-cli[]
 
 The CLI reports the application as a Micronaut application, and `camel stop` closes the Micronaut application context, which stops Camel and the rest of the application, as Camel Spring Boot closes the Spring context. The connector communicates through files in the `.camel` directory of the user's home directory, and is disabled with `camel.cli.enabled: false`, for example in production:
 

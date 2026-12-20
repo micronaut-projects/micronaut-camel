@@ -37,11 +37,13 @@ snippet::io.micronaut.camel.docs.integrations.IntegrationRoutes[tags="routes", i
 
 === Hazelcast
 
-The Camel Hazelcast components (`hazelcast-map`, `hazelcast-queue`, `hazelcast-topic` and the others) start a Hazelcast member of their own unless they are given a `HazelcastInstance`. When the application has https://micronaut-projects.github.io/micronaut-cache/latest/guide/[Micronaut Cache for Hazelcast] and `camel-hazelcast`, the components use the `HazelcastInstance` of Micronaut instead, a member or a client configured with `+hazelcast.*+`, so the routes and the Micronaut caches share the cluster:
+The Camel Hazelcast components (`hazelcast-map`, `hazelcast-queue`, `hazelcast-topic` and the others) start a Hazelcast member of their own unless they are given a `HazelcastInstance`. When the application has https://micronaut-projects.github.io/micronaut-cache/latest/guide/[Micronaut Cache for Hazelcast] and the `micronaut-camel-hazelcast` module, the components use the `HazelcastInstance` of Micronaut instead, a member or a client configured with `+hazelcast.*+`, so the routes and the Micronaut caches share the cluster:
+
+dependency:io.micronaut.camel:micronaut-camel-hazelcast[]
 
 dependency:io.micronaut.cache:micronaut-cache-hazelcast[]
 
-dependency:org.apache.camel:camel-hazelcast[]
+The integration is part of the module of `camel-hazelcast`, which depends on `camel-hazelcast`: an application that only adds `org.apache.camel:camel-hazelcast` does not have it.
 
 [source,java]
 ----
@@ -54,11 +56,13 @@ from("direct:status")
 
 === Ehcache
 
-When the application has https://micronaut-projects.github.io/micronaut-cache/latest/guide/[Micronaut Cache for Ehcache] and `camel-ehcache`, the `ehcache` component uses the Ehcache `CacheManager` of Micronaut, and the caches configured under `+ehcache.caches.*+` are shared by the routes and the Micronaut cache annotations, such as `@Cacheable`:
+When the application has https://micronaut-projects.github.io/micronaut-cache/latest/guide/[Micronaut Cache for Ehcache] and the `micronaut-camel-ehcache` module, the `ehcache` component uses the Ehcache `CacheManager` of Micronaut, and the caches configured under `+ehcache.caches.*+` are shared by the routes and the Micronaut cache annotations, such as `@Cacheable`:
+
+dependency:io.micronaut.camel:micronaut-camel-ehcache[]
 
 dependency:io.micronaut.cache:micronaut-cache-ehcache[]
 
-dependency:org.apache.camel:camel-ehcache[]
+The integration is part of the module of `camel-ehcache`, which depends on `camel-ehcache`: an application that only adds `org.apache.camel:camel-ehcache` does not have it.
 
 [configuration]
 ----
@@ -82,9 +86,9 @@ The routes use the key and value types of the cache configuration, so the endpoi
 
 === Google Cloud
 
-When the application has Micronaut GCP (`micronaut-gcp-common`), the Camel Google components use the project of the application: the `gcp.project-id` property, or the project that the Google Cloud libraries detect from the environment, such as the project of the Google Cloud service the application runs on.
+The `micronaut-camel-gcp` module, which depends on Micronaut GCP (`micronaut-gcp-common`), gives the Camel Google components that the application adds, such as `camel-google-pubsub`, the project of the application: the `gcp.project-id` property, or the project that the Google Cloud libraries detect from the environment, such as the project of the Google Cloud service the application runs on.
 
-dependency:io.micronaut.gcp:micronaut-gcp-common[]
+dependency:io.micronaut.camel:micronaut-camel-gcp[]
 
 * The `projectId` option of the components that have one, `google-bigquery`, `google-bigquery-sql` and `google-firestore`, is set to the project, unless `camel.component.<name>.project-id` is set.
 * The components whose project is part of the endpoint URI, such as `google-pubsub` and `google-vertexai`, have no such option. The `{{gcp.project-id}}` placeholder resolves to the project in their URIs:

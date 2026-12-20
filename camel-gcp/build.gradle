@@ -1,0 +1,22 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+// not named after an artifact of the Camel catalog: the module serves every Camel Google component
+// (camel-google-bigquery, camel-google-pubsub...), which the application adds itself
+description = 'Micronaut integration of the Camel Google components with Micronaut GCP'
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(mnGcp.micronaut.gcp.common)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.google.bigquery)
+    testImplementation(libs.camel.google.pubsub)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+}

@@ -19,13 +19,6 @@ dependencies {
     // the GraalVM feature, only used when building a native image
     compileOnly(mn.graalvm.nativeimage)
 
-    compileOnly(libs.camel.cli.connector)
-    compileOnly(libs.camel.hazelcast)
-    compileOnly(mnCache.hazelcast)
-    compileOnly(libs.camel.ehcache)
-    compileOnly(mnCache.micronaut.cache.ehcache)
-    compileOnly(mnGcp.micronaut.gcp.common)
-
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testImplementation(mnTest.micronaut.test.junit5)
@@ -63,42 +56,17 @@ tasks.named('test', Test) {
 
 testing {
     suites {
-        // the Camel CLI connector, with its own user home: the connector writes its files to ~/.camel
-        cliTest(JvmTestSuite) {
+        // Camel autowires the PulsarClient of Micronaut Pulsar, with no integration code: the test has a
+        // classpath of its own, as Micronaut Pulsar's shaded pulsar-client and camel-pulsar's
+        // pulsar-client-original have classes with the same names, which the other test dependencies
+        // reorder
+        pulsarTest(JvmTestSuite) {
             useJUnitJupiter()
             dependencies {
                 annotationProcessor(mn.micronaut.inject.java)
                 implementation(project())
                 implementation(mnTest.micronaut.test.junit5)
-                implementation(libs.camel.cli.connector)
-                implementation(libs.camel.direct)
-                runtimeOnly(mnLogging.logback.classic)
-            }
-            targets.configureEach {
-                testTask.configure {
-                    def home = layout.buildDirectory.dir('cli-test-home')
-                    doFirst { home.get().asFile.mkdirs() }
-                    systemProperty('user.home', home.get().asFile.absolutePath)
-                }
-            }
-        }
-        // the bridges to Micronaut modules whose clients are heavy or start servers: Hazelcast, Ehcache,
-        // Google Cloud and Pulsar
-        ecosystemTest(JvmTestSuite) {
-            useJUnitJupiter()
-            dependencies {
-                annotationProcessor(mn.micronaut.inject.java)
-                implementation(project())
-                implementation(mnTest.micronaut.test.junit5)
-                implementation(libs.camel.direct)
-                implementation(libs.camel.ehcache)
-                implementation(libs.camel.google.bigquery)
-                implementation(libs.camel.google.pubsub)
-                implementation(libs.camel.hazelcast)
                 implementation(libs.camel.pulsar)
-                implementation(mnCache.micronaut.cache.ehcache)
-                implementation(mnCache.micronaut.cache.hazelcast)
-                implementation(mnGcp.micronaut.gcp.common)
                 implementation(mnPulsar.micronaut.pulsar)
                 runtimeOnly(mnLogging.logback.classic)
             }
@@ -107,5 +75,5 @@ testing {
 }
 
 tasks.named('check') {
-    dependsOn(testing.suites.cliTest, testing.suites.ecosystemTest)
+    dependsOn(testing.suites.pulsarTest)
 }
