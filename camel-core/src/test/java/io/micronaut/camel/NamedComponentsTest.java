@@ -20,9 +20,11 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
 import org.apache.camel.component.seda.SedaComponent;
+import org.apache.camel.component.seda.SedaEndpoint;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * A second instance of a component, configured from Micronaut configuration with camel-main's
@@ -41,5 +43,10 @@ class NamedComponentsTest {
     void componentsCanHaveSeveralConfiguredInstances() {
         assertEquals(10, camelContext.getComponent("seda", SedaComponent.class).getQueueSize());
         assertEquals(5000, camelContext.getComponent("bulk", SedaComponent.class).getQueueSize());
+
+        // an endpoint URI with the name of the bean resolves to the configured instance
+        SedaEndpoint endpoint = camelContext.getEndpoint("bulk:events", SedaEndpoint.class);
+        assertSame(camelContext.getComponent("bulk"), endpoint.getComponent());
+        assertEquals(5000, endpoint.getSize());
     }
 }
