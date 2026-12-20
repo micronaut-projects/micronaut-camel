@@ -19,6 +19,7 @@ import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
@@ -37,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @MicronautTest
 @Property(name = "spec.name", value = "CamelEndpointSensitivityTest")
-@Property(name = "endpoints.camel.sensitive", value = "false")
+@Property(name = "endpoints.camelroutes.sensitive", value = "false")
 class CamelEndpointSensitivityTest {
 
     @Inject
@@ -49,13 +50,13 @@ class CamelEndpointSensitivityTest {
 
     @Test
     void writesStaySensitive() {
-        assertEquals("Started", client.toBlocking().retrieve("/camel/audit", Map.class).get("status"));
+        assertEquals("Started", client.toBlocking().retrieve("/camelroutes/audit", Map.class).get("status"));
 
         HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
-            () -> client.toBlocking().retrieve(HttpRequest.POST("/camel/audit/stop", ""), Map.class));
+            () -> client.toBlocking().retrieve(HttpRequest.POST("/camelroutes/audit/stop", "{}").contentType(MediaType.APPLICATION_JSON_TYPE), Map.class));
         assertEquals(HttpStatus.UNAUTHORIZED, e.getStatus());
         e = assertThrows(HttpClientResponseException.class,
-            () -> client.toBlocking().retrieve(HttpRequest.DELETE("/camel/audit"), Map.class));
+            () -> client.toBlocking().retrieve(HttpRequest.DELETE("/camelroutes/audit"), Map.class));
         assertEquals(HttpStatus.UNAUTHORIZED, e.getStatus());
         assertEquals(ServiceStatus.Started, camelContext.getRouteController().getRouteStatus("audit"));
     }

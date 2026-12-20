@@ -16,6 +16,7 @@
 package io.micronaut.camel.management;
 
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.async.publisher.Publishers;
@@ -29,8 +30,11 @@ import org.reactivestreams.Publisher;
 import java.util.Map;
 
 /**
- * Adds the name, version, status and uptime of the {@link CamelContext} to the {@code info} endpoint,
- * under {@code camel}. Disable it with {@code endpoints.info.camel.enabled=false}.
+ * Adds the name, status and uptime of the {@link CamelContext} to the {@code info} endpoint, under
+ * {@code camel}. Disable it with {@code endpoints.info.camel.enabled=false}.
+ *
+ * <p>The {@code info} endpoint is not sensitive by default, so the Camel version is only added with
+ * {@code endpoints.info.camel.include-version=true}.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -42,17 +46,29 @@ import java.util.Map;
 @Internal
 final class CamelInfoSource implements InfoSource {
 
+    /**
+     * The property that adds the Camel version.
+     */
+    static final String INCLUDE_VERSION = "endpoints.info.camel.include-version";
+
     private final CamelContext camelContext;
+    private final boolean includeVersion;
 
     /**
-     * @param camelContext The Camel context
+     * @param camelContext   The Camel context
+     * @param includeVersion Whether to add the Camel version
      */
-    CamelInfoSource(CamelContext camelContext) {
+    CamelInfoSource(CamelContext camelContext, @Value("${" + INCLUDE_VERSION + ":false}") boolean includeVersion) {
         this.camelContext = camelContext;
+        this.includeVersion = includeVersion;
     }
 
     @Override
     public Publisher<PropertySource> getSource() {
-        return Publishers.just(PropertySource.of("camel", Map.of("camel", CamelEndpoint.contextInfo(camelContext))));
+        Map<String, Object> info = CamelEndpoint.contextInfo(camelContext);
+        if (!includeVersion) {
+            info.remove("version");
+        }
+        return Publishers.just(PropertySource.of("camel", Map.of("camel", info)));
     }
 }

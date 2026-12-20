@@ -64,24 +64,24 @@ snippet::io.micronaut.camel.docs.operations.InventoryHealthCheck[tags="check", i
 
 Health checks are readiness checks unless they override `isLiveness()` and `isReadiness()`.
 
-=== The camel endpoint
+=== The camelroutes endpoint
 
-The `camel` management endpoint, at `/camel`, lists the routes of the `CamelContext` and controls them, like the `camelroutes` and `camelroutecontroller` actuator endpoints of Camel Spring Boot:
+The `camelroutes` management endpoint, at `/camelroutes`, lists the routes of the `CamelContext` and controls them, like the `camelroutes` and `camelroutecontroller` actuator endpoints of Camel Spring Boot:
 
 [cols="1,2"]
 |===
 |Request |Effect
 
-|`GET /camel`
+|`GET /camelroutes`
 |The name, version, status and uptime of the context, and its routes
 
-|`GET /camel/{routeId}`
+|`GET /camelroutes/{routeId}`
 |A route: its id, group, description, endpoint URI, status and uptime
 
-|`POST /camel/{routeId}/{action}`
-|Controls a route with Camel's route controller, and returns the route. The action is `start`, `stop`, `suspend`, `resume`, or `reset` to reset the route's statistics
+|`POST /camelroutes/{routeId}/{action}`
+|Controls a route with Camel's route controller, and returns the route. The action is `start`, `stop`, `suspend`, `resume`, or `reset` to reset the route's statistics. The request must have the content type `application/json`
 
-|`DELETE /camel/{routeId}`
+|`DELETE /camelroutes/{routeId}`
 |Stops and removes a route
 |===
 
@@ -114,17 +114,19 @@ The `camel` management endpoint, at `/camel`, lists the routes of the `CamelCont
 
 The `statistics` of the context and of the routes are included when Camel's JMX management is available, which needs the `camel-management` dependency.
 
-Like Micronaut's other management endpoints the `camel` endpoint can be disabled with `endpoints.camel.enabled=false`. It is sensitive, so it requires an authenticated user unless `endpoints.camel.sensitive` is `false`. The requests that change routes stay sensitive unless `endpoints.camel.write-sensitive` is also `false`:
+Like Micronaut's other management endpoints the `camelroutes` endpoint can be disabled with `endpoints.camelroutes.enabled=false`. It is sensitive, so it requires an authenticated user unless `endpoints.camelroutes.sensitive` is `false`. The requests that change routes stay sensitive unless `endpoints.camelroutes.write-sensitive` is also `false`:
 
 [configuration]
 ----
 endpoints:
-  camel:
+  camelroutes:
     sensitive: false
     write-sensitive: true
 ----
 
-The `info` endpoint includes the name, version, status and uptime of the `CamelContext` under `camel`, unless `endpoints.info.camel.enabled` is `false`.
+The requests that change routes must have the content type `application/json`, so a browser cannot send them from another origin without a CORS preflight request, and they run on the blocking executor, since stopping or removing a route waits for its inflight exchanges, up to the shutdown timeout of the route.
+
+The `info` endpoint includes the name, status and uptime of the `CamelContext` under `camel`, unless `endpoints.info.camel.enabled` is `false`. The `info` endpoint is not sensitive, so the Camel version is only included with `endpoints.info.camel.include-version=true`.
 
 === Metrics
 

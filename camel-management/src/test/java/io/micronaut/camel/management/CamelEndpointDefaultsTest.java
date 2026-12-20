@@ -38,7 +38,7 @@ class CamelEndpointDefaultsTest {
     @Test
     void endpointIsSensitiveByDefault() {
         HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
-            () -> client.toBlocking().retrieve("/camel", Map.class));
+            () -> client.toBlocking().retrieve("/camelroutes", Map.class));
         assertEquals(HttpStatus.UNAUTHORIZED, e.getStatus());
     }
 }
