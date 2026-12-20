@@ -287,6 +287,25 @@ class MicronautPropertiesSourceTest {
     }
 
     @Test
+    void doesNotListCollectionsThatHoldCredentials() {
+        PropertySource variables = variables("custom-env", Map.of("PAYMENTS_API_TOKEN", "s3cr3t"), 0);
+        PropertySource application = PropertySource.of("application", Map.of(
+            "greeting.names", List.of("Fred", "Barney"),
+            "clients", List.of(Map.of("id", "web", "secret", "hunter2")),
+            "copies", List.of(List.of(Map.of("value", "${payments.api.token}")))));
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(variables, application).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+
+            Properties listed = source.loadProperties();
+            assertFalse(listed.toString().contains("hunter2"), "a sensitive key in a nested map is not listed");
+            assertFalse(listed.toString().contains("s3cr3t"), "a nested placeholder is not resolved");
+            assertFalse(listed.containsKey("clients"));
+            assertFalse(listed.containsKey("copies"));
+            assertEquals("Fred,Barney", listed.getProperty("greeting.names"));
+        }
+    }
+
+    @Test
     void loadsAListWhoseNameIsAlsoThatOfAnEnvironmentVariable() {
         for (int order : new int[] {-1000, 1000}) {
             PropertySource variables = variables("custom-env", Map.of("GREETING_NAMES", "Wilma,Betty"), order);

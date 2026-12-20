@@ -115,9 +115,10 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * <ul>
      *     <li>those that only come from environment variables, as the process environment often
      *     holds credentials;</li>
-     *     <li>those whose name Camel considers sensitive, such as a password or a token;</li>
-     *     <li>those whose value has a placeholder, as resolving it may read any other property,
-     *     an environment variable included.</li>
+     *     <li>those whose name Camel considers sensitive, such as a password or a token, or whose
+     *     value holds a map with such a key, in a list or not;</li>
+     *     <li>those whose value has a placeholder, in a list or a map or not, as resolving it may
+     *     read any other property, an environment variable included.</li>
      * </ul>
      * <p>They are still resolved by name, and loaded with a filter.</p>
      *
@@ -183,8 +184,8 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * source that wins in Micronaut wins here too.
      *
      * @param includeVariables Whether to include the names of environment variables
-     * @param withheld If not null, the set to which the names of the properties whose value has a
-     * placeholder are added
+     * @param withheld If not null, the set to which the names of the properties whose value may hold
+     * credentials are added
      * @return The property names
      */
     private Map<String, List<String>> propertyNames(boolean includeVariables, @Nullable Set<String> withheld) {
@@ -301,7 +302,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             return;
         }
         String list = listName(name);
-        if (withheld != null && hasPlaceholder(value)) {
+        if (withheld != null && mayHoldCredentials(value)) {
             withheld.add(list);
         }
         if (list.equals(name)) {
@@ -317,24 +318,32 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     }
 
     /**
-     * Whether a raw value has a placeholder that Micronaut resolves when the value is read.
+     * Whether a raw value may hold credentials when it is listed: it has a placeholder, which
+     * Micronaut resolves when the value is read, or a nested map with a key Camel considers
+     * sensitive, at any depth of the lists and maps it holds.
      *
      * @param value The raw value of a property source
-     * @return True if the value, or an element of it, has a placeholder
+     * @return True if the value may hold credentials
      */
-    private static boolean hasPlaceholder(@Nullable Object value) {
+    private static boolean mayHoldCredentials(@Nullable Object value) {
         if (value instanceof CharSequence text) {
             return text.toString().contains("${");
         }
-        if (value instanceof Iterable<?> elements) {
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (SensitiveUtils.containsSensitive(String.valueOf(entry.getKey())) || mayHoldCredentials(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (value instanceof Iterable<?> elements) {
             for (Object element : elements) {
-                if (hasPlaceholder(element)) {
+                if (mayHoldCredentials(element)) {
                     return true;
                 }
             }
         } else if (value instanceof Object[] elements) {
             for (Object element : elements) {
-                if (hasPlaceholder(element)) {
+                if (mayHoldCredentials(element)) {
                     return true;
                 }
             }

@@ -118,7 +118,7 @@ class MicronautBeanRepositoryTest {
 
     @Test
     void looksUpEveryBeanByTheNameItIsFoundWith() {
-        for (Class<?> type : List.of(Reporter.class, LambdaRouteBuilder.class, MailerConfig.class)) {
+        for (Class<?> type : List.of(Reporter.class, LambdaRouteBuilder.class, MailerConfig.class, Codec.class)) {
             Map<String, ?> beans = repository.findByTypeWithName(type);
             beans.forEach((name, bean) -> {
                 assertSame(bean, repository.lookupByNameAndType(name, type), name);
@@ -127,6 +127,10 @@ class MicronautBeanRepositoryTest {
                 }
             });
         }
+        Map<String, Codec> codecs = repository.findByTypeWithName(Codec.class);
+        assertEquals(Set.of("fast", "fastCodec"), codecs.keySet());
+        assertInstanceOf(Fast.class, repository.lookupByNameAndType("fast", Codec.class));
+        assertInstanceOf(FastCodec.class, repository.lookupByNameAndType("fastCodec", Codec.class));
         assertNull(repository.lookupByName("reporter#9"));
         assertNull(repository.lookupByNameAndType("reporter#1", Pricer.class));
     }
@@ -139,6 +143,19 @@ class MicronautBeanRepositoryTest {
         context.registerSingleton(LateArrival.class, bean, Qualifiers.byName("lateArrival"));
 
         assertSame(bean, repository.lookupByName("lateArrival"));
+    }
+
+    interface Codec {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class Fast implements Codec {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "MicronautBeanRepositoryTest")
+    static class FastCodec implements Codec {
     }
 
     interface Pricer {
