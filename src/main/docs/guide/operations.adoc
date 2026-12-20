@@ -148,7 +148,7 @@ camel:
 
 The metrics are recorded by Camel's route policy (`camel.route.policy` and `camel.exchanges.*`), exchange event notifier (`camel.exchange.event.notifier`), route event notifier (`camel.routes.added` and `camel.routes.running`) and, when `enable-message-history` is set, message history (`camel.message.history`). `naming-strategy: legacy` switches to Camel's earlier meter names.
 
-Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`.
+Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`. When routes are reloaded, `camel.metrics.clear-on-reload` (enabled by default) removes the route meters of the Camel context only, since the registry is shared with the application. A `CamelMetricsService` bean of the application replaces the one of Micronaut Camel.
 
 The `micrometer` component also uses the Micronaut registry, whether or not `camel.metrics.enabled` is set:
 
