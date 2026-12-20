@@ -10,6 +10,7 @@ dependencies {
     testImplementation(projects.micronautCamelHttp)
     testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)
+    testImplementation(projects.micronautCamelTransaction)
     testImplementation(mnData.micronaut.data.spring.jdbc)
     testImplementation(mnData.micronaut.data.tx)
     testImplementation(mnSql.micronaut.jdbc.hikari)

@@ -11,6 +11,8 @@ dependencies {
     testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)
     testImplementation(projects.micronautCamelAmqp)
+    testImplementation(projects.micronautCamelTransaction)
+    testImplementation(libs.camel.amqp)
     testImplementation(libs.camel.avro)
     testImplementation(mnData.micronaut.data.spring.jdbc)
     testImplementation(mnData.micronaut.data.spring.jpa)
