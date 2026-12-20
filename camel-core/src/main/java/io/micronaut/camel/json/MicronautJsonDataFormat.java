@@ -21,6 +21,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.CamelContextAware;
 import org.apache.camel.Exchange;
 import org.apache.camel.spi.DataFormat;
+import org.apache.camel.spi.DataFormatContentTypeHeader;
 import org.apache.camel.spi.DataFormatName;
 import org.apache.camel.support.service.ServiceSupport;
 import org.jspecify.annotations.Nullable;
@@ -33,22 +34,26 @@ import java.io.OutputStream;
  * with micronaut-jackson-databind. With Micronaut Serialization, the types are introspected at
  * compile time ({@code @Serdeable}) instead of by reflection. Use it with
  * {@code .marshal().custom("micronaut-json")}, or for the REST DSL with
- * {@code camel.rest.json-data-format=micronaut-json}.
+ * {@code camel.rest.json-data-format=micronaut-json}. Marshalling sets the {@code Content-Type} header to
+ * {@code application/json}, unless {@link #setContentTypeHeader(boolean)} turns it off.
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
-public class MicronautJsonDataFormat extends ServiceSupport implements DataFormat, DataFormatName, CamelContextAware {
+public class MicronautJsonDataFormat extends ServiceSupport implements DataFormat, DataFormatName, DataFormatContentTypeHeader, CamelContextAware {
 
     /**
      * The name of the data format.
      */
     public static final String NAME = "micronaut-json";
 
-    private @Nullable CamelContext camelContext;
-    private @Nullable JsonMapper jsonMapper;
-    private @Nullable Class<?> unmarshalType;
-    private boolean useList;
+    private static final String CONTENT_TYPE = "application/json";
+
+    private volatile @Nullable CamelContext camelContext;
+    private volatile @Nullable JsonMapper jsonMapper;
+    private volatile @Nullable Class<?> unmarshalType;
+    private volatile boolean useList;
+    private volatile boolean contentTypeHeader = true;
 
     /**
      * Creates the data format with the {@link JsonMapper} bean.
@@ -96,14 +101,33 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
         this.useList = useList;
     }
 
+    /**
+     * @return Whether marshalling sets the {@code Content-Type} header
+     */
+    public boolean isContentTypeHeader() {
+        return contentTypeHeader;
+    }
+
+    /**
+     * @param contentTypeHeader Whether marshalling sets the {@code Content-Type} header to {@code application/json}, true by default
+     */
     @Override
-    public void marshal(Exchange exchange, Object graph, OutputStream stream) throws Exception {
-        mapper().writeValue(stream, graph);
+    public void setContentTypeHeader(boolean contentTypeHeader) {
+        this.contentTypeHeader = contentTypeHeader;
     }
 
     @Override
-    public Object unmarshal(Exchange exchange, InputStream stream) throws Exception {
-        Class<?> type = unmarshalType != null ? unmarshalType : Object.class;
+    public void marshal(Exchange exchange, @Nullable Object graph, OutputStream stream) throws Exception {
+        mapper().writeValue(stream, graph);
+        if (contentTypeHeader) {
+            exchange.getMessage().setHeader(Exchange.CONTENT_TYPE, CONTENT_TYPE);
+        }
+    }
+
+    @Override
+    public @Nullable Object unmarshal(Exchange exchange, InputStream stream) throws Exception {
+        Class<?> unmarshalTo = unmarshalType;
+        Class<?> type = unmarshalTo != null ? unmarshalTo : Object.class;
         Argument<?> argument = useList ? Argument.listOf(type) : Argument.of(type);
         return mapper().readValue(stream, argument);
     }
@@ -124,15 +148,18 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
     }
 
     private JsonMapper mapper() {
-        if (jsonMapper == null) {
-            if (camelContext == null) {
+        JsonMapper mapper = jsonMapper;
+        if (mapper == null) {
+            CamelContext context = camelContext;
+            if (context == null) {
                 throw new IllegalStateException("The Camel context is not set");
             }
-            jsonMapper = camelContext.getRegistry().findSingleByType(JsonMapper.class);
-            if (jsonMapper == null) {
+            mapper = context.getRegistry().findSingleByType(JsonMapper.class);
+            if (mapper == null) {
                 throw new IllegalStateException("No JsonMapper bean: add micronaut-serde-jackson or micronaut-jackson-databind");
             }
+            jsonMapper = mapper;
         }
-        return jsonMapper;
+        return mapper;
     }
 }

@@ -25,7 +25,7 @@ snippet::io.micronaut.camel.docs.integrations.ImportRepositories[tags="repositor
 
 === JSON with Micronaut Serialization
 
-The `micronaut-json` data format reads and writes JSON with the Micronaut `JsonMapper`: https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization], whose `@Serdeable` types are introspected at compile time instead of by reflection, or Jackson with `micronaut-jackson-databind`. Use it in routes with `marshal().custom("micronaut-json")` and `unmarshal().custom("micronaut-json")`, or in the REST DSL with `camel.rest.json-data-format=micronaut-json`. To unmarshal to a type, configure a `MicronautJsonDataFormat` with `setUnmarshalType`.
+The `micronaut-json` data format reads and writes JSON with the Micronaut `JsonMapper`: https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization], whose `@Serdeable` types are introspected at compile time instead of by reflection, or Jackson with `micronaut-jackson-databind`. Use it in routes with `marshal().custom("micronaut-json")` and `unmarshal().custom("micronaut-json")`, or in the REST DSL with `camel.rest.json-data-format=micronaut-json`. To unmarshal to a type, configure a `MicronautJsonDataFormat` with `setUnmarshalType`. Marshalling sets the `Content-Type` header to `application/json`, unless `setContentTypeHeader(false)` turns it off.
 
 The routes below use the three integrations above:
 
