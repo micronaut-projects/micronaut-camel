@@ -16,11 +16,13 @@
 package io.micronaut.camel.ehcache;
 
 import io.micronaut.cache.ehcache.EhcacheSyncCache;
+import io.micronaut.cache.ehcache.configuration.EhcacheConfiguration;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelEhcache;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
+import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.util.StringUtils;
 import jakarta.inject.Singleton;
 import org.apache.camel.Component;
@@ -28,16 +30,21 @@ import org.apache.camel.component.ehcache.EhcacheComponent;
 import org.apache.camel.spi.ComponentCustomizer;
 import org.ehcache.CacheManager;
 import org.ehcache.config.CacheConfiguration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Sets the {@code cacheManager} of the Camel Ehcache component to the {@link CacheManager} of
  * Micronaut Cache for Ehcache, unless the component has a cache manager, a cache manager
- * configuration or a configuration URI of its own. The caches of {@code ehcache.caches.*} are then
- * shared by the routes and the Micronaut cache annotations: their configurations are given to the
- * component, so that the routes use them with the key and value types they were created with.
+ * configuration or a cache configuration URI of its own. The caches of {@code ehcache.caches.*} are
+ * then shared by the routes and the Micronaut cache annotations, with the key and value types they
+ * are configured with. A Micronaut cache is only created when a route or a Micronaut bean first
+ * uses it.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -54,18 +61,25 @@ final class EhcacheComponentCustomizer implements ComponentCustomizer {
      */
     static final String ENABLED = "micronaut.camel.ehcache.enabled";
 
+    private static final Logger LOG = LoggerFactory.getLogger(EhcacheComponentCustomizer.class);
+
     private final BeanProvider<CacheManager> cacheManager;
+    private final BeanProvider<EhcacheConfiguration> cacheConfigurations;
     private final BeanProvider<EhcacheSyncCache> caches;
     private final Environment environment;
 
     /**
-     * @param cacheManager The Ehcache cache manager of Micronaut
-     * @param caches       The caches of {@code ehcache.caches.*}
-     * @param environment  The environment
+     * @param cacheManager        The Ehcache cache manager of Micronaut
+     * @param cacheConfigurations The configurations of {@code ehcache.caches.*}
+     * @param caches              The caches of {@code ehcache.caches.*}, created when they are first used
+     * @param environment         The environment
      */
-    EhcacheComponentCustomizer(BeanProvider<CacheManager> cacheManager, BeanProvider<EhcacheSyncCache> caches,
+    EhcacheComponentCustomizer(BeanProvider<CacheManager> cacheManager,
+                               BeanProvider<EhcacheConfiguration> cacheConfigurations,
+                               BeanProvider<EhcacheSyncCache> caches,
                                Environment environment) {
         this.cacheManager = cacheManager;
+        this.cacheConfigurations = cacheConfigurations;
         this.caches = caches;
         this.environment = environment;
     }
@@ -80,16 +94,25 @@ final class EhcacheComponentCustomizer implements ComponentCustomizer {
         EhcacheComponent component = (EhcacheComponent) target;
         if (component.getCacheManager() != null || component.getCacheManagerConfiguration() != null
             || component.getCacheConfigurationUri() != null
-            || CamelComponentOptions.isSet(environment, name, "cacheManager", "cacheManagerConfiguration", "configurationUri")) {
+            || CamelComponentOptions.isSet(environment, name, "cacheManager", "cacheManagerConfiguration", "cacheConfigurationUri")) {
             return;
         }
-        component.setCacheManager(cacheManager.get());
-        // creating the Micronaut caches creates them in the cache manager
-        Map<String, CacheConfiguration> configurations = new HashMap<>();
-        Map<String, CacheConfiguration> existing = component.getCachesConfigurations();
-        caches.stream()
-            .filter(cache -> existing == null || !existing.containsKey(cache.getName()))
-            .forEach(cache -> configurations.put(cache.getName(), cache.getNativeCache().getRuntimeConfiguration()));
-        component.addCachesConfigurations(configurations);
+        Optional<CacheManager> manager;
+        try {
+            manager = cacheManager.find(null);
+        } catch (NonUniqueBeanException e) {
+            LOG.debug("Several Ehcache cache managers and none is primary: the {} component creates its own", name);
+            return;
+        }
+        if (manager.isEmpty()) {
+            return;
+        }
+        // the caches that Camel configures itself are not the Micronaut caches
+        Map<String, CacheConfiguration> camelCaches = component.getCachesConfigurations();
+        Set<String> micronautCaches = cacheConfigurations.stream()
+            .map(EhcacheConfiguration::getName)
+            .filter(cache -> camelCaches == null || !camelCaches.containsKey(cache))
+            .collect(Collectors.toUnmodifiableSet());
+        component.setCacheManager(new MicronautEhcacheCacheManager(manager.get(), micronautCaches, caches));
     }
 }

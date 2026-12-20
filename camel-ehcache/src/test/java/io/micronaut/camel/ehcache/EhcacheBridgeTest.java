@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 @MicronautTest
@@ -56,7 +57,8 @@ class EhcacheBridgeTest {
 
     @Test
     void routesShareTheMicronautCaches() {
-        assertSame(cacheManager, camelContext.getComponent("ehcache", EhcacheComponent.class).getCacheManager());
+        CacheManager componentCacheManager = camelContext.getComponent("ehcache", EhcacheComponent.class).getCacheManager();
+        assertSame(cacheManager, assertInstanceOf(MicronautEhcacheCacheManager.class, componentCacheManager).getCacheManager());
 
         producerTemplate.sendBodyAndHeaders("direct:put", "pending", Map.of(
             EhcacheConstants.ACTION, EhcacheConstants.ACTION_PUT,
