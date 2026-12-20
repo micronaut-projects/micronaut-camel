@@ -62,7 +62,7 @@ final class ConfigurationGenerator {
         ClassDef.ClassDefBuilder builder = ClassDef.builder(packageName + "." + Names.typeName(name) + kind.typeSuffix() + "Configuration")
             .addModifiers(Modifier.PUBLIC)
             .addJavadoc("Configuration of the Camel " + Names.javadoc(model.getTitle()) + " " + kind.description()
-                + " ({@code " + model.getGroupId() + ":" + model.getArtifactId() + "}). "
+                + " (" + Names.code(model.getGroupId() + ":" + model.getArtifactId()) + "). "
                 + Names.javadoc(model.getDescription())
                 + "\n\n<p>Camel applies these options when the " + kind.description() + " is created.</p>");
         String requirement = REQUIRES_PACKAGE + "." + RequirementGenerator.annotationName(kind, name);
@@ -84,7 +84,7 @@ final class ConfigurationGenerator {
         }
         if (names.add("enabled")) {
             addProperty(builder, "enabled", TypeDef.of(Boolean.class),
-                "Whether Camel applies the options under {@code " + prefix + "}.", "true", false);
+                "Whether Camel applies the options under " + Names.code(prefix) + ".", "true", false);
         }
         return builder.build();
     }
@@ -93,7 +93,7 @@ final class ConfigurationGenerator {
         String prefix = Names.kebabPrefix(group);
         ClassDef.ClassDefBuilder builder = ClassDef.builder(packageName + "." + Names.typeName(group) + "Configuration")
             .addModifiers(Modifier.PUBLIC)
-            .addJavadoc("The {@code " + group + "} options of Camel. " + Names.javadoc(description)
+            .addJavadoc("The " + Names.code(group) + " options of Camel. " + Names.javadoc(description)
                 + "\n\n<p>Camel applies these options when it starts.</p>");
         configurationProperties(builder, prefix);
         Set<String> names = new HashSet<>();
@@ -120,8 +120,8 @@ final class ConfigurationGenerator {
         String javaType = option.getJavaType();
         TypeDef type = type(option);
         if (TypeDef.STRING.equals(type) && "object".equals(option.getType()) && javaType != null && !javaType.startsWith("java.lang")) {
-            doc.append(" The name of a bean of type {@code ").append(Names.javadoc(javaType))
-                .append("}, as {@code #bean:name}, or {@code #class:} and a class name.");
+            doc.append(" The name of a bean of type ").append(Names.code(javaType))
+                .append(", as {@code #bean:name}, or {@code #class:} and a class name.");
             if (option.isAutowired()) {
                 doc.append(" When not set, Camel uses the single bean of that type, if there is one.");
             }
@@ -139,7 +139,7 @@ final class ConfigurationGenerator {
                                     @Nullable String defaultValue, boolean deprecated) {
         String fieldName = SourceVersion.isKeyword(name) || !SourceVersion.isIdentifier(name) ? "option" + Names.typeName(name) : name;
         String accessor = Names.typeName(NameUtils.capitalize(name));
-        String fullDoc = defaultValue != null ? doc + " Default: {@code " + Names.javadoc(defaultValue) + "}." : doc;
+        String fullDoc = defaultValue != null ? doc + " Default: " + Names.code(defaultValue) + "." : doc;
 
         FieldDef field = FieldDef.builder(fieldName, type)
             .addModifiers(Modifier.PRIVATE)

@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Naming and documentation helpers for the generated types.
@@ -31,6 +32,11 @@ import java.util.Locale;
  */
 @Internal
 final class Names {
+
+    /**
+     * Text that an inline code tag shows as it is.
+     */
+    private static final Pattern SAFE_CODE = Pattern.compile("[^{}\\\\@*\\r\\n]*");
 
     private Names() {
     }
@@ -71,23 +77,44 @@ final class Names {
     }
 
     /**
-     * Escapes Camel's plain text descriptions for Javadoc.
+     * Escapes Camel's plain text descriptions for Javadoc. The text can never end the Javadoc comment,
+     * start a Javadoc tag or form a Unicode escape, which the compiler translates before it reads the
+     * comment: every backslash becomes the character reference of a backslash, so the Unicode escape of an
+     * asterisk cannot close the comment.
      *
      * @param text The text
      * @return The escaped text
      */
     static String javadoc(@Nullable String text) {
-        if (text == null) {
-            return "";
-        }
+        return text == null ? "" : escape(text).trim();
+    }
+
+    private static String escape(String text) {
         return text.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
             .replace("@", "&#64;")
+            .replace("\\", "&#92;")
             .replace("*/", "*&#47;")
-            .replace("\\u", "\\\\u")
             // sourcegen hands Javadoc to JavaPoet as a format string
-            .replace("$", "$$")
-            .trim();
+            .replace("$", "$$");
+    }
+
+    /**
+     * Formats text of the Camel catalog, such as a name or a default value, as code in Javadoc: as an
+     * inline {@code {@code}} tag when the tag shows it as it is, otherwise escaped in a {@code <code>}
+     * element, since braces, backslashes and {@code *}{@code /} cannot be escaped in the tag.
+     *
+     * @param text The text
+     * @return The Javadoc
+     */
+    static String code(@Nullable String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (!text.isBlank() && SAFE_CODE.matcher(text).matches()) {
+            return "{@code " + text.replace("$", "$$") + "}";
+        }
+        return "<code>" + escape(text) + "</code>";
     }
 }

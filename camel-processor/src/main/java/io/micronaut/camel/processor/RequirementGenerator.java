@@ -78,8 +78,8 @@ final class RequirementGenerator {
         return AnnotationObjectDef.builder(packageName + "." + annotationName(kind, name))
             .addModifiers(Modifier.PUBLIC)
             .addJavadoc("Requires the Camel " + Names.javadoc(model.getTitle()) + " " + kind.description()
-                + " ({@code " + model.getGroupId() + ":" + model.getArtifactId() + "}) on the classpath, and not disabled with {@code "
-                + kind.prefix(name) + ".enabled=false}.")
+                + " (" + Names.code(model.getGroupId() + ":" + model.getArtifactId()) + ") on the classpath, and not disabled with "
+                + Names.code(kind.prefix(name) + ".enabled=false") + ".")
             .addAnnotation(Documented.class)
             .addAnnotation(AnnotationDef.builder(Retention.class)
                 .addMember("value", ClassTypeDef.of(RetentionPolicy.class).getStaticField("RUNTIME", ClassTypeDef.of(RetentionPolicy.class)))
