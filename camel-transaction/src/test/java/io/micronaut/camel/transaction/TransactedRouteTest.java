@@ -188,6 +188,34 @@ class TransactedRouteTest {
     }
 
     @Test
+    void nestedRollsBackOnlyItsSavepoint() {
+        producerTemplate.sendBody("direct:nested-outer", "Outer");
+
+        assertEquals(List.of("Outer"), horses());
+    }
+
+    @Test
+    void requiredAfterNotSupportedStartsATransaction() {
+        producerTemplate.sendBody("direct:not-supported-outer", "Outer");
+
+        assertEquals(List.of("Outer"), horses());
+    }
+
+    @Test
+    void mandatoryAfterNotSupportedFails() {
+        assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody("direct:not-supported-mandatory", "Outer"));
+
+        assertEquals(List.of(), horses());
+    }
+
+    @Test
+    void nestedRequiresNewKeepsTheOuterTransaction() {
+        assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody("direct:requires-new-outer", "Outer"));
+
+        assertEquals(List.of("Inner"), horses());
+    }
+
+    @Test
     void gracefulShutdownCommitsInflightTransactions() throws Exception {
         ShutdownRoutes.reset();
         CompletableFuture<Object> sent = producerTemplate.asyncRequestBody("direct:shutdown", "Varenne");
@@ -410,6 +438,58 @@ class TransactedRouteTest {
             from("direct:mandatory")
                 .transacted("PROPAGATION_MANDATORY")
                 .to("sql:insert into horses(name) values (:#${body})");
+
+            // a savepoint of the outer transaction, of the same policy, which only rolls back the inner insert
+            from("direct:nested-outer")
+                .transacted("PROPAGATION_NESTED")
+                .to("sql:insert into horses(name) values (:#${body})")
+                .setBody(constant("Inner"))
+                .to("direct:nested-inner");
+
+            from("direct:nested-inner")
+                .transacted("PROPAGATION_NESTED")
+                .to("sql:insert into horses(name) values (:#${body})")
+                .markRollbackOnlyLast();
+
+            // the REQUIRED route called without a transaction starts its own, which only rolls back the inner insert
+            from("direct:not-supported-outer")
+                .transacted()
+                .to("sql:insert into horses(name) values (:#${body})")
+                .setBody(constant("Inner"))
+                .to("direct:not-supported");
+
+            from("direct:not-supported")
+                .transacted("PROPAGATION_NOT_SUPPORTED")
+                .to("direct:required-again");
+
+            from("direct:required-again")
+                .transacted()
+                .to("sql:insert into horses(name) values (:#${body})")
+                .markRollbackOnlyLast();
+
+            from("direct:not-supported-mandatory")
+                .transacted()
+                .to("sql:insert into horses(name) values (:#${body})")
+                .to("direct:not-supported-then-mandatory");
+
+            from("direct:not-supported-then-mandatory")
+                .transacted("PROPAGATION_NOT_SUPPORTED")
+                .to("direct:mandatory");
+
+            // the outer transaction of the same policy goes on after the inner one, and rolls back the outer inserts
+            from("direct:requires-new-outer")
+                .transacted("PROPAGATION_REQUIRES_NEW")
+                .to("sql:insert into horses(name) values (:#${body})")
+                .setBody(constant("Inner"))
+                .to("direct:requires-new-inner")
+                .setBody(constant("After"))
+                .to("sql:insert into horses(name) values (:#${body})")
+                .throwException(new IllegalStateException("Outer failure"));
+
+            from("direct:requires-new-inner")
+                .transacted("PROPAGATION_REQUIRES_NEW")
+                .to("sql:insert into horses(name) values (:#${body})");
+
         }
     }
 }
