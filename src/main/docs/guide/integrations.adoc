@@ -100,6 +100,18 @@ from("google-pubsub:{{gcp.project-id}}:orders-subscription") // <1>
 ----
 <1> Consumes from the `orders-subscription` subscription of the project of the application.
 
+The project is looked up once, when a component or a placeholder first needs it: outside Google Cloud, detecting the project waits for the metadata server of Compute Engine.
+
+The Google Cloud components also authenticate as the application when Micronaut GCP is configured with a service account key, `gcp.credentials.location` or `gcp.credentials.encoded-key`: their `serviceAccountKey` option is set to that key, unless `camel.component.<name>.service-account-key` is set. This applies to the components that have the option, `google-pubsub`, `google-storage`, `google-firestore` and `google-vertexai`. Without such a key, the components and Micronaut GCP both use the credentials that the Google Cloud libraries detect from the environment. The Google Workspace components, such as `google-mail` and `google-drive`, use their own credentials, for other accounts, and the BigQuery endpoints take their key with their `serviceAccountKey` endpoint option.
+
+[configuration]
+----
+gcp:
+  project-id: orders-prod
+  credentials:
+    location: /secrets/service-account.json
+----
+
 The integration is disabled with `micronaut.camel.gcp.enabled: false`.
 
 === Secrets and HashiCorp Vault

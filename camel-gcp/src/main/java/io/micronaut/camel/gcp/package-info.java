@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 /**
- * Gives the Camel Google components the project of Micronaut GCP.
+ * Gives the Camel Google components the project and the credentials of Micronaut GCP.
  *
  * @author Graeme Rocher
  * @since 1.0.0

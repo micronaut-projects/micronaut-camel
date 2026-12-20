@@ -15,7 +15,6 @@
  */
 package io.micronaut.camel.gcp;
 
-import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.gcp.GoogleCloudConfiguration;
@@ -36,21 +35,16 @@ import org.jspecify.annotations.Nullable;
  */
 @Singleton
 @Requires(classes = GoogleCloudConfiguration.class)
-@Requires(property = GoogleCloudPropertiesSource.ENABLED, notEquals = StringUtils.FALSE)
+@Requires(property = GoogleCloud.ENABLED, notEquals = StringUtils.FALSE)
 final class GoogleCloudPropertiesSource implements PropertiesSource, Ordered {
 
-    /**
-     * The property that disables the integration with Micronaut GCP when {@code false}.
-     */
-    static final String ENABLED = "micronaut.camel.gcp.enabled";
-
-    private final BeanProvider<GoogleCloudConfiguration> configuration;
+    private final GoogleCloud googleCloud;
 
     /**
-     * @param configuration The Google Cloud configuration
+     * @param googleCloud The project of Micronaut GCP
      */
-    GoogleCloudPropertiesSource(BeanProvider<GoogleCloudConfiguration> configuration) {
-        this.configuration = configuration;
+    GoogleCloudPropertiesSource(GoogleCloud googleCloud) {
+        this.googleCloud = googleCloud;
     }
 
     @Override
@@ -63,10 +57,7 @@ final class GoogleCloudPropertiesSource implements PropertiesSource, Ordered {
         if (!"gcp.project-id".equals(name) && !"gcp.projectId".equals(name)) {
             return null;
         }
-        return configuration.find(null)
-            .filter(GoogleCloudConfiguration::hasProjectId)
-            .map(GoogleCloudConfiguration::getProjectId)
-            .orElse(null);
+        return googleCloud.projectId().orElse(null);
     }
 
     @Override
