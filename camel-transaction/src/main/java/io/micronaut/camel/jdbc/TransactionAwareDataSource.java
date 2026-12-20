@@ -35,8 +35,8 @@ import java.util.function.Supplier;
  * A {@link DataSource} for Camel that returns the connection of the current Micronaut transaction
  * or connection when there is one, and a new connection from the target data source otherwise.
  *
- * <p>Closing the connection of a transaction does nothing, as the transaction closes it once it
- * completes.</p>
+ * <p>Closing the connection of a transaction does nothing but close the handle that Camel got, as the
+ * transaction closes the connection once it completes.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -95,29 +95,59 @@ final class TransactionAwareDataSource extends DelegatingDataSource {
     }
 
     /**
-     * Delegates to the current connection, except for {@link Connection#close()}.
-     *
-     * @param connection The connection of the current transaction or connection
+     * Delegates to the current connection, except for {@link Connection#close()}, which only closes
+     * this handle, and for unwrapping to {@link Connection}, which returns the handle rather than
+     * the connection of the transaction.
      */
-    private record CurrentConnectionHandler(Connection connection) implements InvocationHandler {
+    private static final class CurrentConnectionHandler implements InvocationHandler {
+
+        private final Connection connection;
+        private volatile boolean closed;
+
+        /**
+         * @param connection The connection of the current transaction or connection
+         */
+        CurrentConnectionHandler(Connection connection) {
+            this.connection = connection;
+        }
 
         @Override
         public @Nullable Object invoke(Object proxy, Method method, @Nullable Object @Nullable [] args) throws Throwable {
             switch (method.getName()) {
                 case "close":
+                    closed = true;
                     return null;
+                case "isClosed":
+                    return closed || connection.isClosed();
                 case "equals":
                     return args != null && proxy == args[0];
                 case "hashCode":
                     return System.identityHashCode(proxy);
                 case "toString":
                     return "Current connection [" + connection + "]";
-                default:
-                    try {
-                        return method.invoke(connection, args);
-                    } catch (InvocationTargetException e) {
-                        throw e.getCause();
+                case "unwrap":
+                    if (args != null && args[0] instanceof Class<?> type && type.isInstance(proxy)) {
+                        return proxy;
                     }
+                    return invokeOnConnection(method, args);
+                case "isWrapperFor":
+                    if (args != null && args[0] instanceof Class<?> type && type.isInstance(proxy)) {
+                        return true;
+                    }
+                    return invokeOnConnection(method, args);
+                default:
+                    return invokeOnConnection(method, args);
+            }
+        }
+
+        private @Nullable Object invokeOnConnection(Method method, @Nullable Object @Nullable [] args) throws Throwable {
+            if (closed) {
+                throw new SQLException("Connection handle already closed");
+            }
+            try {
+                return method.invoke(connection, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
             }
         }
     }
