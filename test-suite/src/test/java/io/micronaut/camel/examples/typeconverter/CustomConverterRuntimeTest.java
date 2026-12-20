@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Ports the {@code type-converter} example of camel-spring-boot-examples.
@@ -31,7 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * The route is a Micronaut singleton. The type converter loader that the Camel Maven plugin generates for
  * {@link CustomGeneratedConverter} is copied from the example, with its
  * {@code META-INF/services/org/apache/camel/TypeConverterLoader} file, and Camel loads it on startup: see
- * {@link CustomConverterLoaderTest}. The Camel 2.x {@code META-INF/services/org/apache/camel/TypeConverter} file was dropped.
+ * {@link CustomConverterLoaderTest}. The Camel 2.x {@code META-INF/services/org/apache/camel/TypeConverter}
+ * file was dropped. The runtime converter converts from {@code String} rather than {@code byte[]}, which the
+ * generated loader converts, so that the test shows the conversion only works once it is registered.
  */
 @MicronautTest(environments = "example-type-converter")
 public class CustomConverterRuntimeTest {
@@ -50,9 +53,12 @@ public class CustomConverterRuntimeTest {
 	public void testCustomConverter() {
 // 		Camel 3.x option : Generating Type Converter Loader class
 // 		Requires  TypeConverterLoader file in /META-INF/services/org/apache/camel/
+		// the runtime converter converts text, which the generated loader, for byte[], does not
+		String data = "John Doe 22";
+		assertNull(context.getTypeConverter().tryConvertTo(Person.class, data), "no converter before registration");
+
 		context.getTypeConverterRegistry().addTypeConverters(new CustomRuntimeConverter());
 
-		byte[] data = "John Doe 22".getBytes();
 		final Person abc = producerTemplate.requestBody("direct:convert1", data, Person.class);
 
 		assertNotNull(abc);

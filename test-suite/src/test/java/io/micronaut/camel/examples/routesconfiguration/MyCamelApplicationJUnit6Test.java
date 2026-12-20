@@ -18,6 +18,7 @@ package io.micronaut.camel.examples.routesconfiguration;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
+import org.apache.camel.Exchange;
 import org.apache.camel.builder.NotifyBuilder;
 import org.apache.camel.model.Model;
 import org.apache.camel.model.RouteConfigurationDefinition;
@@ -37,8 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * configuration are loaded from {@code examples/routes-configuration} through
  * {@code camel.main.routes-include-pattern}. The XML route, XML error handler and XML interceptor were
  * dropped (XML routes are not supported), as was {@code camel.main.run-controller} (Micronaut keeps the
- * application running). The test also checks that both routes complete, which only happens when their
- * route configuration handles the exception they throw.
+ * application running). The test configuration fires the timer of the Java route every 20 milliseconds
+ * rather than every 2 seconds. The test also checks that an exchange of each route that throws completes,
+ * which only happens when the route configuration of the route handles the exception.
  */
 @MicronautTest(environments = "example-routes-configuration")
 class MyCamelApplicationJUnit6Test {
@@ -63,11 +65,13 @@ class MyCamelApplicationJUnit6Test {
                 .map(RouteConfigurationDefinition::getId)
                 .collect(Collectors.toSet()));
 
-        // the YAML route always throws, and the Java route throws for low numbers: the exchanges only
-        // complete when the route configuration of each route handles the exception
+        // the YAML route always throws, and the Java route throws for a number below 30: such an exchange only
+        // completes when the route configuration of its route handles the exception
         NotifyBuilder notify = new NotifyBuilder(camelContext)
             .from("timer:yaml*").whenCompleted(1)
-            .and().from("timer:java*").whenCompleted(1)
+            .and().from("timer:java*")
+            .filter(exchange -> exchange.getProperty(Exchange.EXCEPTION_CAUGHT) instanceof IllegalArgumentException)
+            .whenCompleted(1)
             .create();
 
         assertTrue(notify.matches(10, TimeUnit.SECONDS));

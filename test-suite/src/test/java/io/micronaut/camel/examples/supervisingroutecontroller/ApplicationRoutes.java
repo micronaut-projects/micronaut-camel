@@ -35,16 +35,16 @@ public class ApplicationRoutes extends RouteBuilder {
             .startupOrder(1)
             .log("From timer (bar) ...");
 
-        from("undertow:http://localhost:9011")
+        from("undertow:http://localhost:{{undertow.port:9011}}")
             .id("undertow")
             .log("From undertow ...");
 
-        from("undertow:http://localhost:9012")
+        from("undertow:http://localhost:{{undertow2.port:9012}}")
             .id("undertow2")
             .autoStartup(false)
             .log("From undertow 2...");
 
-        from("undertow:http://localhost:9013")
+        from("undertow:http://localhost:{{undertow3.port:9013}}")
             .id("undertow3")
             .log("From undertow 3...");
     }

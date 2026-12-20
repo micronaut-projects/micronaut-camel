@@ -11,3 +11,7 @@ camel:
 
     # which directory(s) to scan for routes/route-configurations which can be yaml or java files
     routes-include-pattern: classpath:examples/routes-configuration/myroutes/*,classpath:examples/routes-configuration/myerror/*
+
+# fire the Java route often, so that the test soon sees a number below 30
+java:
+  period: 20

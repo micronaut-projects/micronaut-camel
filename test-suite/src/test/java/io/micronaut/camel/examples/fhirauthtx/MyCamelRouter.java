@@ -73,7 +73,7 @@ public class MyCamelRouter extends RouteBuilder {
                         fhirPatient.setId(patient.get(0));
                         fhirPatient.addName().addGiven(patient.get(1));
                         fhirPatient.getNameFirstRep().setFamily(patient.get(2));
-                        bundleTest.addEntry().setResource(fhirPatient).getRequest().setMethod(Bundle.HTTPVerb.POST);
+                        bundleTest.addEntry().setResource(fhirPatient).getRequest().setMethod(Bundle.HTTPVerb.POST).setUrl("Patient");
                     }
                     exchange.getIn().setBody(bundleTest);
                 })

@@ -48,7 +48,8 @@ class VariablesTest {
     void routesReadTheVariables() {
         NotifyBuilder notify = new NotifyBuilder(camelContext)
             .from("timer:random*")
-            .whenAnyDoneMatches(body().regex("Random number: \\d+"))
+            // the route sets a number from 1 to 9, replacing the configured 999
+            .whenAnyDoneMatches(body().regex("Random number: [1-9]"))
             .create();
 
         assertTrue(notify.matches(10, TimeUnit.SECONDS));

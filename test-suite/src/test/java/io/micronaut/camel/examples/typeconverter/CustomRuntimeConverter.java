@@ -16,20 +16,14 @@
 package io.micronaut.camel.examples.typeconverter;
 
 import org.apache.camel.Converter;
-import org.apache.camel.Exchange;
-import org.apache.camel.TypeConverter;
 import org.apache.camel.TypeConverters;
 
 @Converter
 public class CustomRuntimeConverter implements TypeConverters {
 
 	@Converter
-	public Person toPerson(byte[] data, Exchange exchange){
-		TypeConverter converter = exchange.getContext().getTypeConverter();
-
-		String s = converter.convertTo(String.class, data);
-
-		final String[] splitData = s.split(" ");
+	public Person toPerson(String data) {
+		final String[] splitData = data.split(" ");
 		final String firstName = splitData[0];
 		final String lastName = splitData[1];
 		int age = Integer.parseInt(splitData[2]);

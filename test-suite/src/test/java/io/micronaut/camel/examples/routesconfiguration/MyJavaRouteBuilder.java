@@ -28,7 +28,8 @@ public class MyJavaRouteBuilder extends RouteBuilder {
 
     @Override
     public void configure() throws Exception {
-        from("timer:java?period=2s")
+        // the test configuration fires the timer more often
+        from("timer:java?period={{java.period:2s}}")
             // refer to the route configuration by the id to use for this route
             .routeConfigurationId("javaError")
             .setBody(method(MyJavaRouteBuilder.class, "randomNumber"))

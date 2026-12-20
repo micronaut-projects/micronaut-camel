@@ -34,7 +34,7 @@ public class SampleCamelRouter extends RouteBuilder {
             .type("greeting")
             .withBean("greetingValidator");
 
-        from("timer:hello?period={{timer.period}}")
+        from("timer:hello?period={{timer.period}}").routeId("hello")
             .outputTypeWithValidate("greeting")
             .transform(method("myBean", "saySomething"))
             .to("stream:out");

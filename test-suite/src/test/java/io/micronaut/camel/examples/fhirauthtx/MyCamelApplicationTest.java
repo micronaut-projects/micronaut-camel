@@ -25,10 +25,9 @@ import org.hl7.fhir.dstu3.model.Bundle;
 import org.hl7.fhir.dstu3.model.Patient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -41,17 +40,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The route is a Micronaut singleton. It catches {@code org.apache.http.ProtocolException} instead of the
  * httpclient5 {@code org.apache.hc.core5.http.ProtocolException}, as the HAPI FHIR client that camel-fhir
  * brings uses Apache HttpClient 4 and the example only added httpclient5 explicitly. The test sets the
- * {@code input} directory to a temporary directory instead of {@code target/work/fhir/testinput}, copies
- * {@code patients.csv} from the classpath with {@code java.nio} instead of commons-io, and also checks the
- * bundle sent to FHIR. As in the original, {@code @MockEndpointsAndSkip("fhir*")} means no FHIR server is
- * contacted. The actuator and server settings were dropped.
+ * {@code input} directory to a temporary directory, which JUnit deletes after the test, instead of
+ * {@code target/work/fhir/testinput}, copies {@code patients.csv} from the classpath with {@code java.nio}
+ * instead of commons-io, and also checks the bundle sent to FHIR, including the method and URL of each
+ * transaction entry. The route sets the URL, which the original omits. As in the original,
+ * {@code @MockEndpointsAndSkip("fhir*")} means no FHIR server is contacted. The actuator and server
+ * settings were dropped.
  */
 @MicronautTest(environments = "example-fhir-auth-tx")
 @MockEndpointsAndSkip("fhir*")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MyCamelApplicationTest implements TestPropertyProvider {
 
-    private final Path input = createTempDirectory();
+    // static, so that JUnit creates it before Micronaut Test asks for the properties, and deletes it once
+    // the application, and so the file consumer, has stopped
+    @TempDir
+    static Path input;
 
     @Inject
     CamelContext camelContext;
@@ -74,16 +78,13 @@ class MyCamelApplicationTest implements TestPropertyProvider {
 
         Bundle bundle = mock.getReceivedExchanges().get(0).getIn().getBody(Bundle.class);
         assertEquals(2, bundle.getEntry().size());
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            // a transaction entry needs both the method and the URL of its request
+            assertEquals(Bundle.HTTPVerb.POST, entry.getRequest().getMethod());
+            assertEquals("Patient", entry.getRequest().getUrl());
+        }
         Patient bob = (Patient) bundle.getEntry().get(0).getResource();
         assertEquals("Bob", bob.getNameFirstRep().getGivenAsSingleString());
         assertEquals("Smith", bob.getNameFirstRep().getFamily());
-    }
-
-    private static Path createTempDirectory() {
-        try {
-            return Files.createTempDirectory("camel-fhir-example");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }
