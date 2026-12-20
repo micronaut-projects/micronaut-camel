@@ -1,0 +1,6 @@
+micronaut:
+  application:
+    name: camel-aot-suite
+camel:
+  main:
+    name: aot

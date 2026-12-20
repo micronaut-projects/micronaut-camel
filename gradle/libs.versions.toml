@@ -102,6 +102,8 @@ hapi-structures-v24 = { module = "ca.uhn.hapi:hapi-structures-v24", version.ref 
 micronaut-aot-core = { module = "io.micronaut.aot:micronaut-aot-core", version.ref = "micronaut-aot" }
 # the io.micronaut.test-resources plugin of test-suite-graal, on the classpath of buildSrc
 micronaut-test-resources-plugin = { module = "io.micronaut.gradle:micronaut-test-resources-plugin", version.ref = "micronaut-gradle-plugin" }
+# the io.micronaut.aot plugin of test-suite-aot
+micronaut-aot-plugin = { module = "io.micronaut.gradle:micronaut-aot-plugin", version.ref = "micronaut-gradle-plugin" }
 # the Micronaut test resources client, for the Kafka test of test-suite-graal
 micronaut-test-resources-client = { module = "io.micronaut.testresources:micronaut-test-resources-client", version.ref = "micronaut-test-resources" }
 

@@ -60,6 +60,7 @@ include 'camel-test'
 include 'camel-transaction'
 
 include 'test-suite'
+include 'test-suite-aot'
 include 'test-suite-graal'
 include 'test-suite-groovy'
 include 'test-suite-kotlin'

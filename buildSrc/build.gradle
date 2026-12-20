@@ -12,6 +12,8 @@ dependencies {
     implementation(providers.gradleProperty("micronaut-build-version").map { "io.micronaut.build.internal:micronaut-kotlin-build-plugins:${it}" }.get())
     // provides the io.micronaut.test-resources plugin of test-suite-graal
     implementation(libs.micronaut.test.resources.plugin)
+    // provides the io.micronaut.aot plugin of test-suite-aot
+    implementation(libs.micronaut.aot.plugin)
 
     testImplementation(platform(libs.junit.build.bom))
     testImplementation('org.junit.jupiter:junit-jupiter')
