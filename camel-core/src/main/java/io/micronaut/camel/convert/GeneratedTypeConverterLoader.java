@@ -17,60 +17,61 @@ package io.micronaut.camel.convert;
 
 import io.micronaut.core.annotation.Internal;
 import org.apache.camel.Exchange;
-import org.apache.camel.TypeConversionException;
-import org.apache.camel.TypeConverter;
 import org.apache.camel.spi.TypeConverterLoader;
 import org.apache.camel.spi.TypeConverterRegistry;
-import org.apache.camel.support.TypeConverterSupport;
+import org.apache.camel.support.SimpleTypeConverter;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The base class of the type converter loaders that the annotation processor generates for classes
- * annotated with Camel's {@code @Converter}. A loader registers itself for each conversion of the
- * class, then dispatches on the source and target types.
+ * annotated with Camel's {@code @Converter}. Like the loaders that camel-package-maven-plugin
+ * generates, a loader registers a {@link SimpleTypeConverter} per converter method, so Camel picks
+ * the method for the source and target types. A loader is not itself a type converter.
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
 @Internal
-public abstract class GeneratedTypeConverterLoader extends TypeConverterSupport implements TypeConverterLoader {
+public abstract class GeneratedTypeConverterLoader implements TypeConverterLoader {
 
     /**
-     * Registers this loader as the converter from one type to another.
+     * Registers a converter method.
      *
-     * @param registry The registry
-     * @param from     The source type
-     * @param to       The target type
+     * @param registry  The registry
+     * @param from      The source type
+     * @param to        The target type
+     * @param allowNull Whether the method can convert to {@code null}, as {@code @Converter(allowNull = true)}
+     * @param index     The index of the method, passed to {@link #convert(int, Exchange, Object)}
      */
-    protected final void addConverter(TypeConverterRegistry registry, Class<?> from, Class<?> to) {
-        TypeConverter converter = this;
-        registry.addTypeConverter(to, from, converter);
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public final <T> @Nullable T convertTo(Class<T> type, @Nullable Exchange exchange, @Nullable Object value)
-        throws TypeConversionException {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return (T) doConvert(type, exchange, value);
-        } catch (TypeConversionException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new TypeConversionException(value, type, e);
-        }
+    protected final void addConverter(TypeConverterRegistry registry, Class<?> from, Class<?> to, boolean allowNull, int index) {
+        registry.addTypeConverter(to, from, new SimpleTypeConverter(allowNull, (type, exchange, value) -> {
+            Object answer = convert(index, exchange, value);
+            // Camel tells a null that a converter allows from a missing conversion by Void
+            return allowNull && answer == null ? Void.class : answer;
+        }));
     }
 
     /**
-     * Converts a value with the converter method for its type and the target type.
+     * @param component  The component type of an array type
+     * @param dimensions The dimensions of the array type
+     * @return The array type, such as {@code byte[][]} for {@code byte} and 2
+     */
+    protected static Class<?> arrayType(Class<?> component, int dimensions) {
+        Class<?> type = component;
+        for (int i = 0; i < dimensions; i++) {
+            type = type.arrayType();
+        }
+        return type;
+    }
+
+    /**
+     * Converts a value with a converter method.
      *
-     * @param type     The target type
+     * @param index    The index of the method
      * @param exchange The exchange, if any
-     * @param value    The value
-     * @return The converted value, or {@code null} if no converter method applies
+     * @param value    The value, of the source type of the method
+     * @return The converted value, or {@code null}
      * @throws Exception if the converter method fails
      */
-    protected abstract @Nullable Object doConvert(Class<?> type, @Nullable Exchange exchange, Object value) throws Exception;
+    protected abstract @Nullable Object convert(int index, @Nullable Exchange exchange, Object value) throws Exception;
 }

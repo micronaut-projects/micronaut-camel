@@ -31,10 +31,12 @@ import io.micronaut.inject.visitor.VisitorContext;
 import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ObjectDef;
+import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Turns Camel's annotations on Micronaut beans into Micronaut metadata at compile time, so Camel's
@@ -74,6 +76,10 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
     private static final String NAMED = "jakarta.inject.Named";
     private static final String SINGLETON = "jakarta.inject.Singleton";
     private static final String VALUE = "io.micronaut.context.annotation.Value";
+    private static final String PROPERTY = "io.micronaut.context.annotation.Property";
+    private static final String BINDABLE = "io.micronaut.core.bind.annotation.Bindable";
+    // the characters that a Micronaut placeholder reads
+    private static final Pattern PLACEHOLDER_SYNTAX = Pattern.compile("[${}:]");
 
     @Override
     public Set<String> getSupportedAnnotationNames() {
@@ -100,9 +106,13 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         if (groovy) {
             // Groovy compilations cannot add generated sources: Camel handles the annotations at runtime
             if (element.hasDeclaredAnnotation(CONVERTER)) {
-                element.annotate(SINGLETON);
+                if (!element.hasDeclaredStereotype("jakarta.inject.Scope")) {
+                    element.annotate(SINGLETON);
+                }
                 element.annotate(CAMEL_CONVERTERS);
-            } else if (hasCamelMembers(element)) {
+            }
+            // a converter class can also use Camel's other annotations
+            if (hasCamelMembers(element)) {
                 element.annotate(CAMEL_POST_PROCESS);
             }
             return;
@@ -112,14 +122,52 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         }
         // the factory is written while the class is visited: KSP elements are not valid once the round ends
         Map<String, ClassElement> types = injectedTypes(element);
-        if (!types.isEmpty()) {
-            write(InjectionFactoryGenerator.factory(element, types), element, context);
+        if (types.isEmpty()) {
+            return;
         }
+        for (ClassElement type : types.values()) {
+            if (!isAccessible(type, context)) {
+                context.fail("Camel cannot inject " + type.getName() + " into " + element.getName() + " with @EndpointInject or @Produce: "
+                    + "the type is not visible to the generated factory of the class, make it public or package-private", element);
+                return;
+            }
+        }
+        write(InjectionFactoryGenerator.factory(element, types.values(), context.getLanguage()), element, context);
+    }
+
+    /**
+     * @param type    A type that generated code refers to, from the package of the class it is generated for
+     * @param context The visitor context
+     * @return Whether the type, its enclosing types and its type arguments are visible there: in Kotlin,
+     * public ones only, since the generated code is public
+     */
+    static boolean isAccessible(ClassElement type, VisitorContext context) {
+        boolean kotlin = context.getLanguage() == VisitorContext.Language.KOTLIN;
+        for (ClassElement current = type; current != null; current = current.getEnclosingType().orElse(null)) {
+            if (current.isPrivate() || kotlin && !current.isPublic() && !current.isPrimitive()) {
+                return false;
+            }
+        }
+        for (ClassElement argument : type.getTypeArguments().values()) {
+            if (!argument.isGenericPlaceholder() && !argument.isWildcard() && !isAccessible(argument, context)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     public void visitField(FieldElement element, VisitorContext context) {
         if (context.getLanguage() == VisitorContext.Language.GROOVY) {
+            return;
+        }
+        if (element.getOwningType().isRecord()) {
+            // the field of a record component is final: the parameter of the canonical constructor,
+            // which @BeanInject and @PropertyInject also annotate, is the injection point
+            if (isEndpointInjection(element)) {
+                context.fail("@EndpointInject and @Produce are not supported on record components, which Micronaut injects with "
+                    + "the constructor: inject them into a class", element);
+            }
             return;
         }
         if (isEndpointInjection(element)) {
@@ -129,7 +177,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             element.annotate(INJECT);
             beanInject(element, element);
         } else if (element.hasDeclaredAnnotation(PROPERTY_INJECT)) {
-            propertyInject(element, element);
+            propertyInject(element, element, context);
         } else if (element.hasDeclaredAnnotation(BIND_TO_REGISTRY)) {
             context.warn("@BindToRegistry on a field is not supported: declare the bean with a @Factory method", element);
         }
@@ -137,16 +185,20 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
 
     @Override
     public void visitMethod(MethodElement element, VisitorContext context) {
-        if (context.getLanguage() == VisitorContext.Language.GROOVY || isAccessorOfAnnotatedField(element)) {
-            // a Groovy or Kotlin property: its field is the injection point
+        if (context.getLanguage() == VisitorContext.Language.GROOVY) {
             return;
         }
+        // before the accessor check: a @Consume method can have the name of an accessor
         if (element.hasDeclaredAnnotation(CONSUME)) {
             element.annotate(CAMEL_CONSUME);
             return;
         }
         if (element.hasDeclaredAnnotation(BIND_TO_REGISTRY)) {
             context.warn("@BindToRegistry on a method is not supported: annotate the method with @Singleton in a @Factory", element);
+            return;
+        }
+        if (isAccessorOfAnnotatedField(element) || element.getOwningType().isRecord() && element.getParameters().length == 0) {
+            // a Kotlin property, whose field is the injection point, or the accessor of a record component
             return;
         }
         ParameterElement[] parameters = element.getParameters();
@@ -161,7 +213,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             } else if (bean) {
                 beanInject(parameters[0], element);
             } else {
-                propertyInject(parameters[0], element);
+                propertyInject(parameters[0], element, context);
             }
         }
         visitParameters(parameters, element.getOwningType(), context);
@@ -175,8 +227,12 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         visitParameters(element.getParameters(), element.getOwningType(), context);
     }
 
+    /**
+     * @param element A Groovy class
+     * @return Whether it has members with Camel annotations, which Camel's bean post-processor applies
+     */
     private static boolean hasCamelMembers(ClassElement element) {
-        Set<String> annotations = Set.of(ENDPOINT_INJECT, PRODUCE, BEAN_INJECT, PROPERTY_INJECT, CONSUME);
+        Set<String> annotations = Set.of(ENDPOINT_INJECT, PRODUCE, BEAN_INJECT, PROPERTY_INJECT, CONSUME, BIND_TO_REGISTRY);
         return !element.getEnclosedElements(ElementQuery.ALL_FIELDS.onlyDeclared()
                 .annotated(metadata -> annotations.stream().anyMatch(metadata::hasDeclaredAnnotation))).isEmpty()
             || !element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyDeclared()
@@ -185,19 +241,23 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
 
     /**
      * @param element A class
-     * @return The types of its {@code @EndpointInject} and {@code @Produce} injection points, by name
+     * @return The types of its {@code @EndpointInject} and {@code @Produce} injection points, with their
+     * type arguments, by {@link InjectionFactoryGenerator#typeKey(ClassElement)}
      */
     private static Map<String, ClassElement> injectedTypes(ClassElement element) {
         Map<String, ClassElement> types = new LinkedHashMap<>();
-        for (FieldElement field : element.getEnclosedElements(ElementQuery.ALL_FIELDS.onlyDeclared())) {
-            if (isEndpointInjection(field)) {
-                types.putIfAbsent(field.getType().getName(), field.getType());
+        if (!element.isRecord()) {
+            for (FieldElement field : element.getEnclosedElements(ElementQuery.ALL_FIELDS.onlyDeclared())) {
+                if (isEndpointInjection(field)) {
+                    addType(field.getGenericType(), types);
+                }
             }
         }
         for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyDeclared())) {
             ParameterElement[] parameters = method.getParameters();
-            if (isEndpointInjection(method) && parameters.length == 1 && !isAccessorOfAnnotatedField(method)) {
-                types.putIfAbsent(parameters[0].getType().getName(), parameters[0].getType());
+            if (isEndpointInjection(method) && parameters.length == 1 && !method.hasDeclaredAnnotation(CONSUME)
+                && !isAccessorOfAnnotatedField(method)) {
+                addType(parameters[0].getGenericType(), types);
             }
             addParameterTypes(parameters, types);
         }
@@ -210,9 +270,13 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
     private static void addParameterTypes(ParameterElement[] parameters, Map<String, ClassElement> types) {
         for (ParameterElement parameter : parameters) {
             if (isEndpointInjection(parameter)) {
-                types.putIfAbsent(parameter.getType().getName(), parameter.getType());
+                addType(parameter.getGenericType(), types);
             }
         }
+    }
+
+    private static void addType(ClassElement type, Map<String, ClassElement> types) {
+        types.putIfAbsent(InjectionFactoryGenerator.typeKey(type), type);
     }
 
     /**
@@ -221,10 +285,11 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
      */
     private static boolean isAccessorOfAnnotatedField(MethodElement method) {
         String name = method.getName();
+        int parameters = method.getParameters().length;
         String property;
-        if (name.startsWith("set") && name.length() > 3) {
+        if (name.startsWith("set") && name.length() > 3 && parameters == 1) {
             property = NameUtils.decapitalize(name.substring(3));
-        } else if (name.startsWith("get") && name.length() > 3) {
+        } else if (name.startsWith("get") && name.length() > 3 && parameters == 0) {
             property = NameUtils.decapitalize(name.substring(3));
         } else {
             return false;
@@ -241,7 +306,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             } else if (parameter.hasDeclaredAnnotation(BEAN_INJECT)) {
                 beanInject(parameter, parameter);
             } else if (parameter.hasDeclaredAnnotation(PROPERTY_INJECT)) {
-                propertyInject(parameter, parameter);
+                propertyInject(parameter, parameter, context);
             }
         }
     }
@@ -279,11 +344,39 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         }
     }
 
-    private static void propertyInject(Element target, Element source) {
+    private static void propertyInject(Element target, Element source, VisitorContext context) {
         String key = source.stringValue(PROPERTY_INJECT).orElse("");
         String defaultValue = source.stringValue(PROPERTY_INJECT, "defaultValue").orElse("");
-        String placeholder = "${" + key + (defaultValue.isEmpty() ? "" : ":" + defaultValue) + "}";
-        target.annotate(VALUE, builder -> builder.value(placeholder));
+        if (key.isBlank() || PLACEHOLDER_SYNTAX.matcher(key).find()) {
+            context.fail("Set the property key of @PropertyInject, without the characters $ { } or :", source);
+            return;
+        }
+        String placeholder = propertyPlaceholder(key, defaultValue);
+        if (placeholder != null) {
+            target.annotate(VALUE, builder -> builder.value(placeholder));
+        } else {
+            // a placeholder cannot hold the default value: Micronaut binds it as the default of the property
+            target.annotate(PROPERTY, builder -> builder.member("name", key));
+            target.annotate(BINDABLE, builder -> builder.member("defaultValue", defaultValue));
+        }
+    }
+
+    /**
+     * @param key          The key of {@code @PropertyInject}
+     * @param defaultValue Its default value, none when empty
+     * @return The Micronaut placeholder of the property, or {@code null} when the default value has
+     * characters that a placeholder reads, such as a closing brace, which ends the placeholder, or
+     * {@code $}, which starts a nested placeholder
+     */
+    static @Nullable String propertyPlaceholder(String key, String defaultValue) {
+        if (defaultValue.isEmpty()) {
+            return "${" + key + "}";
+        }
+        if (defaultValue.indexOf('$') >= 0 || defaultValue.indexOf('{') >= 0 || defaultValue.indexOf('}') >= 0) {
+            return null;
+        }
+        // everything after the first colon is the default value
+        return "${" + key + ":" + defaultValue + "}";
     }
 
     private static void write(ObjectDef objectDef, ClassElement originatingElement, VisitorContext context) {

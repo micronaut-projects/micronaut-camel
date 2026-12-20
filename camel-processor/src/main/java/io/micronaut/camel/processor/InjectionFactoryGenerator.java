@@ -15,11 +15,13 @@
  */
 package io.micronaut.camel.processor;
 
+import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Prototype;
 import io.micronaut.context.annotation.Secondary;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.visitor.VisitorContext;
 import io.micronaut.sourcegen.model.AnnotationDef;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
@@ -28,7 +30,10 @@ import io.micronaut.sourcegen.model.MethodDef;
 import io.micronaut.sourcegen.model.TypeDef;
 
 import javax.lang.model.element.Modifier;
-import java.util.Map;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Generates the factory that serves the {@code @EndpointInject} and {@code @Produce} injection points
@@ -53,11 +58,81 @@ final class InjectionFactoryGenerator {
      * @return The simple name of the generated factory
      */
     static String factoryName(ClassElement owner) {
-        String name = owner.getName().substring(owner.getPackageName().isEmpty() ? 0 : owner.getPackageName().length() + 1);
-        return name.replace('$', '_').replace('.', '_') + "CamelInjections";
+        return generatedName(owner, "CamelInjections");
     }
 
-    static ClassDef factory(ClassElement owner, Map<String, ClassElement> types) {
+    /**
+     * @param owner  The class that the type is generated for
+     * @param suffix The suffix of the name, such as {@code CamelInjections}
+     * @return The simple name of a type generated for the class, in its package
+     */
+    static String generatedName(ClassElement owner, String suffix) {
+        String name = owner.getName().substring(owner.getPackageName().isEmpty() ? 0 : owner.getPackageName().length() + 1);
+        return name.replace('$', '_').replace('.', '_') + suffix;
+    }
+
+    /**
+     * @param type The type of an injection point
+     * @return A key that is the same for the same type and type arguments
+     */
+    static String typeKey(ClassElement type) {
+        Collection<ClassElement> arguments = type.getTypeArguments().values();
+        if (arguments.isEmpty() || hasTypeVariables(type)) {
+            return type.getName();
+        }
+        return type.getName() + arguments.stream().map(InjectionFactoryGenerator::typeKey).collect(Collectors.joining(",", "<", ">"));
+    }
+
+    /**
+     * @param type The type of an injection point
+     * @return The return type of the factory method that serves it: the type with its type arguments,
+     * such as {@code Sender<Order>}, or with wildcards when they refer to type variables or are wildcards:
+     * never a raw type, which Kotlin does not have
+     */
+    static TypeDef beanType(ClassElement type) {
+        if (type.getTypeArguments().isEmpty()) {
+            return rawType(type);
+        }
+        if (hasTypeVariables(type)) {
+            return TypeDef.parameterized(rawType(type),
+                type.getTypeArguments().values().stream().map(argument -> (TypeDef) TypeDef.wildcard()).toList());
+        }
+        return TypeDef.of(type);
+    }
+
+    /**
+     * @param type A type
+     * @return The type without its type arguments, as in a class literal
+     */
+    static ClassTypeDef rawType(ClassElement type) {
+        // by name: a type definition of the class element keeps its type arguments
+        return new ClassTypeDef.ClassName(type.getName(), type.isInner(), false);
+    }
+
+    private static boolean hasTypeVariables(ClassElement type) {
+        for (ClassElement argument : type.getTypeArguments().values()) {
+            if (argument.isGenericPlaceholder() || argument.isWildcard() || hasTypeVariables(argument)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param type     A type
+     * @param language The language of the generated source
+     * @return The value of an annotation member of type {@code Class} that names the type. sourcegen writes a
+     * {@link ClassTypeDef} member value as the simple name of the type, without importing it, so Java gets the
+     * {@code class} field of the type instead, and Kotlin the class literal of its qualified name
+     */
+    static Object classValue(ClassTypeDef type, VisitorContext.Language language) {
+        if (language == VisitorContext.Language.KOTLIN) {
+            return new KotlinClassLiteral(type.getCanonicalName());
+        }
+        return type.getStaticField("class", ClassTypeDef.of(Class.class));
+    }
+
+    static ClassDef factory(ClassElement owner, Collection<ClassElement> types, VisitorContext.Language language) {
         String packageName = owner.getPackageName();
         ClassDef.ClassDefBuilder builder = ClassDef.builder((packageName.isEmpty() ? "" : packageName + ".") + factoryName(owner))
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
@@ -66,24 +141,47 @@ final class InjectionFactoryGenerator {
             .addJavadoc("Creates the values that Camel's {@code @EndpointInject} and {@code @Produce} inject into {@link "
                 + owner.getName().replace('$', '.') + "}.");
         int index = 0;
-        for (ClassElement type : types.values()) {
-            ClassTypeDef typeDef = ClassTypeDef.of(type);
+        for (ClassElement type : types) {
+            ClassTypeDef rawType = rawType(type);
+            TypeDef beanType = beanType(type);
             builder.addMethod(MethodDef.builder("inject" + index++)
                 .addModifiers(Modifier.PUBLIC)
                 .addAnnotation(Prototype.class)
                 // only for the qualified injection points: never a candidate for an unqualified one
                 .addAnnotation(Secondary.class)
+                // exposed as its own type only, so that the bean of a subtype, such as MockEndpoint,
+                // is not a second candidate for an injection point of its supertype, such as Endpoint
+                .addAnnotation(AnnotationDef.builder(Bean.class).addMember("typed", classValue(rawType, language)).build())
                 .addAnnotation(AnnotationDef.builder(ClassTypeDef.of(CamelAnnotationsVisitor.CAMEL_INJECT))
                     .addMember("owner", owner.getName())
                     .build())
                 .addParameter("injectionPoint", INJECTION_POINT)
                 .addParameter("camelContext", CAMEL_CONTEXT)
-                .returns(typeDef)
+                .returns(beanType)
                 .build((aThis, params) -> CAMEL_INJECTIONS
-                    .invokeStatic("inject", TypeDef.OBJECT, ExpressionDef.constant(typeDef), params.get(0), params.get(1))
-                    .cast(typeDef)
+                    .invokeStatic("inject", TypeDef.OBJECT, ExpressionDef.constant(rawType), params.get(0), params.get(1))
+                    .cast(beanType)
                     .returning()));
         }
         return builder.build();
+    }
+
+    /**
+     * A Kotlin class literal, which sourcegen writes as it is: its {@link #toString()}.
+     *
+     * @param name The qualified name of the class
+     */
+    private record KotlinClassLiteral(String name) {
+
+        private static final Set<String> KEYWORDS = Set.of("as", "break", "class", "continue", "do", "else", "false",
+            "for", "fun", "if", "in", "interface", "is", "null", "object", "package", "return", "super", "this", "throw",
+            "true", "try", "typealias", "typeof", "val", "var", "when", "while");
+
+        @Override
+        public String toString() {
+            return Arrays.stream(name.split("\\."))
+                .map(part -> KEYWORDS.contains(part) ? "`" + part + "`" : part)
+                .collect(Collectors.joining(".")) + "::class";
+        }
     }
 }

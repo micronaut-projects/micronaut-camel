@@ -15,12 +15,15 @@
  */
 package io.micronaut.camel.processor;
 
+import io.micronaut.context.annotation.Bean;
+import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.ast.ParameterElement;
 import io.micronaut.inject.visitor.VisitorContext;
+import io.micronaut.sourcegen.model.AnnotationDef;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
 import io.micronaut.sourcegen.model.ExpressionDef;
@@ -37,8 +40,16 @@ import java.util.Optional;
 
 /**
  * Generates a type converter loader bean for a class annotated with Camel's {@code @Converter}, in
- * place of the loader that camel-package-maven-plugin generates for Maven builds. It registers each
- * method annotated with {@code @Converter} that takes the value, and optionally the exchange.
+ * place of the loader that camel-package-maven-plugin generates for Maven builds. Like that loader,
+ * it registers a converter per method annotated with {@code @Converter} that takes the value, and
+ * optionally the exchange, from the type of the value to the return type, honouring
+ * {@code allowNull}: Camel then picks the converter for the source and target types, including
+ * their subtypes and supertypes.
+ *
+ * <p>The instance methods of a class that is a bean, such as a {@code @Singleton}, are called on the
+ * bean, which the loader injects: the loader requires the bean, so the requirements of the class,
+ * such as {@code @Requires}, apply to its converters. Other classes are instantiated with their
+ * no-argument constructor.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -46,10 +57,14 @@ import java.util.Optional;
 @Internal
 final class ConverterGenerator {
 
+    static final String TYPE_CONVERTER_LOADER = "org.apache.camel.spi.TypeConverterLoader";
+
     private static final ClassTypeDef LOADER = ClassTypeDef.of("io.micronaut.camel.convert.GeneratedTypeConverterLoader");
+    private static final ClassTypeDef CAMEL_INTERNAL = ClassTypeDef.of("io.micronaut.camel.registry.CamelInternal");
     private static final ClassTypeDef REGISTRY = ClassTypeDef.of("org.apache.camel.spi.TypeConverterRegistry");
     private static final ClassTypeDef EXCHANGE = ClassTypeDef.of("org.apache.camel.Exchange");
     private static final String EXCHANGE_NAME = "org.apache.camel.Exchange";
+    private static final String INJECT = "jakarta.inject.Inject";
 
     private ConverterGenerator() {
     }
@@ -75,57 +90,94 @@ final class ConverterGenerator {
         if (methods.isEmpty()) {
             return Optional.empty();
         }
-        ClassTypeDef owner = ClassTypeDef.of(element);
+        if (!CamelAnnotationsVisitor.isAccessible(element, context)) {
+            context.fail("A @Converter class must not be private: the generated type converter loader cannot use it", element);
+            return Optional.empty();
+        }
+        ClassTypeDef owner = InjectionFactoryGenerator.rawType(element);
         boolean instanceMethods = methods.stream().anyMatch(m -> !m.isStatic());
-        FieldDef converters = FieldDef.builder("converters", owner)
-            .addModifiers(Modifier.PRIVATE, Modifier.FINAL)
-            .initializer(owner.instantiate())
-            .build();
+        boolean bean = isBean(element);
+        if (instanceMethods && !bean && !hasNoArgsConstructor(element)) {
+            context.fail("The @Converter class has instance converter methods: make it a bean, such as a @Singleton, or give it "
+                + "a public constructor without arguments", element);
+            return Optional.empty();
+        }
 
         String packageName = element.getPackageName();
-        String simpleName = InjectionFactoryGenerator.factoryName(element).replace("CamelInjections", "TypeConverterLoader");
+        String simpleName = InjectionFactoryGenerator.generatedName(element, "TypeConverterLoader");
         ClassDef.ClassDefBuilder builder = ClassDef.builder((packageName.isEmpty() ? "" : packageName + ".") + simpleName)
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
             .superclass(LOADER)
             .addAnnotation(Singleton.class)
+            // only a TypeConverterLoader: not a candidate for any other type, and not in Camel's registry
+            .addAnnotation(AnnotationDef.builder(Bean.class)
+                .addMember("typed", InjectionFactoryGenerator.classValue(ClassTypeDef.of(TYPE_CONVERTER_LOADER), context.getLanguage()))
+                .build())
+            .addAnnotation(CAMEL_INTERNAL)
             .addAnnotation(Internal.class)
             .addJavadoc("Loads the type converters of {@link " + element.getName().replace('$', '.') + "} into Camel.");
+        if (bean) {
+            // the loader injects the bean: it exists when the bean does, so the requirements of the bean apply
+            builder.addAnnotation(AnnotationDef.builder(Requires.class)
+                .addMember("beans", InjectionFactoryGenerator.classValue(owner, context.getLanguage()))
+                .build());
+        }
+        FieldDef converters = null;
         if (instanceMethods) {
-            builder.addField(converters);
+            FieldDef.FieldDefBuilder field = FieldDef.builder("converters", owner)
+                .addModifiers(Modifier.PRIVATE, Modifier.FINAL);
+            if (bean) {
+                converters = field.build();
+                builder.addField(converters);
+                builder.addAllFieldsConstructor(Modifier.PUBLIC);
+            } else {
+                converters = field.initializer(owner.instantiate()).build();
+                builder.addField(converters);
+            }
         }
 
         builder.addMethod(MethodDef.builder("load")
             .addModifiers(Modifier.PUBLIC)
             .overrides()
             .addParameter("registry", REGISTRY)
-            .build((aThis, params) -> StatementDef.multi(methods.stream()
-                .map(method -> (StatementDef) aThis.invoke("addConverter", TypeDef.VOID, params.get(0),
-                    ExpressionDef.constant(typeOf(method.getParameters()[0].getType())),
-                    ExpressionDef.constant(typeOf(method.getReturnType()))))
-                .toList())));
+            .build((aThis, params) -> {
+                List<StatementDef> statements = new ArrayList<>();
+                for (int i = 0; i < methods.size(); i++) {
+                    MethodElement method = methods.get(i);
+                    boolean allowNull = method.booleanValue(CamelAnnotationsVisitor.CONVERTER, "allowNull").orElse(false);
+                    statements.add(aThis.invoke("addConverter", TypeDef.VOID, params.get(0),
+                        classOf(method.getParameters()[0].getType()),
+                        classOf(method.getReturnType()),
+                        ExpressionDef.constant(allowNull),
+                        ExpressionDef.constant(i)));
+                }
+                return StatementDef.multi(statements);
+            }));
 
-        builder.addMethod(MethodDef.builder("doConvert")
+        FieldDef instance = converters;
+        builder.addMethod(MethodDef.builder("convert")
             .addModifiers(Modifier.PROTECTED)
             .overrides()
-            .addParameter("type", TypeDef.parameterized(ClassTypeDef.of(Class.class), TypeDef.wildcard()))
+            .addParameter("index", TypeDef.Primitive.INT)
             .addParameter("exchange", EXCHANGE.makeNullable())
             .addParameter("value", TypeDef.OBJECT)
             .addThrows(TypeDef.of(Exception.class))
             .returns(TypeDef.OBJECT.makeNullable())
             .build((aThis, params) -> {
                 List<StatementDef> statements = new ArrayList<>();
-                for (MethodElement method : methods) {
-                    TypeDef from = wrapper(typeOf(method.getParameters()[0].getType()));
+                for (int i = 0; i < methods.size(); i++) {
+                    MethodElement method = methods.get(i);
                     List<ExpressionDef> arguments = new ArrayList<>();
-                    arguments.add(params.get(2).cast(from));
+                    arguments.add(params.get(2).cast(boxed(typeOf(method.getParameters()[0].getType()))));
                     if (method.getParameters().length == 2) {
                         arguments.add(params.get(1));
                     }
-                    ExpressionDef call = method.isStatic()
-                        ? owner.invokeStatic(method.getName(), typeOf(method.getReturnType()), arguments)
-                        : aThis.field(converters).invoke(method.getName(), typeOf(method.getReturnType()), arguments);
-                    statements.add(params.get(0).equalsReferentially(ExpressionDef.constant(typeOf(method.getReturnType())))
-                        .doIf(isInstance(params.get(2), from).doIf(call.returning())));
+                    TypeDef returnType = typeOf(method.getReturnType());
+                    ExpressionDef call = method.isStatic() || instance == null
+                        ? owner.invokeStatic(method.getName(), returnType, arguments)
+                        : aThis.field(instance).invoke(method.getName(), returnType, arguments);
+                    statements.add(params.get(0).compare(ExpressionDef.ComparisonOperation.OpType.EQUAL_TO, ExpressionDef.constant(i))
+                        .doIf(call.returning()));
                 }
                 statements.add(ExpressionDef.nullValue().returning());
                 return StatementDef.multi(statements);
@@ -133,25 +185,63 @@ final class ConverterGenerator {
         return Optional.of(builder.build());
     }
 
-    private static TypeDef typeOf(ClassElement type) {
+    /**
+     * @param element A {@code @Converter} class
+     * @return Whether it is a bean, whose instance the loader injects
+     */
+    private static boolean isBean(ClassElement element) {
+        return element.hasStereotype("jakarta.inject.Scope")
+            || element.hasStereotype(Bean.class)
+            || element.hasDeclaredAnnotation(CamelAnnotationsVisitor.BIND_TO_REGISTRY)
+            || element.getPrimaryConstructor().map(constructor -> constructor.hasAnnotation(INJECT)).orElse(false);
+    }
+
+    private static boolean hasNoArgsConstructor(ClassElement element) {
+        return !element.isAbstract() && element.getDefaultConstructor()
+            .map(constructor -> !constructor.isPrivate() && constructor.getParameters().length == 0)
+            .orElse(false);
+    }
+
+    /**
+     * @param type A type
+     * @return Its type definition, raw, with all its array dimensions
+     */
+    static TypeDef typeOf(ClassElement type) {
         if (type.isArray()) {
-            return typeOf(type.fromArray()).array(type.getArrayDimensions());
+            return typeOf(componentType(type)).array(type.getArrayDimensions());
         }
         if (type.isPrimitive()) {
             return TypeDef.primitive(type.getName());
         }
-        return ClassTypeDef.of(type);
+        return InjectionFactoryGenerator.rawType(type);
     }
 
-    private static ExpressionDef.ConditionExpressionDef isInstance(ExpressionDef value, TypeDef type) {
-        if (type instanceof ClassTypeDef classType) {
-            return value.instanceOf(classType);
+    private static ClassElement componentType(ClassElement type) {
+        ClassElement component = type;
+        while (component.isArray()) {
+            component = component.fromArray();
         }
-        // an array type: Camel only calls the converter for the registered source type
-        return value.invoke("getClass", TypeDef.of(Class.class)).equalsReferentially(ExpressionDef.constant(type));
+        return component;
     }
 
-    private static TypeDef wrapper(TypeDef type) {
+    /**
+     * @param type A type
+     * @return Its class: sourcegen writes the class literal of an array type with one dimension only, so the
+     * class of a multi-dimensional array type is computed
+     */
+    private static ExpressionDef classOf(ClassElement type) {
+        if (type.getArrayDimensions() > 1) {
+            return LOADER.invokeStatic("arrayType", TypeDef.of(Class.class),
+                ExpressionDef.constant(typeOf(componentType(type))),
+                ExpressionDef.constant(type.getArrayDimensions()));
+        }
+        return ExpressionDef.constant(boxed(typeOf(type)));
+    }
+
+    /**
+     * Camel looks converters up by the wrapper of a primitive type, and values are never primitive.
+     */
+    private static TypeDef boxed(TypeDef type) {
         if (type instanceof TypeDef.Primitive primitive) {
             return primitive.wrapperType();
         }

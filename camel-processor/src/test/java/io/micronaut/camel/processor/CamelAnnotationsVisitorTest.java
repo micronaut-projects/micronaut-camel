@@ -25,7 +25,10 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CamelAnnotationsVisitorTest {
@@ -102,9 +105,11 @@ class CamelAnnotationsVisitorTest {
         String loader = sources.get("MoneyConvertersTypeConverterLoader.java");
         assertTrue(loader.contains("extends GeneratedTypeConverterLoader"), loader);
         assertTrue(loader.contains("@Singleton"), loader);
-        assertTrue(loader.contains("this.addConverter(registry, java.lang.String.class, java.lang.Integer.class);"), loader);
-        assertTrue(loader.contains("this.addConverter(registry, byte[].class, java.lang.String.class);"), loader);
-        assertTrue(loader.contains("if (value.getClass() == byte[].class)"), loader);
+        assertTrue(loader.contains("@Bean(\n    typed = TypeConverterLoader.class\n)"), loader);
+        assertTrue(loader.contains("@CamelInternal"), loader);
+        assertTrue(loader.contains("this.addConverter(registry, java.lang.String.class, java.lang.Integer.class, false, 0);"), loader);
+        assertTrue(loader.contains("this.addConverter(registry, byte[].class, java.lang.String.class, false, 1);"), loader);
+        assertTrue(loader.contains("private final MoneyConverters converters = new test.MoneyConverters();"), loader);
         assertTrue(loader.contains("MoneyConverters.toCents((String) value)"), loader);
         assertTrue(loader.contains("this.converters.toText((byte[]) value, exchange)"), loader);
     }
@@ -126,6 +131,179 @@ class CamelAnnotationsVisitorTest {
             """);
 
         assertFalse(sources.keySet().stream().anyMatch(name -> name.contains("CamelInjections")), sources::toString);
+    }
+
+    @Test
+    void factoryMethodsAreTypedSoThatSubtypesDoNotClash() {
+        Map<String, String> sources = generate("test.Stock", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Endpoint;
+            import org.apache.camel.EndpointInject;
+            import org.apache.camel.support.DefaultEndpoint;
+
+            @Singleton
+            class Stock {
+
+                @EndpointInject("mock:stock")
+                Endpoint endpoint;
+
+                @EndpointInject("mock:stock")
+                DefaultEndpoint mock;
+            }
+            """);
+
+        String factory = sources.get("StockCamelInjections.java");
+        assertTrue(factory.contains("@Bean(\n      typed = Endpoint.class\n  )"), factory);
+        assertTrue(factory.contains("@Bean(\n      typed = DefaultEndpoint.class\n  )"), factory);
+    }
+
+    @Test
+    void factoryMethodsKeepTheTypeArgumentsOfProducedInterfaces() {
+        Map<String, String> sources = generate("test.Senders", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Produce;
+
+            @Singleton
+            class Senders {
+
+                interface Sender<T> {
+                    void send(T value);
+                }
+
+                @Produce("direct:numbers")
+                Sender<Integer> numbers;
+
+                @Produce("direct:texts")
+                Sender<String> texts;
+            }
+            """);
+
+        String factory = sources.get("SendersCamelInjections.java");
+        assertTrue(factory.contains("public Senders.Sender<Integer> inject0("), factory);
+        assertTrue(factory.contains("public Senders.Sender<String> inject1("), factory);
+        assertTrue(factory.contains("CamelInjections.inject(test.Senders.Sender.class, injectionPoint, camelContext)"), factory);
+    }
+
+    @Test
+    void privateInjectedTypesAreReported() {
+        RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.Hidden", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Produce;
+
+            @Singleton
+            class Hidden {
+
+                private interface Sender {
+                    void send(String value);
+                }
+
+                @Produce("direct:hidden")
+                Sender sender;
+            }
+            """));
+
+        assertTrue(error.getMessage().contains("the type is not visible to the generated factory"), error::getMessage);
+    }
+
+    @Test
+    void convertersHonourAllowNullPrimitivesAndArrayDimensions() {
+        Map<String, String> sources = generate("test.MyCamelInjectionsConverters", """
+            package test;
+
+            import org.apache.camel.Converter;
+
+            @Converter
+            public class MyCamelInjectionsConverters {
+
+                @Converter(allowNull = true)
+                public static String toText(Integer value) {
+                    return null;
+                }
+
+                @Converter
+                public static int toInt(String value) {
+                    return 1;
+                }
+
+                @Converter
+                public static String fromRows(byte[][] value) {
+                    return "";
+                }
+            }
+            """);
+
+        // named after the class only, even when its name contains CamelInjections
+        String loader = sources.get("MyCamelInjectionsConvertersTypeConverterLoader.java");
+        assertTrue(loader.contains("this.addConverter(registry, java.lang.Integer.class, java.lang.String.class, true, 0);"), loader);
+        assertTrue(loader.contains("this.addConverter(registry, java.lang.String.class, java.lang.Integer.class, false, 1);"), loader);
+        assertTrue(loader.contains("this.addConverter(registry, GeneratedTypeConverterLoader.arrayType(byte.class, 2), java.lang.String.class, false, 2);"), loader);
+        assertTrue(loader.contains("MyCamelInjectionsConverters.fromRows((byte[][]) value)"), loader);
+        assertFalse(loader.contains("private final"), loader);
+    }
+
+    @Test
+    void theConverterBeanIsInjectedIntoTheLoader() {
+        Map<String, String> sources = generate("test.PriceConverters", """
+            package test;
+
+            import io.micronaut.context.annotation.Value;
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Converter;
+
+            @Singleton
+            @Converter
+            public class PriceConverters {
+
+                private final String currency;
+
+                PriceConverters(@Value("${shop.currency}") String currency) {
+                    this.currency = currency;
+                }
+
+                @Converter
+                public String toPrice(Integer amount) {
+                    return amount + " " + currency;
+                }
+            }
+            """);
+
+        String loader = sources.get("PriceConvertersTypeConverterLoader.java");
+        assertTrue(loader.contains("public PriceConvertersTypeConverterLoader(PriceConverters converters)"), loader);
+        assertTrue(loader.contains("beans = PriceConverters.class"), loader);
+        assertFalse(loader.contains("new PriceConverters()"), loader);
+        assertTrue(loader.contains("this.converters.toPrice((Integer) value)"), loader);
+    }
+
+    @Test
+    void recordComponentsAreInjectedWithTheConstructor() {
+        Map<String, String> sources = generate("test.Settings", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.BeanInject;
+            import org.apache.camel.PropertyInject;
+
+            @Singleton
+            record Settings(@BeanInject("warehouse") Object warehouse, @PropertyInject("shop.currency") String currency) {
+            }
+            """);
+
+        assertTrue(sources.isEmpty(), sources::toString);
+    }
+
+    @Test
+    void propertyPlaceholdersHoldOnlyTheDefaultValuesTheyCanExpress() {
+        assertEquals("${shop.currency}", CamelAnnotationsVisitor.propertyPlaceholder("shop.currency", ""));
+        assertEquals("${shop.currency:EUR}", CamelAnnotationsVisitor.propertyPlaceholder("shop.currency", "EUR"));
+        assertEquals("${shop.url:http://localhost}", CamelAnnotationsVisitor.propertyPlaceholder("shop.url", "http://localhost"));
+        assertNull(CamelAnnotationsVisitor.propertyPlaceholder("shop.region", "a}b:c"));
+        assertNull(CamelAnnotationsVisitor.propertyPlaceholder("shop.region", "${other}"));
     }
 
     private static Map<String, String> generate(String className, String source) {
