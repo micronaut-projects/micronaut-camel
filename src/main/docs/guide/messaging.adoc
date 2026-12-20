@@ -9,7 +9,7 @@ Each integration is a module, `micronaut-camel-<component>`, which adds the Came
 |`kafka`
 |`micronaut-camel-kafka`
 |Micronaut Kafka
-|`brokers` from `kafka.bootstrap.servers`, and the common client properties under `+kafka.*+` for every producer and consumer
+|`brokers` from `kafka.bootstrap.servers`, and the common client properties under `+kafka.*+` for the producers and consumers of those brokers
 |`micronaut.camel.kafka.enabled`
 
 |`jms`, `sjms`
@@ -67,9 +67,11 @@ snippet::io.micronaut.camel.docs.messaging.OrderRoutes[tags="routes", indent=0, 
 <1> The Kafka component sends to the brokers of `kafka.bootstrap.servers`; `camel.component.kafka.brokers`, or the endpoint's `brokers` option, would take precedence.
 <2> A consumer of the same topic, using the same brokers.
 
-The common client properties of Micronaut Kafka, such as `kafka.security.protocol`, `kafka.sasl.mechanism`, `kafka.sasl.jaas.config` or `kafka.ssl.truststore.location`, also apply to the producers and consumers that Camel creates. A Micronaut property replaces a client property that Camel leaves unset or at its default value, never one set through a Camel option. The properties of Micronaut Kafka's own producers and consumers, `+kafka.producers.*+` and `+kafka.consumers.*+`, do not apply to Camel.
+The common client properties of Micronaut Kafka, such as `kafka.security.protocol`, `kafka.sasl.mechanism`, `kafka.sasl.jaas.config` or `kafka.ssl.truststore.location`, also apply to the producers and consumers that Camel creates for the brokers of `kafka.bootstrap.servers`. They describe how to connect to Micronaut's cluster, so a client of other brokers, set with the endpoint's `brokers` option or on a second component declared with `+camel.beans.*+`, gets none of them.
 
-This is done by a `MicronautKafkaClientFactory` bean, which Camel autowires as the `kafkaClientFactory` of the component. It is not created when the application defines its own `KafkaClientFactory` bean.
+A Micronaut property is added where Camel leaves the client property unset; it never replaces a property set through a Camel option of the component or of the endpoint, even one set to Camel's default value. The security properties, `security.protocol`, `+sasl.*+` and `+ssl.*+`, also replace Camel's default values when no Camel option sets them, since Camel always sets `security.protocol`, by default to `PLAINTEXT`. The properties of Micronaut Kafka's own producers and consumers, `+kafka.producers.*+` and `+kafka.consumers.*+`, do not apply to Camel.
+
+This is done by a `MicronautKafkaClientFactory`, which Micronaut Camel sets as the `kafkaClientFactory` of each Kafka component whose brokers it sets. It is not set when the component's `kafkaClientFactory` option is set or when the application defines its own `KafkaClientFactory` bean.
 
 === JMS and AMQP
 
