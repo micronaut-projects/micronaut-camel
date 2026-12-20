@@ -42,6 +42,7 @@ public class MicronautHttpEndpoint extends DefaultEndpoint implements HeaderFilt
     private @Nullable String query;
     private @Nullable String httpMethod;
     private boolean throwExceptionOnFailure = true;
+    private boolean forwardCredentialHeaders;
     private HeaderFilterStrategy headerFilterStrategy = defaultHeaderFilterStrategy();
     private volatile @Nullable HttpClient client;
 
@@ -118,6 +119,23 @@ public class MicronautHttpEndpoint extends DefaultEndpoint implements HeaderFilt
      */
     public void setThrowExceptionOnFailure(boolean throwExceptionOnFailure) {
         this.throwExceptionOnFailure = throwExceptionOnFailure;
+    }
+
+    /**
+     * @return Whether the {@code Authorization} and {@code Cookie} headers of the message are sent
+     */
+    public boolean isForwardCredentialHeaders() {
+        return forwardCredentialHeaders;
+    }
+
+    /**
+     * @param forwardCredentialHeaders Whether the {@code Authorization} and {@code Cookie} headers of the message,
+     *                                 which may be the credentials of the caller of a route, are sent to the
+     *                                 service. Defaults to {@code false}: credentials for the service are added
+     *                                 with HTTP client filters, or with this option.
+     */
+    public void setForwardCredentialHeaders(boolean forwardCredentialHeaders) {
+        this.forwardCredentialHeaders = forwardCredentialHeaders;
     }
 
     @Override

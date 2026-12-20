@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.httpclient;
 
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
@@ -27,18 +28,27 @@ import org.apache.camel.Message;
 import org.apache.camel.spi.HeaderFilterStrategy;
 import org.apache.camel.support.DefaultAsyncProducer;
 import org.apache.camel.support.ObjectHelper;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 
 /**
  * Sends the message as an HTTP request with the Micronaut HTTP client, and maps the response to the message:
  * the body as a byte array, the status to the {@code CamelHttpResponseCode} header and the headers of the
  * response to message headers.
+ *
+ * <p>The exchange continues on the blocking executor of Micronaut, not on the I/O thread of the HTTP client,
+ * with the {@link PropagatedContext} of the thread that sent the request.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -46,6 +56,13 @@ import java.util.concurrent.CompletionException;
 final class MicronautHttpProducer extends DefaultAsyncProducer {
 
     private static final Argument<byte[]> BYTES = Argument.of(byte[].class);
+
+    /**
+     * The headers with the credentials of the caller, in lower case.
+     */
+    private static final Set<String> CREDENTIAL_HEADERS = Set.of("authorization", "cookie");
+
+    private static final String CONNECTION = "Connection";
 
     MicronautHttpProducer(MicronautHttpEndpoint endpoint) {
         super(endpoint);
@@ -59,82 +76,83 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
     @Override
     public boolean process(Exchange exchange, AsyncCallback callback) {
         MutableHttpRequest<?> request;
+        CompletionStage<HttpResponse<byte[]>> response;
         try {
             request = createRequest(exchange);
+            response = getEndpoint().client().toAsync().exchange(request, BYTES, BYTES);
         } catch (Exception e) {
             exchange.setException(e);
             callback.done(true);
             return true;
         }
-        getEndpoint().client().toAsync().exchange(request, BYTES, BYTES).whenComplete((response, error) -> {
-            try {
-                if (error != null) {
-                    Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-                    if (cause instanceof HttpClientResponseException e) {
-                        readResponse(exchange, request, e.getResponse());
+        PropagatedContext context = PropagatedContext.getOrEmpty();
+        Executor executor = getEndpoint().getComponent().continuationExecutor();
+        response.whenCompleteAsync((result, error) -> {
+            try (PropagatedContext.Scope ignored = context.propagate()) {
+                try {
+                    if (error != null) {
+                        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                        if (cause instanceof HttpClientResponseException e) {
+                            readResponse(exchange, request, e.getResponse());
+                        } else {
+                            exchange.setException(cause);
+                        }
                     } else {
-                        exchange.setException(cause);
+                        readResponse(exchange, request, result);
                     }
-                } else {
-                    readResponse(exchange, request, response);
+                } catch (Exception e) {
+                    exchange.setException(e);
+                } finally {
+                    callback.done(false);
                 }
-            } catch (Exception e) {
-                exchange.setException(e);
-            } finally {
-                callback.done(false);
             }
-        });
+        }, executor);
         return false;
     }
 
     private MutableHttpRequest<?> createRequest(Exchange exchange) throws Exception {
         Message message = exchange.getMessage();
         MicronautHttpEndpoint endpoint = getEndpoint();
-        byte[] body = message.getBody() == null ? null : message.getMandatoryBody(byte[].class);
-        String method = message.getHeader(Exchange.HTTP_METHOD, String.class);
-        if (method == null) {
-            method = endpoint.getHttpMethod();
+        String methodName = message.getHeader(Exchange.HTTP_METHOD, String.class);
+        if (methodName == null || methodName.isBlank()) {
+            methodName = endpoint.getHttpMethod();
         }
-        if (method == null) {
-            method = body == null ? "GET" : "POST";
+        if (methodName == null || methodName.isBlank()) {
+            methodName = message.getBody() == null ? "GET" : "POST";
         }
-        StringBuilder uri = new StringBuilder(endpoint.getPath());
-        String path = message.getHeader(Exchange.HTTP_PATH, String.class);
-        if (path != null && !path.isEmpty()) {
-            if (uri.length() > 0 && uri.charAt(uri.length() - 1) == '/' && path.startsWith("/")) {
-                uri.append(path, 1, path.length());
-            } else {
-                if (!path.startsWith("/") && (uri.length() == 0 || uri.charAt(uri.length() - 1) != '/')) {
-                    uri.append('/');
-                }
-                uri.append(path);
-            }
-        }
-        if (uri.length() == 0) {
-            uri.append('/');
-        }
+        methodName = methodName.trim();
+        HttpMethod method = HttpMethod.parse(methodName.toUpperCase(Locale.ROOT));
         String query = message.getHeader(Exchange.HTTP_QUERY, String.class);
         if (query == null) {
             query = endpoint.getQuery();
         }
-        if (query != null && !query.isEmpty()) {
-            uri.append('?').append(query);
-        }
-        MutableHttpRequest<Object> request = HttpRequest.create(HttpMethod.parse(method.toUpperCase(java.util.Locale.ROOT)), uri.toString());
+        String uri = RequestUris.requestUri(endpoint.getPath(), message.getHeader(Exchange.HTTP_PATH, String.class), query);
+        // an extension method, such as PROPFIND, is sent with its own name
+        MutableHttpRequest<Object> request = method == HttpMethod.CUSTOM
+            ? HttpRequest.create(method, uri, methodName)
+            : HttpRequest.create(method, uri);
         HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
+        HopByHopHeaders hopByHop = HopByHopHeaders.of(values(message.getHeader(CONNECTION)));
+        boolean forwardCredentials = endpoint.isForwardCredentialHeaders();
         for (Map.Entry<String, Object> header : message.getHeaders().entrySet()) {
+            String name = header.getKey();
+            if (hopByHop.contains(name) || !forwardCredentials && CREDENTIAL_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
             Iterator<?> values = ObjectHelper.createIterator(header.getValue(), null, true);
             while (values.hasNext()) {
                 Object value = values.next();
-                if (value != null && !filter.applyFilterToCamelHeaders(header.getKey(), value, exchange)) {
+                if (value != null && !filter.applyFilterToCamelHeaders(name, value, exchange)) {
                     String text = exchange.getContext().getTypeConverter().convertTo(String.class, exchange, value);
                     if (text != null) {
-                        request.getHeaders().add(header.getKey(), text);
+                        request.getHeaders().add(name, text);
                     }
                 }
             }
         }
-        if (body != null && request.getMethod().permitsRequestBody()) {
+        // the body of a GET or HEAD request is not converted, nor sent
+        if (message.getBody() != null && request.getMethod().permitsRequestBody()) {
+            byte[] body = message.getMandatoryBody(byte[].class);
             String contentType = message.getHeader(Exchange.CONTENT_TYPE, String.class);
             if (contentType != null) {
                 request.contentType(contentType);
@@ -146,8 +164,13 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
 
     private void readResponse(Exchange exchange, HttpRequest<?> request, HttpResponse<?> response) throws Exception {
         int status = response.code();
+        HopByHopHeaders hopByHop = HopByHopHeaders.of(response.getHeaders().getAll(CONNECTION));
         Map<String, List<String>> headers = new LinkedHashMap<>();
-        response.getHeaders().forEach((name, values) -> headers.put(name, values));
+        response.getHeaders().forEach((name, values) -> {
+            if (!hopByHop.contains(name)) {
+                headers.put(name, values);
+            }
+        });
         byte[] body = response.getBody(byte[].class).orElse(null);
         if (status >= 300 && getEndpoint().isThrowExceptionOnFailure()) {
             String text = body == null ? null : new String(body, StandardCharsets.UTF_8);
@@ -165,8 +188,19 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         });
         message.setHeader(Exchange.HTTP_RESPONSE_CODE, status);
         message.setHeader(Exchange.HTTP_RESPONSE_TEXT, response.reason());
-        response.getContentType().ifPresent(type -> message.setHeader(Exchange.CONTENT_TYPE, type.toString()));
+        // the content type of the request does not describe the response
+        response.getContentType().ifPresentOrElse(
+            type -> message.setHeader(Exchange.CONTENT_TYPE, type.toString()),
+            () -> message.removeHeader(Exchange.CONTENT_TYPE));
         message.setBody(body);
+    }
+
+    private static List<Object> values(@Nullable Object header) {
+        List<Object> values = new ArrayList<>();
+        if (header != null) {
+            ObjectHelper.createIterator(header, null, true).forEachRemaining(values::add);
+        }
+        return values;
     }
 
     @Override

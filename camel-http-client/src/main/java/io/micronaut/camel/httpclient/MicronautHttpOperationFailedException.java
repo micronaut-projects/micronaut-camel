@@ -15,26 +15,24 @@
  */
 package io.micronaut.camel.httpclient;
 
-import org.apache.camel.CamelException;
+import org.apache.camel.http.base.HttpOperationFailedException;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * The exception of a {@code micronaut-http} request whose response has an error status, unless the endpoint
- * sets {@code throwExceptionOnFailure=false}.
+ * sets {@code throwExceptionOnFailure=false}. It is the {@link HttpOperationFailedException} of Camel's HTTP
+ * components, so that the error handlers of the routes that use them also apply to this component.
  *
  * @author Graeme Rocher
  * @since 1.0.0
  */
-public class MicronautHttpOperationFailedException extends CamelException {
+public class MicronautHttpOperationFailedException extends HttpOperationFailedException {
 
-    private final String uri;
-    private final int statusCode;
-    private final @Nullable String statusText;
-    private final @Nullable String responseBody;
-    private final Map<String, List<String>> responseHeaders;
+    private final Map<String, List<String>> allResponseHeaders;
 
     /**
      * @param uri             The URI of the request
@@ -45,46 +43,29 @@ public class MicronautHttpOperationFailedException extends CamelException {
      */
     public MicronautHttpOperationFailedException(String uri, int statusCode, @Nullable String statusText,
                                                  @Nullable String responseBody, Map<String, List<String>> responseHeaders) {
-        super("HTTP operation failed invoking " + uri + " with statusCode: " + statusCode);
-        this.uri = uri;
-        this.statusCode = statusCode;
-        this.statusText = statusText;
-        this.responseBody = responseBody;
-        this.responseHeaders = responseHeaders;
+        super(uri, statusCode, statusText, location(responseHeaders), joined(responseHeaders), responseBody);
+        this.allResponseHeaders = Map.copyOf(responseHeaders);
     }
 
     /**
-     * @return The URI of the request
+     * @return The headers of the response, with all their values
      */
-    public String getUri() {
-        return uri;
+    public Map<String, List<String>> getAllResponseHeaders() {
+        return allResponseHeaders;
     }
 
-    /**
-     * @return The status of the response
-     */
-    public int getStatusCode() {
-        return statusCode;
+    private static @Nullable String location(Map<String, List<String>> headers) {
+        for (Map.Entry<String, List<String>> header : headers.entrySet()) {
+            if ("Location".equalsIgnoreCase(header.getKey()) && !header.getValue().isEmpty()) {
+                return header.getValue().get(0);
+            }
+        }
+        return null;
     }
 
-    /**
-     * @return The reason phrase of the response
-     */
-    public @Nullable String getStatusText() {
-        return statusText;
-    }
-
-    /**
-     * @return The body of the response
-     */
-    public @Nullable String getResponseBody() {
-        return responseBody;
-    }
-
-    /**
-     * @return The headers of the response
-     */
-    public Map<String, List<String>> getResponseHeaders() {
-        return responseHeaders;
+    private static Map<String, String> joined(Map<String, List<String>> headers) {
+        Map<String, String> result = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.forEach((name, values) -> result.put(name, String.join(", ", values)));
+        return result;
     }
 }
