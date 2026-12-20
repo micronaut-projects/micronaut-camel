@@ -169,6 +169,10 @@ implementation("io.micronaut.pulsar:micronaut-pulsar") {
 .pom.xml
 ----
 <dependency>
+    <groupId>org.apache.camel</groupId>
+    <artifactId>camel-pulsar</artifactId>
+</dependency>
+<dependency>
     <groupId>io.micronaut.pulsar</groupId>
     <artifactId>micronaut-pulsar</artifactId>
     <exclusions>
