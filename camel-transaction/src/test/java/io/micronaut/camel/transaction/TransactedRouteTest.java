@@ -25,15 +25,19 @@ import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
 import org.apache.camel.LoggingLevel;
+import org.apache.camel.Navigate;
+import org.apache.camel.Processor;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.RollbackExchangeException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.sql.SqlComponent;
+import org.apache.camel.processor.errorhandler.RedeliveryErrorHandler;
 import org.apache.camel.spi.TransactedPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
+import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -41,12 +45,17 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest(transactional = false)
 @Property(name = "spec.name", value = "TransactedRouteTest")
@@ -178,6 +187,93 @@ class TransactedRouteTest {
         assertEquals(List.of("Varenne"), horses());
     }
 
+    @Test
+    void gracefulShutdownCommitsInflightTransactions() throws Exception {
+        ShutdownRoutes.reset();
+        CompletableFuture<Object> sent = producerTemplate.asyncRequestBody("direct:shutdown", "Varenne");
+        assertTrue(ShutdownRoutes.entered.await(10, TimeUnit.SECONDS));
+        List<RedeliveryErrorHandler> errorHandlers = transactionErrorHandlers(ShutdownRoutes.ROUTE_ID);
+        assertTrue(!errorHandlers.isEmpty());
+        try {
+            CompletableFuture<Void> stopped = CompletableFuture.runAsync(() -> stopRoute(ShutdownRoutes.ROUTE_ID, 30));
+            // the shutdown strategy prepares the error handlers, then waits for the in-flight exchange
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (errorHandlers.stream().noneMatch(TransactedRouteTest::isPreparingShutdown) && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue(errorHandlers.stream().anyMatch(TransactedRouteTest::isPreparingShutdown));
+            ShutdownRoutes.release.countDown();
+
+            sent.get(10, TimeUnit.SECONDS);
+            stopped.get(10, TimeUnit.SECONDS);
+            assertEquals(List.of("Varenne"), horses());
+        } finally {
+            ShutdownRoutes.release.countDown();
+            camelContext.getRouteController().startRoute(ShutdownRoutes.ROUTE_ID);
+        }
+    }
+
+    @Test
+    void forcedShutdownRollsBackInflightTransactions() throws Exception {
+        ShutdownRoutes.reset();
+        CompletableFuture<Object> sent = producerTemplate.asyncRequestBody("direct:shutdown", "Seabiscuit");
+        assertTrue(ShutdownRoutes.entered.await(10, TimeUnit.SECONDS));
+        try {
+            // the exchange outlives the timeout of the shutdown, which is then forced
+            stopRoute(ShutdownRoutes.ROUTE_ID, 1);
+            ShutdownRoutes.release.countDown();
+
+            try {
+                sent.get(10, TimeUnit.SECONDS);
+            } catch (ExecutionException e) {
+                // the stopped route may also reject the rest of the exchange
+            }
+            assertEquals(List.of(), horses());
+        } finally {
+            ShutdownRoutes.release.countDown();
+            camelContext.getRouteController().startRoute(ShutdownRoutes.ROUTE_ID);
+        }
+    }
+
+    private void stopRoute(String routeId, long timeoutSeconds) {
+        try {
+            camelContext.getRouteController().stopRoute(routeId, timeoutSeconds, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private List<RedeliveryErrorHandler> transactionErrorHandlers(String routeId) {
+        List<RedeliveryErrorHandler> errorHandlers = new ArrayList<>();
+        collectTransactionErrorHandlers(camelContext.getRoute(routeId).navigate(), errorHandlers);
+        return errorHandlers;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void collectTransactionErrorHandlers(Navigate<Processor> navigate, List<RedeliveryErrorHandler> errorHandlers) {
+        if (navigate == null || !navigate.hasNext()) {
+            return;
+        }
+        for (Processor processor : navigate.next()) {
+            if (processor instanceof MicronautTransactionErrorHandler errorHandler) {
+                errorHandlers.add(errorHandler);
+            }
+            if (processor instanceof Navigate<?> child) {
+                collectTransactionErrorHandlers((Navigate<Processor>) child, errorHandlers);
+            }
+        }
+    }
+
+    private static boolean isPreparingShutdown(RedeliveryErrorHandler errorHandler) {
+        try {
+            Field field = RedeliveryErrorHandler.class.getDeclaredField("preparingShutdown");
+            field.setAccessible(true);
+            return field.getBoolean(errorHandler);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private List<String> horses() {
         try (Connection connection = DelegatingDataSource.unwrapDataSource(dataSource).getConnection();
              Statement statement = connection.createStatement();
@@ -219,6 +315,33 @@ class TransactedRouteTest {
                     if (ATTEMPTS.incrementAndGet() < 3) {
                         throw new IllegalStateException("Attempt " + ATTEMPTS.get());
                     }
+                });
+        }
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "TransactedRouteTest")
+    static class ShutdownRoutes extends RouteBuilder {
+
+        static final String ROUTE_ID = "transacted-shutdown";
+
+        static volatile CountDownLatch entered = new CountDownLatch(1);
+        static volatile CountDownLatch release = new CountDownLatch(1);
+
+        static void reset() {
+            entered = new CountDownLatch(1);
+            release = new CountDownLatch(1);
+        }
+
+        @Override
+        public void configure() {
+            from("direct:shutdown")
+                .routeId(ROUTE_ID)
+                .transacted()
+                .to("sql:insert into horses(name) values (:#${body})")
+                .process(exchange -> {
+                    entered.countDown();
+                    release.await(30, TimeUnit.SECONDS);
                 });
         }
     }
