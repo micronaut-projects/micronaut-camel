@@ -19,10 +19,16 @@ import io.micronaut.context.ApplicationContext;
 import org.apache.camel.ProducerTemplate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.w3c.dom.Document;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.TransformerFactory;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -30,6 +36,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RouteCoverageTest {
@@ -63,6 +70,56 @@ class RouteCoverageTest {
         try (var files = Files.list(directory)) {
             assertFalse(files.findAny().isPresent());
         }
+    }
+
+    @Test
+    void aLongParameterizedDisplayNameNamesAFileOfBoundedLengthInTheDirectory() throws Exception {
+        String displayName = "[1] order " + "x/y:z ".repeat(60) + "../../escape";
+        try (ApplicationContext context = run(CoveredTest.class)) {
+            context.getBean(ProducerTemplate.class).requestBody("direct:order", "book");
+            context.getBean(CamelTestAnnotations.class).testMethodStarted(displayName);
+        }
+
+        List<Path> files;
+        try (var list = Files.list(directory)) {
+            files = list.toList();
+        }
+        assertEquals(1, files.size(), files::toString);
+        String fileName = files.get(0).getFileName().toString();
+        assertTrue(fileName.length() <= RouteCoverageDumper.MAX_FILE_NAME_LENGTH, fileName);
+        assertTrue(fileName.startsWith(CoveredTest.class.getName() + "-_1__order_x_y_z_"), fileName);
+        assertTrue(fileName.endsWith(".xml"), fileName);
+        assertTrue(Files.readString(files.get(0)).contains("<method>" + displayName + "</method>"));
+        // different long names keep different files
+        assertNotEquals(RouteCoverageDumper.fileName("Test", "a".repeat(300)), RouteCoverageDumper.fileName("Test", "a".repeat(301)));
+    }
+
+    @Test
+    void theControlCharactersOfATestNameAreLeftOutOfTheXml() throws Exception {
+        try (ApplicationContext context = run(CoveredTest.class)) {
+            context.getBean(ProducerTemplate.class).requestBody("direct:order", "book");
+            context.getBean(CamelTestAnnotations.class).testMethodStarted("orders \u0001ship\u001b <fast> & \ud800cheap\tnow");
+        }
+
+        Path file;
+        try (var list = Files.list(directory)) {
+            file = list.findFirst().orElseThrow();
+        }
+        String xml = Files.readString(file);
+        assertTrue(xml.contains("<method>orders ship &lt;fast&gt; &amp; cheap\tnow</method>"), xml);
+        // the file is well-formed XML 1.0
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        Document document = factory.newDocumentBuilder().parse(file.toFile());
+        assertEquals("orders ship <fast> & cheap\tnow", document.getElementsByTagName("method").item(0).getTextContent());
+    }
+
+    @Test
+    void theTransformerFactoryOfTheDomConverterIsHardened() {
+        TransformerFactory factory = RouteCoverageDumper.Transformers.FACTORY;
+        assertTrue(factory.getFeature(XMLConstants.FEATURE_SECURE_PROCESSING));
+        assertEquals("", factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_DTD));
+        assertEquals("", factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET));
     }
 
     private static Set<String> routeTotals(String xml) {
