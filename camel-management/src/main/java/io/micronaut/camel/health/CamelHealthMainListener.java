@@ -17,6 +17,7 @@ package io.micronaut.camel.health;
 
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.util.StringUtils;
 import io.micronaut.management.endpoint.health.HealthEndpoint;
 import jakarta.inject.Singleton;
 import org.apache.camel.health.HealthCheckRegistry;
@@ -30,8 +31,8 @@ import org.apache.camel.main.MainListenerSupport;
  *
  * <p>camel-main only registers the context, routes, consumers, producers and registry health checks when
  * a {@code camel.health.*} option is set. With the health endpoint present they are registered by default,
- * as in Camel Spring Boot, and camel-main still applies every {@code camel.health.*} option, including
- * {@code camel.health.enabled=false}.</p>
+ * as in Camel Spring Boot, and camel-main still applies the {@code camel.health.*} options. Like the health
+ * indicators, the listener is not created with {@code camel.health.enabled=false}, which camel-main applies.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -39,6 +40,7 @@ import org.apache.camel.main.MainListenerSupport;
 @Singleton
 @Requires(classes = {HealthEndpoint.class, DefaultHealthCheckRegistry.class})
 @Requires(beans = HealthEndpoint.class)
+@Requires(property = "camel.health.enabled", notEquals = StringUtils.FALSE)
 @Internal
 final class CamelHealthMainListener extends MainListenerSupport {
 

@@ -26,6 +26,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.health.HealthCheck;
 import org.apache.camel.health.HealthCheckHelper;
 import org.apache.camel.health.HealthCheckRegistry;
 import org.apache.camel.health.HealthCheckResultBuilder;
@@ -56,9 +57,14 @@ class CamelHealthIndicatorTest {
     @Inject
     InventoryHealthCheck inventory;
 
+    @Inject
+    PaymentGatewayHealthCheck paymentGateway;
+
     @AfterEach
     void reset() {
         inventory.available = true;
+        inventory.state = null;
+        paymentGateway.failure = null;
     }
 
     @Test
@@ -89,6 +95,8 @@ class CamelHealthIndicatorTest {
         Map<String, Object> inventoryCheck = (Map<String, Object>) checks.get("inventory");
         assertEquals("UP", inventoryCheck.get("status"));
         assertEquals("42", inventoryCheck.get("items"));
+        // the details of a check do not replace its status
+        assertEquals("UP", inventoryCheck.get("status"));
 
         assertTrue(details.containsKey(CamelLivenessHealthIndicator.NAME));
     }
@@ -116,11 +124,80 @@ class CamelHealthIndicatorTest {
         assertFalse(livenessDetails.containsKey(CamelHealthIndicator.NAME));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void unknownCheckMakesReadinessDown() {
+        // for example a route that the supervising route controller is restarting
+        inventory.state = HealthCheck.State.UNKNOWN;
+
+        HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
+            () -> client.toBlocking().retrieve("/health/readiness", Map.class));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, e.getStatus());
+        Map<String, Object> health = e.getResponse().getBody(Map.class).orElseThrow();
+        Map<String, Object> camel = (Map<String, Object>) ((Map<String, Object>) health.get("details")).get(CamelHealthIndicator.NAME);
+        assertEquals("DOWN", camel.get("status"));
+        Map<String, Object> inventoryCheck = (Map<String, Object>) ((Map<String, Object>) camel.get("details")).get("inventory");
+        assertEquals("UNKNOWN", inventoryCheck.get("status"));
+
+        // an UNKNOWN check does not make the application not live
+        assertEquals("UP", client.toBlocking().retrieve("/health/liveness", Map.class).get("status"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void throwingCheckIsDown() {
+        paymentGateway.failure = new IllegalStateException("Connection refused: payments.internal:5432");
+
+        HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
+            () -> client.toBlocking().retrieve("/health/readiness", Map.class));
+        // DOWN, rather than a server error
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, e.getStatus());
+        Map<String, Object> health = e.getResponse().getBody(Map.class).orElseThrow();
+        Map<String, Object> camel = (Map<String, Object>) ((Map<String, Object>) health.get("details")).get(CamelHealthIndicator.NAME);
+        assertEquals("DOWN", camel.get("status"));
+        Map<String, Object> checks = (Map<String, Object>) camel.get("details");
+        Map<String, Object> gateway = (Map<String, Object>) checks.get("payment-gateway");
+        assertEquals("DOWN", gateway.get("status"));
+        // with the full exposure level the error message is reported
+        assertEquals("java.lang.IllegalStateException: Connection refused: payments.internal:5432", gateway.get("error"));
+        // the other checks are still reported
+        assertEquals("UP", ((Map<String, Object>) checks.get("inventory")).get("status"));
+    }
+
+    /**
+     * A check that throws instead of returning a result.
+     */
+    @Singleton
+    @Requires(property = "spec.name", value = "CamelHealthIndicatorTest")
+    static class PaymentGatewayHealthCheck extends AbstractHealthCheck {
+
+        volatile RuntimeException failure;
+
+        PaymentGatewayHealthCheck() {
+            super("payment-gateway");
+        }
+
+        @Override
+        public Result call(Map<String, Object> options) {
+            RuntimeException e = failure;
+            if (e != null) {
+                throw e;
+            }
+            return super.call(options);
+        }
+
+        @Override
+        protected void doCall(HealthCheckResultBuilder builder, Map<String, Object> options) {
+            builder.up();
+        }
+    }
+
     @Singleton
     @Requires(property = "spec.name", value = "CamelHealthIndicatorTest")
     static class InventoryHealthCheck extends AbstractHealthCheck {
 
         volatile boolean available = true;
+        volatile HealthCheck.State state;
 
         InventoryHealthCheck() {
             super("inventory");
@@ -129,7 +206,10 @@ class CamelHealthIndicatorTest {
         @Override
         protected void doCall(HealthCheckResultBuilder builder, Map<String, Object> options) {
             builder.detail("items", 42);
-            if (available) {
+            builder.detail("status", "overridden");
+            if (state != null) {
+                builder.state(state);
+            } else if (available) {
                 builder.up();
             } else {
                 builder.message("Out of stock").down();
