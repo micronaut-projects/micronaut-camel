@@ -41,11 +41,11 @@ One trailing slash of the request path is ignored, as the `intercept-url-map` ru
 
 === REST services
 
-The REST DSL uses the `platform-http` component when it is the only REST component of the application. Add `camel-rest`, and a JSON data format such as `camel-jackson` or `camel-jackson3` to bind JSON bodies to objects:
+The REST DSL uses the `platform-http` component when it is the only REST component of the application. Add `micronaut-camel-rest`, and a JSON data format such as `micronaut-camel-jackson` (or `camel-jackson3`, which has no module as the Camel catalog lists its data format under `camel-jackson`), to bind JSON bodies to objects:
 
-dependency:org.apache.camel:camel-rest[]
+dependency:io.micronaut.camel:micronaut-camel-rest[]
 
-dependency:org.apache.camel:camel-jackson[]
+dependency:io.micronaut.camel:micronaut-camel-jackson[]
 
 snippet::io.micronaut.camel.docs.http.Book[tags="book", indent=0, title="A type exchanged as JSON", languages="java,kotlin,groovy"]
 

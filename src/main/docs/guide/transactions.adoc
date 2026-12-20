@@ -6,7 +6,7 @@ dependency:io.micronaut.camel:micronaut-camel-transaction[]
 
 The `sql` and `jdbc` components, and Camel's JDBC repositories, use Spring JDBC. The recommended setup runs Micronaut transactions on Spring's `DataSourceTransactionManager`, with Micronaut Data Spring JDBC, so that Spring JDBC code joins them:
 
-dependency:org.apache.camel:camel-sql[]
+dependency:io.micronaut.camel:micronaut-camel-sql[]
 
 dependency:io.micronaut.sql:micronaut-jdbc-hikari[]
 
