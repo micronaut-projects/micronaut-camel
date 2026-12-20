@@ -26,6 +26,7 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.util.StringUtils;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.support.DeserializationFilterHelper;
@@ -34,6 +35,8 @@ import org.springframework.core.serializer.support.DeserializingConverter;
 import org.springframework.core.serializer.support.SerializingConverter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisConfiguration;
+import org.springframework.data.redis.connection.RedisSentinelConfiguration;
+import org.springframework.data.redis.connection.RedisSocketConfiguration;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -47,7 +50,9 @@ import java.io.ObjectInputStream;
 
 /**
  * Creates the Spring Data Redis beans that Camel's {@code spring-redis} component uses, from the Micronaut
- * Redis configuration ({@code redis.uri}), so that the component works without Spring Boot:
+ * Redis configuration ({@code redis.uri}: a standalone server, Redis Sentinel or a Unix domain socket), so that the
+ * component works without Spring Boot. It does not apply to a Redis cluster ({@code redis.uris}), and
+ * {@code micronaut.camel.redis.enabled=false} disables it:
  *
  * <ul>
  *     <li>{@code redisConnectionFactory}: a {@link LettuceConnectionFactory} to the server of the Micronaut
@@ -67,8 +72,20 @@ import java.io.ObjectInputStream;
 @Internal
 @RequiresCamelSpringRedis
 @Requires(classes = {RedisTemplate.class, LettuceConnectionFactory.class, RedisClient.class, DefaultRedisConfiguration.class})
-@Requires(beans = DefaultRedisConfiguration.class)
+@Requires(beans = {DefaultRedisConfiguration.class, RedisClient.class})
+@Requires(missingProperty = SpringRedisFactory.CLUSTER_URIS)
+@Requires(property = SpringRedisFactory.ENABLED, notEquals = StringUtils.FALSE)
 final class SpringRedisFactory {
+
+    /**
+     * The property that disables the integration when {@code false}.
+     */
+    static final String ENABLED = "micronaut.camel.redis.enabled";
+
+    /**
+     * The property of the URIs of a Redis cluster, for which Micronaut Redis creates no {@link RedisClient}.
+     */
+    static final String CLUSTER_URIS = "redis.uris";
 
     /**
      * @param configuration The Micronaut Redis configuration
@@ -81,8 +98,6 @@ final class SpringRedisFactory {
     @Bean(preDestroy = "destroy")
     LettuceConnectionFactory redisConnectionFactory(DefaultRedisConfiguration configuration, @Primary RedisClient client) {
         RedisURI uri = configuration.getUri().orElse(configuration);
-        RedisStandaloneConfiguration standalone = new RedisStandaloneConfiguration(uri.getHost(), uri.getPort());
-        standalone.setDatabase(uri.getDatabase());
         LettuceClientConfiguration.LettuceClientConfigurationBuilder builder = LettuceClientConfiguration.builder()
             .clientResources(client.getResources());
         RedisCredentialsProvider credentials = uri.getCredentialsProvider();
@@ -109,10 +124,44 @@ final class SpringRedisFactory {
                 ssl.disablePeerVerification();
             }
         }
-        LettuceConnectionFactory connectionFactory = new LettuceConnectionFactory(standalone, builder.build());
+        LettuceClientConfiguration clientConfiguration = builder.build();
+        RedisConfiguration server = serverConfiguration(uri);
+        LettuceConnectionFactory connectionFactory = server instanceof RedisSentinelConfiguration sentinel
+            ? new LettuceConnectionFactory(sentinel, clientConfiguration)
+            : server instanceof RedisStandaloneConfiguration standalone
+            ? new LettuceConnectionFactory(standalone, clientConfiguration)
+            : new LettuceConnectionFactory(server, clientConfiguration);
         connectionFactory.afterPropertiesSet();
         connectionFactory.start();
         return connectionFactory;
+    }
+
+    /**
+     * @param uri The URI of the Micronaut Redis configuration
+     * @return The configuration of the server of the URI: a standalone server, the master of Redis Sentinel or a Unix
+     * domain socket
+     */
+    static RedisConfiguration serverConfiguration(RedisURI uri) {
+        if (uri.getSocket() != null) {
+            RedisSocketConfiguration socket = new RedisSocketConfiguration(uri.getSocket());
+            socket.setDatabase(uri.getDatabase());
+            return socket;
+        }
+        if (!uri.getSentinels().isEmpty()) {
+            RedisSentinelConfiguration sentinel = new RedisSentinelConfiguration();
+            sentinel.master(uri.getSentinelMasterId());
+            for (RedisURI node : uri.getSentinels()) {
+                sentinel.sentinel(node.getHost(), node.getPort());
+            }
+            sentinel.setDatabase(uri.getDatabase());
+            return sentinel;
+        }
+        if (uri.getHost() == null) {
+            throw new IllegalStateException("The Redis URI has no host, sentinel or socket: " + uri);
+        }
+        RedisStandaloneConfiguration standalone = new RedisStandaloneConfiguration(uri.getHost(), uri.getPort());
+        standalone.setDatabase(uri.getDatabase());
+        return standalone;
     }
 
     /**

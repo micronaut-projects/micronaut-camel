@@ -29,7 +29,7 @@ Micronaut Camel integrates Apache Camel 4 with Micronaut 5. It was created from 
 ## Scope
 
 - Routes are written in the Java DSL (including the Endpoint DSL) or the YAML DSL. XML routes and Spring XML contexts are not supported.
-- Camel components are configured through Micronaut configuration (`camel.component.<name>.*`). There is no Micronaut artifact per Camel component: users add the plain `org.apache.camel` dependency. `micronaut-camel-http` is the exception, because `platform-http` needs an engine from the runtime.
+- Camel components are configured through Micronaut configuration (`camel.component.<name>.*`). There is no Micronaut artifact per Camel component: users add the plain `org.apache.camel` dependency. `micronaut-camel-http` is the exception, because `platform-http` needs an engine from the runtime, as are the integration modules named after the Camel artifact they add, such as `micronaut-camel-spring-redis`.
 
 ## Versions
 
