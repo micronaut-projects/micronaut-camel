@@ -21,20 +21,24 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.transaction.TransactionOperations;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.jpa.JpaComponent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Checks the setup the guide describes for the {@code jpa} component: Micronaut transactions run on Spring's
  * {@code HibernateTransactionManager} (micronaut-data-spring-jpa) and the endpoints use a shared entity manager, so
- * that they join the transactions of transacted routes and of Micronaut code.
+ * that they join the transactions of transacted routes and of Micronaut code. The native integration of
+ * micronaut-camel-jpa stays out of the way.
  */
 @MicronautTest(transactional = false)
 @Property(name = "spec.name", value = "JpaTransactionsTest")
@@ -43,6 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Property(name = "jpa.default.entity-scan.packages", value = "io.micronaut.camel.jpa")
 @Property(name = "jpa.default.properties.hibernate.hbm2ddl.auto", value = "create-drop")
 class JpaTransactionsTest {
+
+    @Inject
+    CamelContext camelContext;
 
     @Inject
     ProducerTemplate producerTemplate;
@@ -56,6 +63,13 @@ class JpaTransactionsTest {
     @BeforeEach
     void deleteHorses() {
         jdbcTemplate.update("delete from horse");
+    }
+
+    @Test
+    void micronautHibernateTransactionsAreNotUsed() {
+        JpaComponent component = camelContext.getComponent("jpa", JpaComponent.class);
+
+        assertFalse(component.getTransactionStrategy() instanceof MicronautJpaTransactionStrategy);
     }
 
     @Test

@@ -123,13 +123,13 @@ snippet::io.micronaut.camel.docs.transactions.OrderRoutes[tags="routes", indent=
 
 === JPA
 
-The `jpa` component uses Spring's transaction support: it joins a transaction that Spring's `HibernateTransactionManager` started, through a shared entity manager. Run Micronaut transactions on that transaction manager with Micronaut Data Spring JPA:
+The Micronaut Camel JPA module runs the `jpa` component in native Micronaut Hibernate transactions, with the Hibernate transaction manager of Micronaut Data:
 
-dependency:org.apache.camel:camel-jpa[]
+dependency:io.micronaut.camel:micronaut-camel-jpa[]
 
 dependency:io.micronaut.sql:micronaut-hibernate-jpa[]
 
-dependency:io.micronaut.data:micronaut-data-spring-jpa[]
+dependency:io.micronaut.data:micronaut-data-tx-hibernate[]
 
 [configuration]
 ----
@@ -137,13 +137,24 @@ datasources:
   default:
     url: jdbc:postgresql://localhost:5432/horses
     driver-class-name: org.postgresql.Driver
-    transaction-manager: springHibernate
 jpa:
   default:
     entity-scan:
       packages: com.example.horses
 ----
 
-Then set `sharedEntityManager=true` on the `jpa` endpoints, for example `to("jpa:com.example.horses.Horse?sharedEntityManager=true")`. The `entityManagerFactory` option of the component is autowired from the `EntityManagerFactory` bean, and the component finds the Spring transaction manager in the registry.
+The module sets a `MicronautJpaTransactionStrategy` as the `transactionStrategy` of the `jpa` component, which runs its operations in Micronaut transactions, and gives the component, as its `entityManagerFactory`, a factory for the Hibernate `SessionFactory` bean whose entity managers use the session of the current Micronaut transaction. As a result:
 
-WARNING: With the default Hibernate transaction manager of Micronaut Data, the `jpa` component works, but it runs its operations in its own transactions, which transacted routes and Micronaut transactions do not roll back.
+* `jpa` endpoints, for example `to("jpa:com.example.horses.Horse")`, join the transaction of a transacted route or of Micronaut code, such as a `@Transactional` method, and roll back with it
+* outside of a transaction, each operation of an endpoint runs in a Micronaut transaction of its own
+* a `jpa` consumer polls in a Micronaut transaction, which a transacted route joins. With `transacted=true` on the consumer, an exchange that fails rolls back the poll, so the entities it consumed are not deleted
+
+Endpoints need no `sharedEntityManager` option, and Micronaut code that injects the `SessionFactory` or an `EntityManager` still gets the Micronaut beans. When there are several Hibernate transaction managers, the component uses the primary one: to use another, or other transaction settings, declare a `MicronautJpaTransactionStrategy` bean and refer to it with `camel.component.jpa.transaction-strategy`, for example `#bean:ordersTransactionStrategy`. Set `micronaut.camel.jpa.enabled` to `false` to leave the `jpa` component as Camel configures it.
+
+==== With Spring transactions
+
+The `jpa` component also joins transactions that Spring's `HibernateTransactionManager` started, through a shared entity manager. To run Micronaut transactions on that transaction manager, use Micronaut Data Spring JPA instead of `micronaut-data-tx-hibernate`, with `transaction-manager: springHibernate` on the data source:
+
+dependency:io.micronaut.data:micronaut-data-spring-jpa[]
+
+Then set `sharedEntityManager=true` on the `jpa` endpoints, for example `to("jpa:com.example.horses.Horse?sharedEntityManager=true")`. The component finds the Spring transaction manager in the registry, and the Micronaut Camel JPA module leaves it as it is, as Micronaut then runs no Hibernate transactions of its own.

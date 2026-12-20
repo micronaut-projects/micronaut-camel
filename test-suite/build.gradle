@@ -8,6 +8,7 @@ dependencies {
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelHttp)
+    testImplementation(projects.micronautCamelJpa)
     testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)
     testImplementation(projects.micronautCamelAmqp)
