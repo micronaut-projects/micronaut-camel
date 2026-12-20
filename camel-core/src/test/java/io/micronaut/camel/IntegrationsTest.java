@@ -29,6 +29,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
+import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
@@ -112,6 +113,13 @@ class IntegrationsTest {
 
         assertEquals(new OrderPlaced("cup"), producerTemplate.requestBody("direct:from-json", "{\"item\":\"cup\"}"));
         assertEquals(Map.of("item", "lamp"), producerTemplate.requestBody("direct:from-json-map", "{\"item\":\"lamp\"}"));
+    }
+
+    @Test
+    void theJsonDataFormatSetsTheContentType() {
+        Exchange exchange = producerTemplate.request("direct:to-json", e -> e.getMessage().setBody(new OrderPlaced("book")));
+
+        assertEquals("application/json", exchange.getMessage().getHeader(Exchange.CONTENT_TYPE));
     }
 
     @Test
