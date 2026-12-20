@@ -52,7 +52,7 @@ from("direct:status")
 ----
 <1> Puts the body into the `orders` map of the Micronaut Hazelcast instance, under the `CamelHazelcastObjectId` header.
 
-`camel.component.<name>.hazelcast-instance`, or the `hazelcastInstance` option of an endpoint, takes precedence. The integration is disabled with `micronaut.camel.hazelcast.enabled: false`.
+`camel.component.<name>.hazelcast-instance`, or the `hazelcastInstance` option of an endpoint, takes precedence. When `camel.component.<name>.hazelcast-mode` is set, the component only uses the instance of Micronaut if it is of that kind, a client for `client` and a member for `node`: otherwise it creates its own, as Camel does without Micronaut. The integration is disabled with `micronaut.camel.hazelcast.enabled: false`.
 
 === Ehcache
 
