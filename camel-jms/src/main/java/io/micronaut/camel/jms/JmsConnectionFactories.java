@@ -15,22 +15,16 @@
  */
 package io.micronaut.camel.jms;
 
+import io.micronaut.camel.BeanProviders;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.StringUtils;
-import io.micronaut.inject.BeanDefinition;
-import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.jms.pool.JMSConnectionPool;
 import jakarta.inject.Singleton;
 import jakarta.jms.ConnectionFactory;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.util.Collection;
-import java.util.List;
 
 /**
  * Selects the {@link ConnectionFactory} bean of a Camel JMS component.
@@ -58,8 +52,6 @@ public final class JmsConnectionFactories {
      */
     static final String ENABLED = "micronaut.camel.jms.enabled";
 
-    private static final Logger LOG = LoggerFactory.getLogger(JmsConnectionFactories.class);
-
     private final BeanContext beanContext;
     private final @Nullable String name;
     private final boolean pooled;
@@ -85,12 +77,8 @@ public final class JmsConnectionFactories {
      * @return The connection factory, or {@code null} when none or several match
      */
     public @Nullable ConnectionFactory select() {
-        Collection<BeanDefinition<ConnectionFactory>> candidates = name == null
-            ? beanContext.getBeanDefinitions(ConnectionFactory.class)
-            : beanContext.getBeanDefinitions(ConnectionFactory.class, Qualifiers.byName(name));
-        return single(ConnectionFactory.class, candidates.stream()
-            .filter(definition -> JMSConnectionPool.class.isAssignableFrom(definition.getBeanType()) == pooled)
-            .toList());
+        return BeanProviders.findSingle(beanContext, ConnectionFactory.class, name,
+            definition -> JMSConnectionPool.class.isAssignableFrom(definition.getBeanType()) == pooled).orElse(null);
     }
 
     /**
@@ -101,20 +89,6 @@ public final class JmsConnectionFactories {
      * @return The connection factory, or {@code null} when none or several match
      */
     public <T extends ConnectionFactory> @Nullable T select(Class<T> type) {
-        return single(type, List.copyOf(beanContext.getBeanDefinitions(type)));
-    }
-
-    private <T> @Nullable T single(Class<T> type, List<BeanDefinition<T>> candidates) {
-        List<BeanDefinition<T>> matching = candidates;
-        if (matching.size() > 1) {
-            matching = matching.stream().filter(BeanDefinition::isPrimary).toList();
-        }
-        if (matching.size() == 1) {
-            return beanContext.getBean(matching.get(0));
-        }
-        if (!candidates.isEmpty()) {
-            LOG.debug("Cannot select a {} for Camel among {} beans; set micronaut.camel.jms.connection-factory", type.getSimpleName(), candidates.size());
-        }
-        return null;
+        return BeanProviders.findSingle(beanContext, type).orElse(null);
     }
 }
