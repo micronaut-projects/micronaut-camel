@@ -18,7 +18,6 @@ package io.micronaut.camel.docs.integrations;
 // tag::routes[]
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelAuthorizationException;
-import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 
 import java.util.Map;
@@ -34,7 +33,6 @@ public class AdminRoutes extends RouteBuilder {
         from("direct:admin-stats")
             .onException(CamelAuthorizationException.class) // <2>
                 .handled(true)
-                .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(403))
                 .setBody(constant("Forbidden"))
             .end()
             .policy("adminPolicy") // <3>

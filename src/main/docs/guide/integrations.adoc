@@ -73,7 +73,7 @@ snippet::io.micronaut.camel.docs.integrations.SecurityPolicies[tags="policies", 
 snippet::io.micronaut.camel.docs.integrations.AdminRoutes[tags="routes", indent=0, title="A route that requires a role", languages="java"]
 
 <1> The intercept URL map requires an authenticated user for the REST service.
-<2> An exchange that the policy rejects fails with a `CamelAuthorizationException`, here turned into a `403 Forbidden` response.
+<2> An exchange that the policy rejects fails with a `CamelAuthorizationException`, and its `CamelHttpResponseCode` header is `401` without an authenticated user or `403` without the required roles, the status of the response of a `platform-http` route instead of `500`. Here the error handler handles the exception, so that the response of the `403 Forbidden` status has a short body instead of the stack trace.
 <3> The steps after `policy` only run for the users with the role.
 
 The policy finds the authentication in the `CamelAuthentication` header (an `Authentication`, or a `javax.security.auth.Subject` with an `Authentication` principal), then in the HTTP request that a `platform-http` consumer is serving, then in the HTTP request of the current thread, as `SecurityService` does.

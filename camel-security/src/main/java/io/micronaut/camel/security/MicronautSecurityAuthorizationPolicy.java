@@ -32,6 +32,7 @@ import javax.security.auth.Subject;
 import java.security.Principal;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -52,7 +53,9 @@ import java.util.Set;
  * </ol>
  *
  * <p>Without an authentication, or without the required roles, the exchange fails with a
- * {@link CamelAuthorizationException}. Without roles, the policy only requires an authenticated user.</p>
+ * {@link CamelAuthorizationException}, and the {@code CamelHttpResponseCode} header is set to {@code 401} or
+ * {@code 403} respectively, the status that the {@code platform-http} consumer responds with. Without roles, the
+ * policy only requires an authenticated user.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -65,8 +68,11 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      */
     static final String HTTP_REQUEST_HEADER = "CamelMicronautHttpRequest";
 
-    private final Set<String> roles = new LinkedHashSet<>();
-    private boolean allRolesRequired;
+    private static final int UNAUTHORIZED = 401;
+    private static final int FORBIDDEN = 403;
+
+    private volatile Set<String> roles = Set.of();
+    private volatile boolean allRolesRequired;
 
     /**
      * A policy that requires one of the given roles, or only an authenticated user when there is none.
@@ -81,7 +87,7 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      * @return The roles, one of which the user must have, or all of them with {@link #isAllRolesRequired()}
      */
     public Set<String> getRoles() {
-        return Set.copyOf(roles);
+        return roles;
     }
 
     /**
@@ -95,14 +101,16 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      * @param roles The roles, one of which the user must have
      */
     public void setRoles(Collection<String> roles) {
-        this.roles.clear();
+        Set<String> parsed = new LinkedHashSet<>();
         for (String role : roles) {
             for (String r : role.split(",")) {
                 if (!r.isBlank()) {
-                    this.roles.add(r.trim());
+                    parsed.add(r.trim());
                 }
             }
         }
+        // replaced at once, as routes may authorize exchanges concurrently
+        this.roles = Collections.unmodifiableSet(parsed);
     }
 
     /**
@@ -136,10 +144,14 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      * @throws CamelAuthorizationException if the exchange has no authentication, or it lacks the required roles
      */
     public void authorize(Exchange exchange) throws CamelAuthorizationException {
-        Authentication authentication = findAuthentication(exchange)
-            .orElseThrow(() -> new CamelAuthorizationException("Cannot find an authenticated user", exchange));
-        if (!isAuthorized(authentication)) {
-            throw new CamelAuthorizationException("User " + authentication.getName() + " does not have the required roles " + roles, exchange);
+        Optional<Authentication> authentication = findAuthentication(exchange);
+        if (authentication.isEmpty()) {
+            exchange.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, UNAUTHORIZED);
+            throw new CamelAuthorizationException("Cannot find an authenticated user", exchange);
+        }
+        if (!isAuthorized(authentication.get())) {
+            exchange.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, FORBIDDEN);
+            throw new CamelAuthorizationException("User " + authentication.get().getName() + " does not have the required roles " + roles, exchange);
         }
     }
 
@@ -148,11 +160,12 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      * @return Whether the authentication has the required roles
      */
     protected boolean isAuthorized(Authentication authentication) {
-        if (roles.isEmpty()) {
+        Set<String> required = roles;
+        if (required.isEmpty()) {
             return true;
         }
         Collection<String> granted = authentication.getRoles();
-        return allRolesRequired ? granted.containsAll(roles) : roles.stream().anyMatch(granted::contains);
+        return allRolesRequired ? granted.containsAll(required) : required.stream().anyMatch(granted::contains);
     }
 
     /**
