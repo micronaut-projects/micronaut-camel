@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -42,7 +43,9 @@ import java.util.concurrent.TimeUnit;
  * sent again when the route fails.</p>
  *
  * <p>Each stored exchange has a version, which the exchanges read from the repository carry in the
- * {@value #VERSION_PROPERTY} property, as with camel-sql's JDBC repository. A key is added, replaced and removed
+ * {@value #VERSION_PROPERTY} property, as with camel-sql's JDBC repository. A new aggregation starts at a random
+ * version, so that an exchange read from an aggregation that was removed is not a version of a new aggregation of the
+ * same key. A key is added, replaced and removed
  * atomically, with its entry in the list of keys, and the repository supports the optimistic locking of the
  * aggregator ({@code optimisticLocking()}): {@link #add(CamelContext, String, Exchange, Exchange)} replaces an
  * exchange, and {@link #remove(CamelContext, String, Exchange)} removes it, only if the stored version is the version
@@ -52,7 +55,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The repository keeps the list of its keys in the cache too, under {@code <name>:keys}, read once and then
  * mirrored in memory, and updates it from one application instance only: use a repository name per instance with a
- * shared cache, and make sure the cache does not evict the entries of the repository.</p>
+ * shared cache, and make sure the cache does not evict the entries of the repository. A key is listed before its exchange is
+ * stored, and removed from the list after its exchange: when a cache write fails, the list may have a key without an
+ * exchange, which the repository ignores, but never misses an exchange, and the operation can be retried.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -66,6 +71,8 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     private static final String DEFAULT_NAME = "aggregation";
     private static final int LOCK_STRIPES = 64;
+    // the bound of the first versions, which leaves room for the versions after them
+    private static final long FIRST_VERSIONS = 1L << 62;
 
     private final String name;
     private final SyncCache<?> cache;
@@ -120,8 +127,10 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         synchronized (lock(key)) {
             Stored current = stored(cacheKey);
             Exchange old = returnOldExchange && current != null ? decode(camelContext, cacheKey, current) : null;
-            store(cacheKey, current, exchange);
+            String json = encode(exchange);
+            // the key first: a failure then leaves a listed key without an exchange, never an exchange that is not listed
             keys.add(key);
+            exchange.setProperty(VERSION_PROPERTY, store(cacheKey, current, json));
             return old;
         }
     }
@@ -135,8 +144,9 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             if (oldExchange == null ? current != null : current == null || !current.isVersionOf(oldExchange)) {
                 throw new OptimisticLockingException();
             }
-            store(cacheKey, current, newExchange);
+            String json = encode(newExchange);
             keys.add(key);
+            newExchange.setProperty(VERSION_PROPERTY, store(cacheKey, current, json));
             return oldExchange;
         }
     }
@@ -153,19 +163,23 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         String cacheKey = aggregateKey(key);
         synchronized (lock(key)) {
             if (exchange.getProperty(VERSION_PROPERTY) != null) {
-                // an exchange of the repository is removed only if it was not replaced since it was read
+                // an exchange of the repository is removed only if it was not replaced since it was read; a listed key
+                // without an exchange is what a removal that failed to update the list of keys leaves, and is removed
                 Stored current = stored(cacheKey);
-                if (current == null || !current.isVersionOf(exchange)) {
+                if (current == null ? !keys.contains(key) : !current.isVersionOf(exchange)) {
                     throw new OptimisticLockingException();
                 }
             }
             if (useRecovery) {
                 String exchangeId = exchange.getExchangeId();
+                String json = encode(exchange);
                 synchronized (completedLock(exchangeId)) {
-                    store(completedKey(exchangeId), null, exchange);
                     completedKeys.add(exchangeId);
+                    // the exchange keeps the version it was read with, so that a failed removal can be retried
+                    store(completedKey(exchangeId), null, json);
                 }
             }
+            // the exchange first: a failure then leaves a listed key without an exchange
             cache.invalidate(cacheKey);
             keys.remove(key);
         }
@@ -202,8 +216,16 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     @Override
     public @Nullable Exchange recover(CamelContext camelContext, String exchangeId) {
         String cacheKey = completedKey(exchangeId);
-        Stored stored = stored(cacheKey);
-        return stored != null ? decode(camelContext, cacheKey, stored) : null;
+        Stored stored;
+        synchronized (completedLock(exchangeId)) {
+            stored = stored(cacheKey);
+            if (stored == null) {
+                // listed by a removal that failed to store the exchange: no longer scanned
+                completedKeys.remove(exchangeId);
+                return null;
+            }
+        }
+        return decode(camelContext, cacheKey, stored);
     }
 
     @Override
@@ -281,18 +303,27 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     }
 
     /**
-     * Stores an exchange with the version after the current one, which the exchange then carries.
+     * @return The JSON of an exchange, which fails before anything is stored when the exchange cannot be stored, or is
+     * larger than the maximum size of the codec
      */
-    private void store(String cacheKey, @Nullable Stored current, Exchange exchange) {
-        long version = current != null ? current.version() + 1 : 1;
-        String json;
+    private String encode(Exchange exchange) {
         try {
-            json = codec.encodeToString(exchange, allowSerializedHeaders);
+            return codec.encodeToString(exchange, allowSerializedHeaders);
         } catch (IOException e) {
             throw new RuntimeCamelException("Cannot store the exchange " + exchange.getExchangeId() + " in the repository " + name, e);
         }
+    }
+
+    /**
+     * Stores an exchange with the version after the current one. A new aggregation starts at a random version, so
+     * that an exchange read from a removed aggregation is not a version of a new aggregation of the same key.
+     *
+     * @return The version of the stored exchange
+     */
+    private long store(String cacheKey, @Nullable Stored current, String json) {
+        long version = current != null ? current.version() + 1 : ThreadLocalRandom.current().nextLong(1, FIRST_VERSIONS);
         cache.put(cacheKey, version + "\n" + json);
-        exchange.setProperty(VERSION_PROPERTY, version);
+        return version;
     }
 
     private @Nullable Stored stored(String cacheKey) {
@@ -364,18 +395,30 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             this.cacheKey = cacheKey;
         }
 
+        // the keys in memory change once the cache has the new list: after a failed write, the next change writes again
+
         synchronized void add(String key) {
             Set<String> current = load();
-            if (current.add(key)) {
-                write(current);
+            if (!current.contains(key)) {
+                Set<String> next = new LinkedHashSet<>(current);
+                next.add(key);
+                write(next);
+                keys = next;
             }
         }
 
         synchronized void remove(String key) {
             Set<String> current = load();
-            if (current.remove(key)) {
-                write(current);
+            if (current.contains(key)) {
+                Set<String> next = new LinkedHashSet<>(current);
+                next.remove(key);
+                write(next);
+                keys = next;
             }
+        }
+
+        synchronized boolean contains(String key) {
+            return load().contains(key);
         }
 
         synchronized Set<String> snapshot() {

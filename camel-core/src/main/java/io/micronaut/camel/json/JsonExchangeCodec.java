@@ -88,14 +88,16 @@ import java.util.function.Supplier;
  * </ul>
  *
  * <p>Other types are never instantiated from the stored type names: the allowed types are indexed once, and an
- * unknown type name fails without being looked up or remembered. The JSON read is bounded: at most
- * {@value #MAX_SIZE} ({@value #DEFAULT_MAX_SIZE} bytes by default) and values nested at most {@value #MAX_DEPTH}
+ * unknown type name fails without being looked up or remembered. The JSON is bounded, when it is written as when it is
+ * read, so that an exchange that is stored can be read back: at most {@value #MAX_SIZE} ({@value #DEFAULT_MAX_SIZE}
+ * bytes in UTF-8 by default) and values nested at most {@value #MAX_DEPTH}
  * ({@value #DEFAULT_MAX_DEPTH} by default) levels deep.</p>
  *
  * <p>The codec stores the exchange ID, the exchange pattern, the body, the headers, the variables and the
- * aggregation properties, like Camel's own codecs. Headers and variables whose values cannot be stored are left
- * out, and a body that cannot be stored fails. Sorted maps and sets keep their order, but are read back as
- * {@link TreeMap} and {@link TreeSet} only when they use the natural order: those with a comparator are read back
+ * aggregation properties, like Camel's own codecs, and reads back no other property from the stored JSON. Headers
+ * and variables whose values cannot be stored are left out, and a body that cannot be stored fails. Sorted maps and
+ * sets keep their order, but are read back as {@link TreeMap} and {@link TreeSet} only when they use the natural
+ * order: those with a comparator are read back
  * as {@link LinkedHashMap} and {@link LinkedHashSet}, in the order of the comparator.</p>
  *
  * @author Graeme Rocher
@@ -112,7 +114,7 @@ public class JsonExchangeCodec {
      */
     public static final String ALLOWED_TYPES = "micronaut.camel.json.exchange-codec.allowed-types";
     /**
-     * The maximum size in bytes of the JSON of an exchange that is read.
+     * The maximum size in bytes, in UTF-8, of the JSON of an exchange that is stored or read.
      */
     public static final String MAX_SIZE = "micronaut.camel.json.exchange-codec.max-size";
     /**
@@ -191,7 +193,7 @@ public class JsonExchangeCodec {
      * @param jsonMapper   The JSON mapper
      * @param allowedTypes The types, besides the JDK value types and the {@code @Serdeable} types, whose values are
      *                     stored and read back
-     * @param maxSize      The maximum size in bytes of the JSON of an exchange that is read
+     * @param maxSize      The maximum size in bytes, in UTF-8, of the JSON of an exchange that is stored or read
      * @param maxDepth     The maximum depth of the nested values of an exchange
      */
     public JsonExchangeCodec(JsonMapper jsonMapper, Collection<Class<?>> allowedTypes, long maxSize, int maxDepth) {
@@ -210,7 +212,7 @@ public class JsonExchangeCodec {
      *
      * @param jsonMapper   The JSON mapper
      * @param allowedTypes The class names of the other types whose values are stored and read back
-     * @param maxSize      The maximum size in bytes of the JSON of an exchange that is read
+     * @param maxSize      The maximum size in bytes, in UTF-8, of the JSON of an exchange that is stored or read
      * @param maxDepth     The maximum depth of the nested values of an exchange
      */
     @Inject
@@ -229,10 +231,13 @@ public class JsonExchangeCodec {
      * @param allHeaders Whether to store the headers and variables of any supported type, or only those of JDK
      *                   value types
      * @return The JSON
-     * @throws IOException if the body cannot be stored
+     * @throws IOException if the body cannot be stored, or the JSON is larger than the maximum size, so that it could
+     * not be read back
      */
     public byte[] encode(Exchange exchange, boolean allHeaders) throws IOException {
-        return jsonMapper.writeValueAsBytes(Argument.of(JsonNode.class), toTree(exchange, allHeaders));
+        byte[] json = jsonMapper.writeValueAsBytes(Argument.of(JsonNode.class), toTree(exchange, allHeaders));
+        checkWrittenSize(json.length);
+        return json;
     }
 
     /**
@@ -242,10 +247,13 @@ public class JsonExchangeCodec {
      * @param allHeaders Whether to store the headers and variables of any supported type, or only those of JDK
      *                   value types
      * @return The JSON
-     * @throws IOException if the body cannot be stored
+     * @throws IOException if the body cannot be stored, or the JSON is larger than the maximum size in UTF-8, so that it
+     * could not be read back
      */
     public String encodeToString(Exchange exchange, boolean allHeaders) throws IOException {
-        return jsonMapper.writeValueAsString(Argument.of(JsonNode.class), toTree(exchange, allHeaders), StandardCharsets.UTF_8);
+        String json = jsonMapper.writeValueAsString(Argument.of(JsonNode.class), toTree(exchange, allHeaders), StandardCharsets.UTF_8);
+        checkWrittenSize(utf8Length(json));
+        return json;
     }
 
     /**
@@ -254,11 +262,12 @@ public class JsonExchangeCodec {
      * @param exchange   The exchange
      * @param allHeaders Whether to store the headers and variables of any supported type, or only those of JDK
      *                   value types
-     * @param out        The stream to write to
-     * @throws IOException if the body cannot be stored
+     * @param out        The stream to write to, which receives nothing when the exchange cannot be stored
+     * @throws IOException if the body cannot be stored, or the JSON is larger than the maximum size, so that it could
+     * not be read back
      */
     public void encode(Exchange exchange, boolean allHeaders, OutputStream out) throws IOException {
-        jsonMapper.writeValue(out, Argument.of(JsonNode.class), toTree(exchange, allHeaders));
+        out.write(encode(exchange, allHeaders));
     }
 
     /**
@@ -283,8 +292,8 @@ public class JsonExchangeCodec {
      * @throws IOException if the JSON cannot be read, is too large or holds types that are not allowed
      */
     public Exchange decode(CamelContext camelContext, String json) throws IOException {
-        // a char is at least one byte in UTF-8
-        checkSize(json.length());
+        // the size in UTF-8, as the other overloads read it
+        checkSize(utf8Length(json));
         return read(camelContext, () -> jsonMapper.readValue(json, Argument.of(JsonNode.class)));
     }
 
@@ -494,7 +503,10 @@ public class JsonExchangeCodec {
         JsonNode properties = root.get(PROPERTIES);
         if (properties != null) {
             for (Map.Entry<String, JsonNode> entry : properties.entries()) {
-                exchange.setProperty(entry.getKey(), read(entry.getValue(), 0));
+                // only the aggregation properties that the codec writes: never the other properties of Camel
+                if (AGGREGATION_PROPERTIES.contains(entry.getKey())) {
+                    exchange.setProperty(entry.getKey(), read(entry.getValue(), 0));
+                }
             }
         }
         JsonNode from = root.get(FROM_ENDPOINT);
@@ -579,6 +591,34 @@ public class JsonExchangeCodec {
             // the JSON mappers may throw unchecked exceptions, such as those of Jackson 3, which wrap the I/O exceptions
             throw new IOException("Cannot read the stored exchange: " + e.getMessage(), e);
         }
+    }
+
+    private void checkWrittenSize(long size) throws IOException {
+        if (size > maxSize) {
+            throw new IOException("The exchange of " + size + " bytes is larger than " + maxSize + " bytes (" + MAX_SIZE
+                + "): it is not stored, as it could not be read back");
+        }
+    }
+
+    /**
+     * @return The length in UTF-8 of a string, counted up to just above the maximum size
+     */
+    private long utf8Length(String json) {
+        long length = 0;
+        for (int i = 0; i < json.length() && length <= maxSize; i++) {
+            char c = json.charAt(i);
+            if (c < 0x80) {
+                length++;
+            } else if (c < 0x800) {
+                length += 2;
+            } else if (Character.isHighSurrogate(c) && i + 1 < json.length() && Character.isLowSurrogate(json.charAt(i + 1))) {
+                length += 4;
+                i++;
+            } else {
+                length += 3;
+            }
+        }
+        return length;
     }
 
     private void checkSize(long size) throws IOException {

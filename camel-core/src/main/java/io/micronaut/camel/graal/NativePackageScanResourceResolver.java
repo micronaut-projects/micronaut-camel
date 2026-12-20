@@ -38,8 +38,10 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Resolves classpath patterns, such as the {@code classpath:camel/*} pattern of the YAML routes, in
@@ -55,6 +57,13 @@ import java.util.Map;
  */
 @Internal
 public final class NativePackageScanResourceResolver extends DefaultPackageScanResourceResolver {
+
+    /**
+     * The directories of route resources, whose resources reachability-metadata.json includes, and which
+     * {@link CamelNativeFeature} lists in the resource index of the image. Declared here, as the feature only exists
+     * when the image is built.
+     */
+    static final List<String> RESOURCE_DIRECTORIES = List.of("camel/", "camel-rest/", "camel-template/", "kamelets/");
 
     private static final URI RESOURCES = URI.create("resource:/");
     private static final String CLASSPATH = "classpath:";
@@ -79,6 +88,15 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
     }
 
     /**
+     * @param resources     The URI of the file system to search
+     * @param resourceIndex The route resources that the image lists
+     */
+    NativePackageScanResourceResolver(URI resources, List<String> resourceIndex) {
+        this.resources = resources;
+        this.resourceIndex = List.copyOf(resourceIndex);
+    }
+
+    /**
      * @return Whether the code runs in a native image
      */
     public static boolean inNativeImage() {
@@ -95,13 +113,15 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
         String pattern = stripLeadingSlashes(location.substring(CLASSPATH.length()));
         String root = AntPathMatcher.INSTANCE.determineRootDir(pattern);
         String subPattern = pattern.substring(root.length());
-        List<String> names = new ArrayList<>();
+        Set<String> names = new LinkedHashSet<>();
         for (String name : resourceIndex()) {
             if (name.startsWith(root) && AntPathMatcher.INSTANCE.match(subPattern, name.substring(root.length()))) {
                 names.add(name);
             }
         }
-        if (names.isEmpty()) {
+        // the index lists the resources of the route directories only: the resources of the other directories, which
+        // a pattern such as **/*.yaml also matches, are those of the file system, if the image can list them
+        if (names.isEmpty() || !isIndexed(root)) {
             listResources(root, subPattern, names);
         }
         List<Resource> resolved = new ArrayList<>(found);
@@ -112,7 +132,16 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
         return resolved;
     }
 
-    private void listResources(String root, String subPattern, List<String> names) throws IOException {
+    private static boolean isIndexed(String root) {
+        for (String directory : RESOURCE_DIRECTORIES) {
+            if (root.startsWith(directory)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void listResources(String root, String subPattern, Collection<String> names) throws IOException {
         synchronized (FILE_SYSTEM_LOCK) {
             FileSystem fileSystem = null;
             boolean opened = false;
@@ -137,7 +166,7 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
         }
     }
 
-    private static void list(Path start, String root, String subPattern, List<String> names) throws IOException {
+    private static void list(Path start, String root, String subPattern, Collection<String> names) throws IOException {
         if (!Files.exists(start)) {
             return;
         }

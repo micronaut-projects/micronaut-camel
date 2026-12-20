@@ -155,7 +155,7 @@ Other types are never instantiated from the stored type names, so the repository
 
 | `micronaut.camel.json.exchange-codec.max-size`
 | `16777216`
-| The maximum size in bytes of the JSON of a stored exchange
+| The maximum size in bytes, in UTF-8, of the JSON of an exchange: a larger exchange is neither stored nor read
 
 | `micronaut.camel.json.exchange-codec.max-depth`
 | `32`

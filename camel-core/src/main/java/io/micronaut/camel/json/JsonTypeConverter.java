@@ -148,9 +148,29 @@ final class JsonTypeConverter extends TypeConverterSupport {
         return object ? jsonMapper.readValue(new NonClosingInputStream(in), type) : null;
     }
 
-    private static boolean startsWithObject(InputStream in) throws IOException {
-        byte[] head = in.readNBytes(PEEK_LIMIT);
-        return isJsonObject(head, head.length);
+    /**
+     * Reads a stream up to its first character after the whitespace and a complete UTF-8 byte order mark, and at most
+     * {@value #PEEK_LIMIT} bytes, so that a stream whose first byte is not JSON is handed back at once, even if more of
+     * it is not available yet.
+     */
+    static boolean startsWithObject(InputStream in) throws IOException {
+        int b = in.read();
+        int read = 1;
+        if (b == (BOM[0] & 0xFF)) {
+            if (in.read() != (BOM[1] & 0xFF) || in.read() != (BOM[2] & 0xFF)) {
+                return false;
+            }
+            b = in.read();
+            read += 3;
+        }
+        while (b == ' ' || b == '\t' || b == '\n' || b == '\r') {
+            if (read >= PEEK_LIMIT) {
+                return false;
+            }
+            b = in.read();
+            read++;
+        }
+        return b == '{';
     }
 
     /**

@@ -35,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.File;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -47,6 +48,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -144,6 +146,25 @@ class CamelServiceIndexGeneratorTest {
             assertEquals("com.example.PlainComponentConfigurer", index.classes.get("configurer/plain-component"));
             assertEquals("com.example.PlainDataFormat", index.classes.get("dataformat/plain"));
             assertEquals(List.of("com.example.FirstLoader", "com.example.SecondLoader"), index.lists.get("TypeConverterLoader"));
+        }
+    }
+
+    @Test
+    void readsADuplicateServiceFileFromTheFirstJarOfTheClassPath(@TempDir Path dir) throws Exception {
+        // the first jar has no directory entries, so the scan finds it after the second, which has them
+        String path = CamelServiceIndex.ROOT + "component/duplicate";
+        Path first = jar(dir.resolve("first.jar"), false, Map.of("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n", path, "class=com.example.FirstComponent\n"));
+        Path second = jar(dir.resolve("second.jar"), true, Map.of(path, "class=com.example.SecondComponent\n"));
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {first.toUri().toURL(), second.toUri().toURL()}, null)) {
+            Properties ordinary = new Properties();
+            try (InputStream in = loader.getResourceAsStream(path)) {
+                ordinary.load(in);
+            }
+
+            CamelServiceIndexGenerator.Index index = CamelServiceIndexGenerator.scan(loader);
+
+            assertEquals("com.example.FirstComponent", ordinary.getProperty("class"), "the lookup of Camel reads the first jar");
+            assertEquals(ordinary.getProperty("class"), index.classes.get("component/duplicate"));
         }
     }
 

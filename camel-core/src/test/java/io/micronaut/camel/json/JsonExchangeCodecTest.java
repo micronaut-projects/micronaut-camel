@@ -28,6 +28,7 @@ import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -217,6 +218,52 @@ class JsonExchangeCodecTest {
 
         exchange.getMessage().setBody(List.of(List.of(List.of(List.of(List.of("a"))))));
         assertThrows(IOException.class, () -> shallow.encode(exchange, false));
+    }
+
+    @Test
+    void boundsTheSizeOfWhatIsWritten() throws IOException {
+        // an exchange that could not be read back is not stored
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 100, 4);
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody("x".repeat(200));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        assertThrows(IOException.class, () -> bounded.encode(exchange, false));
+        assertThrows(IOException.class, () -> bounded.encodeToString(exchange, false));
+        assertThrows(IOException.class, () -> bounded.encode(exchange, false, out));
+        assertEquals(0, out.size(), "nothing is written");
+    }
+
+    @Test
+    void measuresTheSizeInUtf8() throws IOException {
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody("\u00e9\u20ac\uD83D\uDE00".repeat(20));
+        byte[] bytes = codec.encode(exchange, false);
+        String json = new String(bytes, StandardCharsets.UTF_8);
+        assertTrue(json.length() < bytes.length);
+        JsonExchangeCodec exact = new JsonExchangeCodec(jsonMapper, List.of(), bytes.length, 4);
+        JsonExchangeCodec smaller = new JsonExchangeCodec(jsonMapper, List.of(), bytes.length - 1, 4);
+
+        assertEquals(exchange.getMessage().getBody(), exact.decode(camelContext, bytes).getMessage().getBody());
+        assertEquals(exchange.getMessage().getBody(), exact.decode(camelContext, json).getMessage().getBody());
+        assertEquals(exchange.getMessage().getBody(), exact.decode(camelContext, new ByteArrayInputStream(bytes)).getMessage().getBody());
+        assertEquals(json, exact.encodeToString(exchange, false));
+        assertThrows(IOException.class, () -> smaller.decode(camelContext, bytes));
+        assertThrows(IOException.class, () -> smaller.decode(camelContext, json));
+        assertThrows(IOException.class, () -> smaller.decode(camelContext, new ByteArrayInputStream(bytes)));
+        assertThrows(IOException.class, () -> smaller.encodeToString(exchange, false));
+    }
+
+    @Test
+    void readsBackOnlyTheAggregationProperties() throws IOException {
+        String json = "{\"exchangeId\":\"1\",\"body\":{\"type\":\"java.lang.String\",\"value\":\"a\"},\"properties\":{"
+            + "\"" + Exchange.AGGREGATED_SIZE + "\":{\"type\":\"java.lang.Integer\",\"value\":2},"
+            + "\"other\":{\"type\":\"java.lang.String\",\"value\":\"x\"}}}";
+
+        Exchange restored = codec.decode(camelContext, json);
+
+        assertEquals(2, restored.getProperty(Exchange.AGGREGATED_SIZE));
+        assertNull(restored.getProperty("other"));
     }
 
     @Test

@@ -22,6 +22,7 @@ import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.type.Argument;
+import io.micronaut.json.JsonMapper;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -31,6 +32,7 @@ import org.apache.camel.AggregationStrategy;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
+import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.spi.AggregationRepository;
@@ -56,6 +58,7 @@ import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -76,6 +79,9 @@ class MicronautCacheAggregationRepositoryTest {
 
     @Inject
     RecoverableAggregationRepository repository;
+
+    @Inject
+    JsonMapper jsonMapper;
 
     @Test
     void aggregatesSerdeableBodies() throws Exception {
@@ -199,7 +205,7 @@ class MicronautCacheAggregationRepositoryTest {
         first.getMessage().setBody("first");
 
         optimistic.add(camelContext, "a", null, first);
-        assertEquals(1L, first.getProperty(MicronautCacheAggregationRepository.VERSION_PROPERTY));
+        assertNotNull(first.getProperty(MicronautCacheAggregationRepository.VERSION_PROPERTY));
         assertThrows(OptimisticLockingException.class, () -> optimistic.add(camelContext, "a", null, new DefaultExchange(camelContext)));
 
         Exchange read = optimistic.get(camelContext, "a");
@@ -218,6 +224,72 @@ class MicronautCacheAggregationRepositoryTest {
         optimistic.remove(camelContext, "a", optimistic.get(camelContext, "a"));
         assertNull(optimistic.get(camelContext, "a"));
         assertFalse(optimistic.getKeys().contains("a"));
+    }
+
+    @Test
+    void anExchangeOfARemovedAggregationIsNoVersionOfANewOne() {
+        MicronautCacheAggregationRepository optimistic = new MicronautCacheAggregationRepository("generations", new SlowCache(), codec);
+        optimistic.add(camelContext, "a", null, exchange("first"));
+        Exchange stale = optimistic.get(camelContext, "a");
+        optimistic.remove(camelContext, "a", optimistic.get(camelContext, "a"));
+        optimistic.add(camelContext, "a", null, exchange("second"));
+
+        assertThrows(OptimisticLockingException.class, () -> optimistic.add(camelContext, "a", stale, exchange("lost")));
+        assertThrows(OptimisticLockingException.class, () -> optimistic.remove(camelContext, "a", stale));
+        assertEquals("second", optimistic.get(camelContext, "a").getMessage().getBody());
+    }
+
+    @Test
+    void aFailedWriteOfTheKeysOfAnAddCanBeRetried() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        cache.failing = "failing:keys";
+
+        assertThrows(IllegalStateException.class, () -> failing.add(camelContext, "k", exchange("v")));
+        assertNull(failing.get(camelContext, "k"), "no exchange that is not listed");
+        assertFalse(failing.getKeys().contains("k"));
+
+        cache.failing = null;
+        failing.add(camelContext, "k", exchange("v"));
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertTrue(restarted.getKeys().contains("k"), "the retry writes the list of keys");
+        assertEquals("v", restarted.get(camelContext, "k").getMessage().getBody());
+    }
+
+    @Test
+    void aFailedWriteOfTheKeysOfARemovalCanBeRetried() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertNull(failing.get(camelContext, "k"));
+        assertTrue(failing.getKeys().contains("k"), "a listed key without an exchange");
+
+        cache.failing = null;
+        failing.remove(camelContext, "k", read);
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertFalse(restarted.getKeys().contains("k"), "the retry writes the list of keys");
+        assertEquals(read.getExchangeId(), restarted.recover(camelContext, read.getExchangeId()).getExchangeId());
+    }
+
+    @Test
+    void doesNotStoreAnExchangeTooLargeToBeReadBack() {
+        SlowCache cache = new SlowCache();
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 256, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
+        MicronautCacheAggregationRepository limited = new MicronautCacheAggregationRepository("limited", cache, bounded);
+
+        assertThrows(RuntimeCamelException.class, () -> limited.add(camelContext, "k", exchange("x".repeat(300))));
+        assertTrue(cache.entries.isEmpty(), "nothing is stored");
+        assertFalse(limited.getKeys().contains("k"));
+    }
+
+    private Exchange exchange(String body) {
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody(body);
+        return exchange;
     }
 
     @Test
@@ -256,6 +328,7 @@ class MicronautCacheAggregationRepositoryTest {
         final Map<Object, Integer> puts = new ConcurrentHashMap<>();
         final Map<Object, Integer> reads = new ConcurrentHashMap<>();
         volatile @Nullable Consumer<Object> afterPut;
+        volatile @Nullable String failing;
 
         @Override
         public String getName() {
@@ -287,6 +360,9 @@ class MicronautCacheAggregationRepositoryTest {
         @Override
         public void put(Object key, Object value) {
             Thread.yield();
+            if (key.equals(failing)) {
+                throw new IllegalStateException("The cache is not available");
+            }
             puts.merge(key, 1, Integer::sum);
             entries.put(key, value);
             Consumer<Object> hook = afterPut;
@@ -298,6 +374,9 @@ class MicronautCacheAggregationRepositoryTest {
         @Override
         public void invalidate(Object key) {
             Thread.yield();
+            if (key.equals(failing)) {
+                throw new IllegalStateException("The cache is not available");
+            }
             entries.remove(key);
         }
 

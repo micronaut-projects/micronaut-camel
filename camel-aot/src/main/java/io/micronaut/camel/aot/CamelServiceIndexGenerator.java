@@ -65,7 +65,9 @@ import java.util.stream.Stream;
  * <p>The service files are read with the class loader of the application that Micronaut AOT analyzes, from every
  * directory and jar of its class path that has them, including the jars that have no directory entries, which
  * {@link ClassLoader#getResources(String)} cannot find by their directory: the jars are also found by their manifest
- * and by the files that every Camel jar has. A service file that is not a valid properties file is skipped.</p>
+ * and by the files that every Camel jar has. A service file found in several places is read from the one that
+ * {@link ClassLoader#getResource(String)} finds, the first on the class path, as with Camel's own lookup. A service file
+ * that is not a valid properties file is skipped.</p>
  *
  * <p>Enable it with the {@code camel.service.index.enabled} option of Micronaut AOT.</p>
  *
@@ -154,6 +156,9 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                     scanJar(files.nextElement(), jars, index);
                 }
             }
+            // the jars are not read in the order of the class path: a service file found more than once is the one that
+            // Camel's own lookup reads, the first on the class path, whether or not its jar has directory entries
+            index.resolveDuplicates(classLoader);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot index the Camel service files", e);
         } catch (URISyntaxException e) {
@@ -229,6 +234,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
         final List<String> skipped = new ArrayList<>();
         private final Map<String, Set<String>> listEntries = new LinkedHashMap<>();
         private final Set<String> read = new LinkedHashSet<>();
+        private final Set<String> duplicates = new LinkedHashSet<>();
 
         void read(String path, InputStream in) throws IOException {
             if (LIST_FILES.contains(path)) {
@@ -241,19 +247,44 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                 }
                 lists.put(path, List.copyOf(entries));
             } else if (read.add(path)) {
-                // the first file on the class path wins, as with ClassLoader.getResource
-                Properties properties = new Properties();
-                try {
-                    properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
-                } catch (IllegalArgumentException e) {
-                    // a malformed Unicode escape: not a service file of Camel
-                    skipped.add(path);
-                    return;
+                readProperties(path, in);
+            } else {
+                duplicates.add(path);
+            }
+        }
+
+        /**
+         * Reads again the service files found more than once, from the file that {@link ClassLoader#getResource(String)}
+         * finds, as Camel does.
+         */
+        void resolveDuplicates(ClassLoader classLoader) throws IOException {
+            for (String path : duplicates) {
+                URL resource = classLoader.getResource(ROOT + path);
+                if (resource == null) {
+                    continue;
                 }
-                String className = properties.getProperty("class");
-                if (className != null && !className.isBlank()) {
-                    classes.put(path, className.trim());
+                classes.remove(path);
+                skipped.remove(path);
+                URLConnection connection = resource.openConnection();
+                connection.setUseCaches(false);
+                try (InputStream in = connection.getInputStream()) {
+                    readProperties(path, in);
                 }
+            }
+        }
+
+        private void readProperties(String path, InputStream in) throws IOException {
+            Properties properties = new Properties();
+            try {
+                properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException e) {
+                // a malformed Unicode escape: not a service file of Camel
+                skipped.add(path);
+                return;
+            }
+            String className = properties.getProperty("class");
+            if (className != null && !className.isBlank()) {
+                classes.put(path, className.trim());
             }
         }
     }

@@ -68,7 +68,8 @@ class NativePackageScanResourceResolverTest {
     void createResources() throws IOException {
         Path jar = directory.resolve("resources.jar");
         try (OutputStream out = Files.newOutputStream(jar); ZipOutputStream zip = new ZipOutputStream(out)) {
-            for (String name : List.of("native-routes/first.yaml", "native-routes/second.yaml", "native-routes/other.xml")) {
+            for (String name : List.of("native-routes/first.yaml", "native-routes/second.yaml", "native-routes/other.xml",
+                "camel/indexed.route", "custom/bundled.route")) {
                 zip.putNextEntry(new ZipEntry(name));
                 zip.write("- route: {}".getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
@@ -131,6 +132,26 @@ class NativePackageScanResourceResolverTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void mergesTheIndexWithTheResourcesOfTheOtherDirectories() throws Exception {
+        // the index lists the route directories only, such as camel/: a pattern of every directory also lists the others
+        NativePackageScanResourceResolver resolver = new NativePackageScanResourceResolver(resources, List.of("camel/indexed.route"));
+        resolver.setCamelContext(camelContext);
+
+        assertEquals(Set.of("classpath:camel/indexed.route", "classpath:custom/bundled.route"),
+            locations(resolver.findResources("classpath:**/*.route")));
+    }
+
+    @Test
+    void usesTheIndexAloneForTheDirectoriesItLists() throws Exception {
+        // an image that cannot list its resources, such as with runtime class loading, finds them in the index
+        NativePackageScanResourceResolver resolver = new NativePackageScanResourceResolver(URI.create("jar:" + directory.resolve("missing.jar").toUri()),
+            List.of("camel/indexed.route"));
+        resolver.setCamelContext(camelContext);
+
+        assertEquals(Set.of("classpath:camel/indexed.route"), locations(resolver.findResources("classpath:camel/*.route")));
     }
 
     private NativePackageScanResourceResolver resolver() {

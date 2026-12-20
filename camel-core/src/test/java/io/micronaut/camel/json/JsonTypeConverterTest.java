@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest
 @Property(name = "spec.name", value = "JsonTypeConverterTest")
@@ -117,6 +118,18 @@ class JsonTypeConverterTest {
     }
 
     @Test
+    void readsAStreamOnlyUpToItsFirstCharacter() throws IOException {
+        // the rest of the stream is not available yet, as with a socket: the peek must not wait for it
+        PartialStream xml = new PartialStream("\uFEFF \n<book/>".getBytes(StandardCharsets.UTF_8), 6);
+        PartialStream json = new PartialStream("\n {\"title\":\"Camel\"}".getBytes(StandardCharsets.UTF_8), 3);
+
+        assertNull(converter().tryConvertTo(Book.class, xml));
+        assertEquals(0, xml.position(), "the stream is reset");
+        assertFalse(JsonTypeConverter.startsWithObject(xml));
+        assertTrue(JsonTypeConverter.startsWithObject(json));
+    }
+
+    @Test
     void convertsOnlySerdeableObjectsToMaps() {
         assertNull(converter().tryConvertTo(Map.class, Size.LARGE));
     }
@@ -155,6 +168,34 @@ class JsonTypeConverterTest {
         public void close() throws IOException {
             closed = true;
             super.close();
+        }
+    }
+
+    /**
+     * A stream that can be reset, of which only the first bytes are available: reading more fails.
+     */
+    static final class PartialStream extends ByteArrayInputStream {
+        private final int available;
+
+        PartialStream(byte[] bytes, int available) {
+            super(bytes);
+            this.available = available;
+        }
+
+        @Override
+        public synchronized int read() {
+            assertTrue(pos < available, "read past the available bytes");
+            return super.read();
+        }
+
+        @Override
+        public synchronized int read(byte[] bytes, int offset, int length) {
+            assertTrue(pos + Math.min(length, count - pos) <= available, "read past the available bytes");
+            return super.read(bytes, offset, length);
+        }
+
+        int position() {
+            return pos;
         }
     }
 
