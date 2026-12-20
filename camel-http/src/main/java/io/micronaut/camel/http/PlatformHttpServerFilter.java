@@ -35,6 +35,7 @@ import io.micronaut.http.server.HttpServerConfiguration;
 import io.micronaut.http.server.exceptions.NotAllowedException;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.web.router.RouteAttributes;
+import io.micronaut.web.router.Router;
 import jakarta.inject.Named;
 import org.apache.camel.util.IOHelper;
 import org.jspecify.annotations.Nullable;
@@ -65,17 +66,21 @@ final class PlatformHttpServerFilter implements Ordered {
     private final MicronautPlatformHttpEngine engine;
     private final Executor executor;
     private final String contextPath;
+    private final Router router;
 
     /**
      * @param engine        The engine
      * @param executor      The executor that runs Camel
      * @param configuration The server configuration, for its context path
+     * @param router        The Micronaut router, for the methods its routes serve on a path
      */
     PlatformHttpServerFilter(MicronautPlatformHttpEngine engine,
                              @Named(TaskExecutors.BLOCKING) Executor executor,
-                             HttpServerConfiguration configuration) {
+                             HttpServerConfiguration configuration,
+                             Router router) {
         this.engine = engine;
         this.executor = executor;
+        this.router = router;
         String path = configuration.getContextPath();
         this.contextPath = path == null || "/".equals(path) ? "" : stripTrailingSlash(path);
     }
@@ -102,13 +107,15 @@ final class PlatformHttpServerFilter implements Ordered {
         try {
             dispatch = engine.resolve(request, path);
         } catch (NotAllowedException e) {
+            // the methods of the path are those of the Camel routes and of the Micronaut routes
+            Set<String> allowed = new TreeSet<>(e.getAllowedMethods());
+            router.findAny(request).forEach(match -> allowed.add(match.getRouteInfo().getHttpMethodName()));
             if (isPreflight(request)) {
                 // a CORS preflight request is answered with the methods of the path, as Micronaut does for its routes
-                Set<String> allowed = new TreeSet<>(e.getAllowedMethods());
                 allowed.add(HttpMethod.OPTIONS.name());
                 return CompletableFuture.completedFuture(HttpResponse.ok().header(HttpHeaders.ALLOW, String.join(",", allowed)));
             }
-            return CompletableFuture.failedFuture(e);
+            return CompletableFuture.failedFuture(new NotAllowedException(e.getRequestMethod(), e.getUri(), allowed));
         } catch (HttpStatusException e) {
             return CompletableFuture.failedFuture(e);
         }

@@ -45,6 +45,7 @@ import org.junit.jupiter.api.function.Executable;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -109,6 +110,23 @@ class PlatformHttpTest {
             HttpRequest.POST("/echo", "{\"name\":\"Fred\"}").contentType(MediaType.APPLICATION_JSON_TYPE), String.class);
 
         assertEquals("{\"name\":\"Fred\"}", response.body());
+        // the type of the request is not returned: the route did not set one
+        assertEquals(MediaType.TEXT_PLAIN_TYPE, response.getContentType().map(t -> MediaType.of(t.getName())).orElse(null));
+    }
+
+    @Test
+    void theContentTypeOfTheRequestIsNotReflected() {
+        HttpResponse<String> response = client().exchange(
+            HttpRequest.POST("/echo", "<script>alert(1)</script>").contentType(MediaType.TEXT_HTML_TYPE), String.class);
+
+        assertEquals("text/plain", response.getContentType().map(MediaType::getName).orElse(null));
+    }
+
+    @Test
+    void theContentTypeTheRouteSetsIsReturned() {
+        HttpResponse<String> response = client().exchange(
+            HttpRequest.POST("/echo-json", "{}").contentType(MediaType.TEXT_PLAIN_TYPE), String.class);
+
         assertEquals(MediaType.APPLICATION_JSON_TYPE, response.getContentType().orElse(null));
     }
 
@@ -193,6 +211,13 @@ class PlatformHttpTest {
         assertEquals("from camel", client().retrieve(HttpRequest.POST("/shared", "x")));
         // a controller wins over a Camel route on the same path and method
         assertEquals("controller wins", client().retrieve("/both"));
+
+        // neither serves PUT: the methods of both are allowed
+        HttpClientResponseException e = assertThrows(HttpClientResponseException.class,
+            () -> client().retrieve(HttpRequest.PUT("/shared", "x")));
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, e.getStatus());
+        Set<String> allowed = Set.of(e.getResponse().getHeaders().get(HttpHeaders.ALLOW).split(","));
+        assertTrue(allowed.containsAll(Set.of("GET", "POST")), allowed::toString);
     }
 
     @Test
@@ -276,6 +301,10 @@ class PlatformHttpTest {
 
             from("platform-http:/echo?httpMethodRestrict=POST")
                 .convertBodyTo(String.class);
+
+            from("platform-http:/echo-json?httpMethodRestrict=POST")
+                .convertBodyTo(String.class)
+                .setHeader(Exchange.CONTENT_TYPE, constant("application/json"));
 
             from("platform-http:/form?httpMethodRestrict=POST")
                 .setBody(simple("${body} ${header.a}"));

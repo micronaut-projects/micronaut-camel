@@ -29,11 +29,13 @@ import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.platform.http.cookie.CookieHandler;
+import org.apache.camel.support.DefaultHeaderFilterStrategy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -41,6 +43,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -143,6 +146,32 @@ class PlatformHttpProtocolTest {
     }
 
     @Test
+    void theMostSpecificMatchingRangeDecides() {
+        // a range of subtypes refuses JSON, although every type is accepted
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/json-out").header(HttpHeaders.ACCEPT, "application/*;q=0, */*;q=1")));
+        // the type itself wins over a range that refuses it
+        assertEquals("{}", client().retrieve(
+            HttpRequest.GET("/json-out").header(HttpHeaders.ACCEPT, "application/*;q=0, application/json")));
+        assertEquals("{}", client().retrieve(
+            HttpRequest.GET("/json-out").header(HttpHeaders.ACCEPT, "*/*;q=0, application/*")));
+    }
+
+    @Test
+    void aRouteThatConsumesTheRequestButProducesNoAcceptableTypeAnswers406() {
+        // one route consumes JSON and produces JSON, the other consumes XML
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(HttpRequest.POST("/negotiated", "{}")
+            .contentType(MediaType.APPLICATION_JSON_TYPE).accept(MediaType.TEXT_PLAIN_TYPE)));
+        assertStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE, () -> client().retrieve(HttpRequest.POST("/negotiated", "x")
+            .contentType(MediaType.TEXT_PLAIN_TYPE).accept(MediaType.TEXT_PLAIN_TYPE)));
+    }
+
+    @Test
+    void theHeaderFilterStrategyAppliesToPathParameters() {
+        assertEquals("[] 7", client().retrieve("/vault/s3cret/7"));
+    }
+
+    @Test
     void malformedPercentEncodingIsABadRequest() throws IOException {
         assertEquals(400, send("GET /books/%ZZ HTTP/1.1\r\nHost: localhost\r\n\r\n").status());
         assertEquals(400, send("GET /hello?name=%ZZ HTTP/1.1\r\nHost: localhost\r\n\r\n").status());
@@ -192,6 +221,18 @@ class PlatformHttpProtocolTest {
         assertEquals(status, e.getStatus());
     }
 
+    /**
+     * Keeps the {@code secret} path parameter out of the message.
+     */
+    @Singleton
+    @Named("pathFilter")
+    @Requires(property = "spec.name", value = "PlatformHttpProtocolTest")
+    static class PathFilter extends DefaultHeaderFilterStrategy {
+        PathFilter() {
+            setInFilter(Set.of("secret"));
+        }
+    }
+
     @Singleton
     @Requires(property = "spec.name", value = "PlatformHttpProtocolTest")
     static class Routes extends RouteBuilder {
@@ -226,6 +267,14 @@ class PlatformHttpProtocolTest {
             from("platform-http:/json-out?produces=application/json")
                 .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
                 .setBody(constant("{}"));
+
+            from("platform-http:/negotiated?httpMethodRestrict=POST&consumes=application/json&produces=application/json")
+                .setBody(constant("{}"));
+            from("platform-http:/negotiated?httpMethodRestrict=POST&consumes=application/xml")
+                .setBody(constant("<x/>"));
+
+            from("platform-http:/vault/{secret}/{id}?headerFilterStrategy=#pathFilter")
+                .setBody(simple("[${header.secret}] ${header.id}"));
 
             from("platform-http:/form?httpMethodRestrict=POST")
                 .setBody(simple("${header.a}"));

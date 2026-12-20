@@ -144,8 +144,12 @@ final class MicronautPlatformHttpBinding {
         } catch (IllegalArgumentException e) {
             throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed query string");
         }
-        // a path parameter wins over a query parameter or header of the same name
-        headers.putAll(pathParameters);
+        // a path parameter wins over a query parameter or header of the same name, if the strategy lets it in
+        pathParameters.forEach((name, value) -> {
+            if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
+                headers.put(name, value);
+            }
+        });
 
         URI uri = request.getUri();
         String rawQuery = uri.getRawQuery();
@@ -180,7 +184,8 @@ final class MicronautPlatformHttpBinding {
         } else {
             message.setBody(body);
         }
-        return new RequestData(request.getMethodName(), snapshot(headers, headerNames), snapshot(headers, parameterNames));
+        return new RequestData(request.getMethodName(), snapshot(headers, headerNames), snapshot(headers, parameterNames),
+            headers.get(Exchange.CONTENT_TYPE));
     }
 
     /**
@@ -192,6 +197,10 @@ final class MicronautPlatformHttpBinding {
      * {@code Authorization}, {@code Proxy-Authorization}, {@code Host}, {@code Origin} and {@code Referer}
      * are never written, and a header whose name is not an RFC 9110 token, or whose value contains a
      * control character such as CR or LF, is dropped.</p>
+     *
+     * <p>The {@code Content-Type} of the response is the one the route sets, if it is a valid media type. The
+     * content type of the request is not returned: without one, a {@link String} body is
+     * {@code text/plain} and any other body {@code application/octet-stream}.</p>
      *
      * <p>A response to a {@code HEAD} request, and a {@code 1xx}, {@code 204}, {@code 205} or
      * {@code 304} response, has no body. With {@code useStreaming=true}, an {@link InputStream} body is
@@ -238,7 +247,7 @@ final class MicronautPlatformHttpBinding {
                 }
             });
         }
-        String contentType = MessageHelper.getContentType(message);
+        String contentType = responseContentType(message, request);
         if (contentType == null && body != null) {
             // Micronaut would otherwise describe the body as JSON
             contentType = body instanceof String
@@ -271,6 +280,29 @@ final class MicronautPlatformHttpBinding {
             response.body(bytes);
         }
         return response;
+    }
+
+    /**
+     * @return The content type the route set, if it is a valid media type. The content type of the
+     * request, which the message has as long as the route does not change it, describes the request
+     * only: a route that returns the request body would otherwise answer with the type the caller
+     * chose, such as {@code text/html}.
+     */
+    private static @Nullable String responseContentType(Message message, RequestData request) {
+        Object value = message.getHeader(Exchange.CONTENT_TYPE);
+        if (value == null || value == request.contentType()) {
+            return null;
+        }
+        String contentType = MessageHelper.getContentType(message);
+        if (contentType == null || !isFieldValue(contentType)) {
+            return null;
+        }
+        try {
+            return MediaType.of(contentType).toString();
+        } catch (IllegalArgumentException e) {
+            LOG.debug("Dropping the response content type {}: not a media type", contentType);
+            return null;
+        }
     }
 
     private static boolean mayHaveBody(String method, int code) {
@@ -496,11 +528,13 @@ final class MicronautPlatformHttpBinding {
      * came from request headers and from query or form parameters, with their values as the route received
      * them.
      *
-     * @param method     The request method
-     * @param headers    The values of the headers that came from request headers
-     * @param parameters The values of the headers that came from query or form parameters
+     * @param method      The request method
+     * @param headers     The values of the headers that came from request headers
+     * @param parameters  The values of the headers that came from query or form parameters
+     * @param contentType The {@code Content-Type} header of the message that came from the request, if any
      */
-    record RequestData(String method, Map<String, Object> headers, Map<String, Object> parameters) {
+    record RequestData(String method, Map<String, Object> headers, Map<String, Object> parameters,
+                       @Nullable Object contentType) {
 
         /**
          * @param name  A message header
