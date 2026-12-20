@@ -39,6 +39,7 @@ include 'camel-processor'
 include 'camel-sjms'
 include 'camel-spring-rabbitmq'
 include 'camel-test'
+include 'camel-transaction'
 
 include 'test-suite'
 include 'test-suite-graal'

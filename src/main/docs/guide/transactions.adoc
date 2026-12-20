@@ -1,4 +1,6 @@
-Camel's transacted routes run in Micronaut transactions, so a route, the Camel components it calls and Micronaut code such as a `@Transactional` method or a Micronaut Data repository share one transaction.
+Camel's transacted routes run in Micronaut transactions, so a route, the Camel components it calls and Micronaut code such as a `@Transactional` method or a Micronaut Data repository share one transaction. Add the Micronaut Camel transaction module:
+
+dependency:io.micronaut.camel:micronaut-camel-transaction[]
 
 === Setting up camel-sql
 
