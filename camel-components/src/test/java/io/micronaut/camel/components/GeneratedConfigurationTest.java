@@ -16,6 +16,7 @@
 package io.micronaut.camel.components;
 
 import io.micronaut.camel.config.CamelMainConfiguration;
+import io.micronaut.camel.requires.RequiresCamelJsonpathLanguage;
 import io.micronaut.camel.requires.RequiresCamelKafka;
 import io.micronaut.camel.requires.RequiresCamelSeda;
 import io.micronaut.context.ApplicationContext;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -139,10 +141,32 @@ class GeneratedConfigurationTest {
         }
     }
 
+    @Test
+    void everyRequirementOfABeanApplies() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "GeneratedConfigurationTest"))) {
+            assertTrue(context.containsBean(SedaJsonpathIntegration.class));
+        }
+        // each switch removes the bean, so neither requirement replaces the other
+        for (String property : List.of("camel.component.seda.enabled", "camel.language.jsonpath.enabled")) {
+            try (ApplicationContext context = ApplicationContext.run(Map.of(
+                "spec.name", "GeneratedConfigurationTest",
+                property, "false"))) {
+                assertFalse(context.containsBean(SedaJsonpathIntegration.class), property);
+            }
+        }
+    }
+
     @Singleton
     @RequiresCamelSeda
     @Requires(property = "spec.name", value = "GeneratedConfigurationTest")
     static class SedaIntegration {
+    }
+
+    @Singleton
+    @RequiresCamelSeda
+    @RequiresCamelJsonpathLanguage
+    @Requires(property = "spec.name", value = "GeneratedConfigurationTest")
+    static class SedaJsonpathIntegration {
     }
 
     @Singleton
