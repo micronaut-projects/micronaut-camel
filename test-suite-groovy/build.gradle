@@ -1,13 +1,19 @@
 plugins {
     id 'groovy'
     id 'io.micronaut.build.internal.camel-tests'
+    id 'jvm-test-suite'
 }
+
+// The JSON schema samples use camel-json-validator, whose version of the NetworkNT JSON Schema library is
+// incompatible with that of the Micronaut JSON Schema validator, which micronaut-mcp brings to the other
+// samples: they run in a test suite of their own, from the same sources.
+def jsonSchemaSamples = 'io/micronaut/camel/docs/jsonschema/**'
+sourceSets.test.groovy.exclude(jsonSchemaSamples)
 
 dependencies {
     testCompileOnly(mn.micronaut.inject.groovy)
     testCompileOnly(projects.micronautCamelProcessor)
-    testCompileOnly(mnJsonSchema.micronaut.json.schema.processor)
-    testCompileOnly(mnSerde.micronaut.serde.processor)
+    testCompileOnly(mnValidation.micronaut.validation.processor)
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelMcp)
     testImplementation(projects.micronautCamelHttpClient)
@@ -30,13 +36,11 @@ dependencies {
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
     testImplementation(libs.camel.endpointdsl)
+    testImplementation(libs.camel.file)
     testImplementation(libs.camel.jackson3)
     testImplementation(projects.micronautCamelKafka)
     testImplementation(libs.camel.json.validator)
     testImplementation(libs.camel.mock)
-    testImplementation(mnJsonSchema.micronaut.json.schema.annotations)
-    testImplementation(mnSerde.micronaut.serde.api)
-    testImplementation(mnValidation.validation)
     testImplementation(libs.camel.kafka)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.management)
@@ -50,15 +54,80 @@ dependencies {
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.jackson.databind)
     testImplementation(mn.micronaut.management)
+    testImplementation(mnCache.micronaut.cache.caffeine)
     testImplementation(mnMicrometer.micronaut.micrometer.core)
     testImplementation(mnKafka.micronaut.kafka)
     testImplementation(platform(mnTest.boms.testcontainers))
+    testImplementation(libs.testcontainers.core)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(projects.micronautCamelObjectStorage)
     testImplementation(mnObjectStorage.micronaut.object.storage.local)
+    // Micronaut ecosystem integrations
+    testImplementation(mnSecurity.micronaut.security)
+    testImplementation(mnRedis.micronaut.redis.lettuce.core)
+    testImplementation(libs.camel.spring.redis)
+    testImplementation(mnValidation.micronaut.validation)
+    testImplementation(libs.camel.bean.validator) {
+        // micronaut-validation is the validator
+        exclude(group: 'org.hibernate.validator')
+    }
+    testImplementation(mnMcp.micronaut.mcp.server.java.sdk)
+    testImplementation(libs.camel.ai.tool)
+    testImplementation(libs.camel.mcp.server.api)
+    // the integrations of the guide's inline samples
+    testImplementation(projects.micronautCamelHazelcast)
+    testImplementation(mnCache.micronaut.cache.hazelcast)
+    testImplementation(projects.micronautCamelEhcache)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(projects.micronautCamelGcp)
+    testImplementation(libs.camel.google.pubsub)
+    testImplementation(projects.micronautCamelServlet)
+    testImplementation(mnServlet.servlet.api)
+    testImplementation(libs.camel.master)
+    testImplementation(libs.camel.openapi.java)
+    testImplementation(libs.camel.timer)
     testRuntimeOnly(mnLogging.logback.classic)
     testRuntimeOnly(mn.micronaut.json.core)
     testRuntimeOnly(mnSql.h2)
     testRuntimeOnly(mn.snakeyaml)
+}
+
+testing {
+    suites {
+        jsonSchemaTest(JvmTestSuite) {
+            useJUnitJupiter()
+            sources {
+                groovy {
+                    srcDirs = ['src/test/groovy']
+                    include(jsonSchemaSamples)
+                }
+            }
+            dependencies {
+                compileOnly(mn.micronaut.inject.groovy)
+                compileOnly(mnJsonSchema.micronaut.json.schema.processor)
+                compileOnly(mnSerde.micronaut.serde.processor)
+                implementation(projects.micronautCamelCore)
+                implementation(mnTest.micronaut.test.spock)
+                implementation(mnJsonSchema.micronaut.json.schema.annotations)
+                implementation(mnSerde.micronaut.serde.jackson)
+                implementation(mnValidation.validation)
+                implementation(libs.camel.direct)
+                implementation(libs.camel.json.validator)
+                implementation(libs.camel.mock)
+                // the API document of the REST DSL
+                implementation(projects.micronautCamelJsonSchema)
+                implementation(projects.micronautCamelPlatformHttp)
+                implementation(libs.camel.openapi.java)
+                implementation(libs.camel.rest)
+                implementation(mn.micronaut.http.client)
+                implementation(mn.micronaut.http.server.netty)
+                runtimeOnly(mnLogging.logback.classic)
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn(testing.suites.jsonSchemaTest)
 }

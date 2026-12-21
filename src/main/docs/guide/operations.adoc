@@ -196,13 +196,13 @@ camel:
 
 The services of `camel-kubernetes` (`camel.cluster.kubernetes.*`), `camel-zookeeper` (`camel.cluster.zookeeper.*`), `camel-consul`, `camel-infinispan` and `camel-jgroups-raft` are configured the same way. A bean that implements `CamelClusterService` is also added to the `CamelContext`, so a cluster service can be created as a Micronaut bean instead:
 
-snippet::io.micronaut.camel.docs.operations.ClusterFactory[tags="factory", indent=0, title="A cluster service bean", languages="java,python"]
+snippet::io.micronaut.camel.docs.operations.ClusterFactory[tags="factory", indent=0, title="A cluster service bean"]
 
 <1> The directory of the lock files, which the instances share, from the `cluster.root` property.
 
 A route then runs on the leader only when it consumes from a `master:` endpoint, of `camel-master`, which wraps the endpoint of the route, or when it has a `ClusteredRoutePolicy`:
 
-snippet::io.micronaut.camel.docs.operations.ReportRoutes[tags="routes", indent=0, title="A route that runs on the leader", languages="java,python"]
+snippet::io.micronaut.camel.docs.operations.ReportRoutes[tags="routes", indent=0, title="A route that runs on the leader"]
 
 <1> The instance that holds the leadership of the `reports` namespace consumes from `timer:reports`.
 

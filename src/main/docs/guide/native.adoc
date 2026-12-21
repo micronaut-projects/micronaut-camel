@@ -15,7 +15,7 @@ The YAML DSL's parser detects UTF-32 encoded routes: when `camel-yaml-dsl` is on
 
 Camel invokes the methods of a bean called from a route, with `bean(...)`, a `bean:` endpoint or the `method` language, by reflection. Annotate such beans with `@ReflectiveAccess`:
 
-snippet::io.micronaut.camel.docs.nativeimage.PriceService[tags="bean", indent=0, title="A bean called from routes", languages="java,python"]
+snippet::io.micronaut.camel.docs.nativeimage.PriceService[tags="bean", indent=0, title="A bean called from routes"]
 
 The same applies to the types of message bodies that Camel converts or serializes by reflection, such as POJOs bound by the `jackson` data format of camel-jackson rather than Micronaut Serialization.
 
