@@ -102,8 +102,9 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
         Map<SubscribeMethodProcessor, Set<Processor>> handlersBefore = handlers(context);
         String name = testInstance.getClass().getName();
         CamelBeanPostProcessor postProcessor = PluginHelper.getBeanPostProcessor(context);
+        // as for a marked application bean: the instance is initialized if Camel's post-processor gives back none
         Object processed = postProcessor.postProcessBeforeInitialization(testInstance, name);
-        postProcessor.postProcessAfterInitialization(processed, name);
+        postProcessor.postProcessAfterInitialization(processed != null ? processed : testInstance, name);
         running.put(testInstance, 1);
         AtomicBoolean done = new AtomicBoolean();
         for (Map.Entry<SubscribeMethodProcessor, Set<Processor>> entry : handlers(context).entrySet()) {

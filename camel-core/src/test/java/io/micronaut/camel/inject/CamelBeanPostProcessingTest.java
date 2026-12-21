@@ -17,13 +17,20 @@ package io.micronaut.camel.inject;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.inject.BeanDefinition;
+import io.micronaut.inject.BeanIdentifier;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelContextAware;
+import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.impl.engine.DefaultCamelBeanPostProcessor;
+import org.apache.camel.spi.CamelBeanPostProcessor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -40,6 +47,61 @@ class CamelBeanPostProcessingTest {
 
             // Camel's post-processor gives the Camel context to a CamelContextAware bean
             assertSame(context.getBean(CamelContext.class), aware.getCamelContext());
+        }
+    }
+
+    @Test
+    void theBeanStaysWhenCamelsPostProcessorGivesBackNone() throws Exception {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "CamelBeanPostProcessingTest"));
+             CamelContext camel = new DefaultCamelContext()) {
+            BeanDefinition<Aware> definition = context.getBeanDefinition(Aware.class);
+            ScriptedPostProcessor postProcessor = new ScriptedPostProcessor(camel);
+            camel.getCamelContextExtension().addContextPlugin(CamelBeanPostProcessor.class, postProcessor);
+            CamelBeanPostProcessing processing = new CamelBeanPostProcessing(() -> camel);
+            Aware bean = new Aware();
+
+            // none before initialization: the bean is initialized, and stays
+            postProcessor.before = _ -> null;
+            postProcessor.after = _ -> null;
+            assertSame(bean, processing.onCreated(event(context, definition, bean)));
+            assertSame(bean, postProcessor.initialized);
+
+            // a replacement before initialization, and none after: the replacement stays
+            Aware replacement = new Aware();
+            postProcessor.before = _ -> replacement;
+            assertSame(replacement, processing.onCreated(event(context, definition, bean)));
+            assertSame(replacement, postProcessor.initialized);
+        }
+    }
+
+    private static BeanCreatedEvent<Object> event(ApplicationContext context, BeanDefinition<Aware> definition, Aware bean) {
+        @SuppressWarnings("unchecked")
+        BeanDefinition<Object> objectDefinition = (BeanDefinition<Object>) (BeanDefinition<?>) definition;
+        return new BeanCreatedEvent<>(context, objectDefinition, BeanIdentifier.of("aware"), bean);
+    }
+
+    /**
+     * Camel's post-processor, giving back what the test chooses.
+     */
+    static final class ScriptedPostProcessor extends DefaultCamelBeanPostProcessor {
+
+        UnaryOperator<@Nullable Object> before = bean -> bean;
+        UnaryOperator<@Nullable Object> after = bean -> bean;
+        @Nullable Object initialized;
+
+        ScriptedPostProcessor(CamelContext camelContext) {
+            super(camelContext);
+        }
+
+        @Override
+        public @Nullable Object postProcessBeforeInitialization(Object bean, String beanName) {
+            return before.apply(bean);
+        }
+
+        @Override
+        public @Nullable Object postProcessAfterInitialization(Object bean, String beanName) {
+            initialized = bean;
+            return after.apply(bean);
         }
     }
 
