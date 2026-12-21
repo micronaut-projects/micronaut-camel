@@ -1,0 +1,64 @@
+Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java and Kotlin, the Micronaut Camel annotation processor finds them at compile time, so Camel does not scan beans for them at runtime: endpoint injections become Micronaut injection points, and `@Consume` methods become executable methods that are subscribed to their endpoints when Camel starts. Camel still calls a `@Consume` method through its reflective `Method`, as it calls any bean method. Add it to the annotation processor path of your build:
+
+dependency:io.micronaut.camel:micronaut-camel-processor[scope="annotationProcessor"]
+
+[cols="1,2"]
+|===
+|Annotation |Effect
+
+|`@EndpointInject("uri")`
+|Injects the endpoint, or a `ProducerTemplate`, `FluentProducerTemplate`, `ConsumerTemplate`, `Producer` or `PollingConsumer` for it, into a field or a setter method, or in Kotlin a property: Camel's annotations cannot annotate parameters
+
+|`@Produce("uri")`
+|Injects a template for the endpoint, or a proxy of an interface whose method calls send messages to it, into a field or a setter method, or in Kotlin a property
+
+|`@Consume("uri")`
+|Subscribes the method of a singleton bean to the endpoint when Camel starts. The `predicate` attribute filters the messages.
+
+|`@BeanInject("name")`
+|Injects the bean with that name, like `@Named`, also into a record component
+
+|`@PropertyInject("key")`
+|Injects the value of a property, with an optional `defaultValue`, like `@Value`, also into a record component. The key must not contain `$`, `{`, `}` or `:`.
+
+|`@BindToRegistry("name")`
+|On a class, makes it a bean, named with the name when one is given. The bean is a singleton unless the class already has a scope or another bean declaration, such as `@Prototype`, which it keeps
+
+|`@Converter`
+|On a class, registers its `@Converter` methods with Camel's type converters. A converter method with `allowNull = true` can return `null` as its result.
+|===
+
+An interface whose calls send messages to an endpoint:
+
+snippet::io.micronaut.camel.docs.annotations.OrderSender[tags="sender", indent=0, title="An interface"]
+
+snippet::io.micronaut.camel.docs.annotations.Checkout[tags="checkout", indent=0, title="Producing messages"]
+
+<1> `@Produce` injects a proxy of `OrderSender` that sends to `direct:orders`.
+<2> Calling the proxy sends the order.
+
+snippet::io.micronaut.camel.docs.annotations.OrderConsumer[tags="consumer", indent=0, title="Consuming messages"]
+
+<1> The method is subscribed to `direct:orders` when Camel starts. The bean must be a singleton.
+<2> Camel converts the message body to the type of the parameter.
+
+The processor generates a type converter loader for each `@Converter` class, in place of the loader that `camel-package-maven-plugin` generates for Maven builds:
+
+snippet::io.micronaut.camel.docs.annotations.PriceConverters[tags="converters", indent=0, title="A type converter"]
+
+<1> A class with converter methods.
+<2> A converter method takes the value, and optionally the `Exchange`, and returns the converted value. In Kotlin, a converter whose `Exchange` parameter is not nullable is only used when there is an exchange: declare it `Exchange?` to convert without one.
+
+Camel loads the converters before it configures the routes. Static converter methods need no instance. For instance methods, the loader creates the class with its public constructor without arguments, unless the class is a bean, for example a `@Singleton`: then the loader injects the bean, and it exists only when the bean does, so the requirements of the bean apply to the converters too. An instance that implements `CamelContextAware` gets the Camel context before its first conversion.
+
+`@EndpointInject` also works in tests, for example to inject a `MockEndpoint`:
+
+snippet::io.micronaut.camel.docs.annotations.AnnotationsTest[tags="test", indent=0, title="A test"]
+
+<1> A template that sends to `direct:orders`.
+
+NOTE: `@EndpointInject` and `@Produce` need the endpoint URI: resolving it from a property of the bean is not supported. `@BindToRegistry` is supported on classes only; declare other beans with a `@Factory`. `@EndpointInject` and `@Produce` cannot annotate record components, since Camel's annotations do not apply to parameters: inject the record into a bean instead.
+
+NOTE: The processor generates a factory for the values that `@EndpointInject` and `@Produce` inject, next to the bean that uses them, so the injected types, and their type arguments, must be visible to it: they cannot be private, and in Kotlin they must be public. Each value is a bean of the injected type only, so a bean can inject both an `Endpoint` and a `MockEndpoint`, for example.
+
+NOTE: In Groovy, the annotation processor cannot generate code, so Camel applies its annotations to the beans that use them at runtime, by reflection, as in Spring Boot. Add `micronaut-camel-processor` to the `compileOnly` configuration, and `micronaut-camel-test` for the annotations of Spock specifications. Since Spock creates a specification instance per feature method, Camel applies the annotations to each instance before its feature, and the consumers and templates created for it are stopped after the feature, so the `@Consume` methods of the next instance receive the messages. Features that run at the same time keep their consumers and templates until they have all finished.

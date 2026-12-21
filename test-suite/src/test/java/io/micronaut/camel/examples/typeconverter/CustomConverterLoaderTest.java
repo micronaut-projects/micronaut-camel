@@ -25,13 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Ports the {@code type-converter} example of camel-spring-boot-examples.
  * <p>
- * The route is a Micronaut singleton. The type converter loader that the Camel Maven plugin generates for
- * {@link CustomGeneratedConverter} is copied from the example, with its
- * {@code META-INF/services/org/apache/camel/TypeConverterLoader} file. The tests of the example register the
- * converters at runtime, which {@link CustomConverterRuntimeTest} does: this test checks that Camel finds the
- * copied {@link CustomGeneratedConverterLoader} on startup, without registering anything. The Camel 2.x
- * {@code META-INF/services/org/apache/camel/TypeConverter} file was dropped, as was the test of the example
- * that registers {@link CustomGeneratedConverter} at runtime, which the loader already registers.
+ * The route is a Micronaut singleton. In place of the type converter loader that the Camel Maven plugin
+ * generates for {@link CustomGeneratedConverter}, the micronaut-camel annotation processor generates a loader
+ * bean for every {@code @Converter} class. The tests of the example register the converters at runtime, which
+ * {@link CustomConverterRuntimeTest} does: this test checks that the generated loader registers the converter,
+ * without registering anything. The Camel 2.x {@code META-INF/services/org/apache/camel/TypeConverter} file was
+ * dropped, as was the test of the example that registers {@link CustomGeneratedConverter} at runtime, which the
+ * generated loader already registers.
  */
 @MicronautTest(environments = "example-type-converter")
 class CustomConverterLoaderTest {
