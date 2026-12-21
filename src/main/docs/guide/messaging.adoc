@@ -41,6 +41,11 @@ Each integration is a module, `micronaut-camel-<component>`, which adds the Came
 |Micronaut MQTT
 |`brokerUrl` from `mqtt.client.server-uri`, and then `userName`, `password` and the SSL settings of the Micronaut MQTT client
 |`micronaut.camel.mqtt.enabled`
+
+|`pulsar`
+|Micronaut Pulsar
+|`pulsarClient`, the `PulsarClient` of Micronaut Pulsar, which Camel autowires
+|`camel.component.pulsar.autowired-enabled`
 |===
 
 === Kafka
@@ -144,3 +149,45 @@ mqtt:
   client:
     server-uri: tcp://localhost:1883
 ----
+
+=== Pulsar
+
+With `camel-pulsar` and https://micronaut-projects.github.io/micronaut-pulsar/latest/guide/[Micronaut Pulsar], the `pulsar` component uses the `PulsarClient` of Micronaut Pulsar, configured with `+pulsar.*+`: Camel autowires the client from the application context, so no integration code is involved.
+
+camel-pulsar depends on the shaded `pulsar-client`, and Micronaut Pulsar on `pulsar-client-original`, which has classes with the same names but other dependencies, so that the client implementation would depend on the order of the classpath. Micronaut Pulsar only uses the client API, which the shaded client has: exclude `pulsar-client-original` from Micronaut Pulsar.
+
+[source,groovy,subs="attributes"]
+.build.gradle
+----
+implementation("org.apache.camel:camel-pulsar")
+implementation("io.micronaut.pulsar:micronaut-pulsar") {
+    exclude group: "org.apache.pulsar", module: "pulsar-client-original"
+}
+----
+
+[source,xml]
+.pom.xml
+----
+<dependency>
+    <groupId>org.apache.camel</groupId>
+    <artifactId>camel-pulsar</artifactId>
+</dependency>
+<dependency>
+    <groupId>io.micronaut.pulsar</groupId>
+    <artifactId>micronaut-pulsar</artifactId>
+    <exclusions>
+        <exclusion>
+            <groupId>org.apache.pulsar</groupId>
+            <artifactId>pulsar-client-original</artifactId>
+        </exclusion>
+    </exclusions>
+</dependency>
+----
+
+[configuration]
+----
+pulsar:
+  service-url: pulsar://localhost:6650
+----
+
+Routes then produce to and consume from topics with the client of the application, such as `pulsar:persistent://public/default/orders`. Camel does not close the client: Micronaut Pulsar owns it. `camel.component.pulsar.pulsar-client`, or the `pulsarClient` option of an endpoint, takes precedence, and `camel.component.pulsar.autowired-enabled: false` stops Camel from autowiring the client.

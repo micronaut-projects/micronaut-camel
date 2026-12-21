@@ -1,0 +1,67 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+    id 'jvm-test-suite'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(libs.camel.servlet)
+    // provided by the servlet container of the application, such as micronaut-http-server-jetty
+    compileOnly(mnServlet.servlet.api)
+    // to warn of the Micronaut routes that the mapping hides, when the application has the router
+    compileOnly(mn.micronaut.router)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(mn.micronaut.http.client)
+    testImplementation(mn.micronaut.jackson.databind)
+    testImplementation(mnServlet.micronaut.http.server.jetty)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.jackson)
+    testImplementation(libs.camel.rest)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    // compile scope for the tests that assert what the initializer logs
+    testImplementation(mnLogging.logback.classic)
+}
+
+testing {
+    suites {
+        test {
+            targets.configureEach {
+                testTask.configure { systemProperty('servlet.server', 'Jetty') }
+            }
+        }
+        // the same tests on the other servlet containers of Micronaut Servlet: the classes of the test source
+        // set, compiled once, with the dependencies of the suite, which has no sources of its own
+        ['Tomcat', 'Undertow'].each { server ->
+            register("${server.toLowerCase()}Test", JvmTestSuite) { suite ->
+                useJUnitJupiter()
+                dependencies {
+                    runtimeOnly(project())
+                    runtimeOnly(mnTest.micronaut.test.junit5)
+                    runtimeOnly(mn.micronaut.http.client)
+                    runtimeOnly(mn.micronaut.jackson.databind)
+                    runtimeOnly(server == 'Tomcat' ? mnServlet.micronaut.http.server.tomcat : mnServlet.micronaut.http.server.undertow)
+                    runtimeOnly(libs.camel.direct)
+                    runtimeOnly(libs.camel.jackson)
+                    runtimeOnly(libs.camel.rest)
+                    runtimeOnly(mnLogging.logback.classic)
+                }
+                targets.configureEach {
+                    testTask.configure {
+                        testClassesDirs = sourceSets.test.output.classesDirs
+                        classpath = sourceSets.test.output + suite.sources.runtimeClasspath
+                        systemProperty('servlet.server', server)
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn(testing.suites.tomcatTest, testing.suites.undertowTest)
+}

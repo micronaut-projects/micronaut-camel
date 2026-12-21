@@ -1,0 +1,22 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+// camel-ehcache is an artifact of the Camel catalog: this project is its extension module, which also
+// holds the generated configuration of the ehcache component (io.micronaut.build.internal.camel-extension)
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(libs.camel.ehcache)
+    // the bridge applies when the application adds Micronaut Cache for Ehcache
+    compileOnly(mnCache.micronaut.cache.ehcache)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(libs.camel.direct)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+}
