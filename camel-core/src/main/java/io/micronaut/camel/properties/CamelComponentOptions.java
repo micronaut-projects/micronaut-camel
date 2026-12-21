@@ -1,0 +1,72 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.camel.properties;
+
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.naming.NameUtils;
+import io.micronaut.core.value.PropertyResolver;
+
+/**
+ * Tells whether an option of a Camel component is set in the Micronaut configuration, so that the
+ * integrations with Micronaut modules never override a {@code camel.component.<name>.<option>} setting.
+ *
+ * <p>Many components keep their options in a configuration object, which camel-main also configures
+ * with {@code camel.component.<name>.configuration.<option>}, or replaces as a whole with
+ * {@code camel.component.<name>.configuration} (a bean reference such as {@code #bean:name}). Both
+ * count as setting the option.</p>
+ *
+ * @author Graeme Rocher
+ * @since 1.0.0
+ */
+@Internal
+public final class CamelComponentOptions {
+
+    private static final String CONFIGURATION = "configuration";
+
+    private CamelComponentOptions() {
+    }
+
+    /**
+     * @param resolver  The property resolver, usually the environment
+     * @param component The name of the component, such as {@code kafka}
+     * @param options   The names of the options, in camel case, such as {@code connectionFactory}
+     * @return Whether any of the options is set with {@code camel.component.<component>.<option>} or
+     * {@code camel.component.<component>.configuration.<option>}, or the configuration object of the
+     * component is set with {@code camel.component.<component>.configuration}
+     */
+    public static boolean isSet(PropertyResolver resolver, String component, String... options) {
+        String prefix = "camel.component." + component + '.';
+        if (isConfigurationObjectSet(resolver, prefix + CONFIGURATION)) {
+            return true;
+        }
+        for (String option : options) {
+            if (isSet(resolver, prefix, option) || isSet(resolver, prefix + CONFIGURATION + '.', option)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSet(PropertyResolver resolver, String prefix, String option) {
+        return resolver.containsProperty(prefix + NameUtils.hyphenate(option)) || resolver.containsProperty(prefix + option);
+    }
+
+    private static boolean isConfigurationObjectSet(PropertyResolver resolver, String name) {
+        // a nested configuration.<option> property also appears as a map under configuration: only a
+        // value without nested options replaces the configuration object
+        return resolver.containsProperty(name) && resolver.getPropertyEntries(name).isEmpty();
+    }
+}
