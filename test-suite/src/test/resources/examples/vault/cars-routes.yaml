@@ -1,0 +1,71 @@
+# Ports vault/src/main/resources/camel/cars-routes.yaml
+# The cars are written as JSON with the micronaut-json data format instead of camel-jackson, and inserted with
+# statement parameters rather than by building the statement from the request.
+- route:
+    from:
+      uri: timer
+      parameters:
+        timerName: create-database
+        fixedRate: false
+        repeatCount: "1"
+      steps:
+        - setBody:
+            expression:
+              constant:
+                expression: |-
+                  CREATE TABLE IF NOT EXISTS cars (
+                    brand VARCHAR(255),
+                    model VARCHAR(255),
+                    year INT
+                  );
+        - to:
+            uri: jdbc
+            parameters:
+              dataSourceName: datasource
+- route:
+    from:
+      uri: direct
+      parameters:
+        name: create
+      steps:
+        # the values are statement parameters, rather than text of the statement, which a request could change
+        - setHeader:
+            name: brand
+            expression:
+              jsonpath:
+                expression: $.brand
+        - setHeader:
+            name: model
+            expression:
+              jsonpath:
+                expression: $.model
+        - setHeader:
+            name: year
+            expression:
+              jsonpath:
+                expression: $.year
+        - setBody:
+            expression:
+              constant:
+                expression: INSERT INTO cars (brand, model, year) VALUES (:?brand, :?model, :?year)
+        - to:
+            uri: jdbc
+            parameters:
+              dataSourceName: datasource
+              useHeadersAsParameters: true
+- route:
+    from:
+      uri: direct
+      parameters:
+        name: get
+      steps:
+        - setBody:
+            expression:
+              simple:
+                expression: SELECT * FROM cars
+        - to:
+            uri: jdbc
+            parameters:
+              dataSourceName: datasource
+        - marshal:
+            custom: micronaut-json
