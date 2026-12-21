@@ -50,7 +50,7 @@ loadScripts(document, 'script');</script>
 <h1 title="All Classes and Interfaces" class="title">All Classes and Interfaces</h1>
 </div>
 <div id="all-classes-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="all-classes-table-tab0" role="tab" aria-selected="true" aria-controls="all-classes-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="all-classes-table-tab2" role="tab" aria-selected="false" aria-controls="all-classes-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table-tab2', 2)" class="table-tab">Classes</button><button id="all-classes-table-tab6" role="tab" aria-selected="false" aria-controls="all-classes-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table-tab6', 2)" class="table-tab">Annotation Interfaces</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="all-classes-table-tab0" role="tab" aria-selected="true" aria-controls="all-classes-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="all-classes-table-tab2" role="tab" aria-selected="false" aria-controls="all-classes-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table-tab2', 2)" class="table-tab">Classes</button><button id="all-classes-table-tab3" role="tab" aria-selected="false" aria-controls="all-classes-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table-tab3', 2)" class="table-tab">Enum Classes</button><button id="all-classes-table-tab6" role="tab" aria-selected="false" aria-controls="all-classes-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('all-classes-table', 'all-classes-table-tab6', 2)" class="table-tab">Annotation Interfaces</button></div>
 <div id="all-classes-table.tabpanel" role="tabpanel" aria-labelledby="all-classes-table-tab0">
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
@@ -58,6 +58,44 @@ loadScripts(document, 'script');</script>
 <div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/AutoStartupExclude.html" title="annotation interface in io.micronaut.camel.test">AutoStartupExclude</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Excludes routes from starting automatically.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/annotation/CamelConfig.html" title="annotation interface in io.micronaut.camel.annotation">CamelConfig</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Generates code from the Camel catalog into the package of the annotated class, with the
+<code>micronaut-camel-processor</code> annotation processor.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab3"><a href="io/micronaut/camel/annotation/CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab3">
+<div class="block">A kind of Camel extension.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/processor/CamelConfigVisitor.html" title="class in io.micronaut.camel.processor">CamelConfigVisitor</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="block">Generates code from the Camel catalog for classes annotated with
+<code>io.micronaut.camel.annotation.CamelConfig</code>:
+
+
+    a requirement annotation per component, data format or language, such as
+    <code>@RequiresCamelKafka</code>
+    <code>@ConfigurationProperties</code> per component, data format or language, such as
+    <code>KafkaComponentConfiguration</code> for <code>camel.component.kafka</code>
+    <code>@ConfigurationProperties</code> per camel-main configuration group, such as
+    <code>CamelMainConfiguration</code> for <code>camel.main</code>
+</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires">CamelExtension</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="block">Names the Camel extension a generated requirement annotation, such as <code>@RequiresCamelKafka</code>,
+depends on, so that <a href="io/micronaut/camel/requires/CamelExtensionCondition.html" title="class in io.micronaut.camel.requires"><code>CamelExtensionCondition</code></a> applies camel-main's enabled switches to it.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/requires/CamelExtensionCondition.html" title="class in io.micronaut.camel.requires">CamelExtensionCondition</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="block">Applies camel-main's enabled switches to the Camel extensions of a <a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires"><code>CamelExtension</code></a>: an
+extension is disabled by its own switch, such as <code>camel.component.kafka.enabled=false</code>, or,
+when that switch is not set, by the switch of its group, such as <code>camel.component.enabled=false</code>.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/requires/CamelExtensions.html" title="annotation interface in io.micronaut.camel.requires">CamelExtensions</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="block">The <a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires"><code>CamelExtension</code></a> annotations of an element that depends on several Camel extensions.</div>
 </div>
 <div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/registry/CamelInternal.html" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
@@ -71,7 +109,11 @@ loadScripts(document, 'script');</script>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">A Camel <code>BeanRepository</code> that looks beans up in the Micronaut <code>BeanContext</code>.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelComponentsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelComponentsModuleInfo</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelProcessorModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelProcessorModuleInfo</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
 <div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>

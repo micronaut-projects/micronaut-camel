@@ -883,6 +883,231 @@ queue-size = 500</code></pre>
 <p>Camel logs a summary of the options it applied when the application starts.</p>
 </div>
 <div class="sect2">
+<h3 id="_ide_support_and_the_configuration_reference">IDE support and the configuration reference</h3>
+<div class="paragraph">
+<p>The <code>micronaut-camel-core</code> module documents the <code>camel.main.*</code> options and Camel&#8217;s other configuration groups as <code>@ConfigurationProperties</code>, so IDEs complete them and they appear in the configuration reference. The <code>micronaut-camel-components</code> module does the same for the options of every Camel component, data format and language:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-components")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-components&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-components"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Both are generated from the Camel catalog at build time. <code>micronaut-camel-components</code> leaves out the extensions that need Spring Boot, <code>spring-batch</code>, <code>spring-ws</code> and the <code>spring-ai-*</code> components, so it doesn&#8217;t complete their options. Camel itself still applies the options, so <code>micronaut-camel-components</code> is optional: the options work without it. It adds a configuration bean per component, data format and language, each only active when one of its options is set.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_requiring_a_camel_component">Requiring a Camel component</h3>
+<div class="paragraph">
+<p>For every Camel component, data format and language, <code>micronaut-camel-core</code> has a requirement annotation in the <code>io.micronaut.camel.requires</code> package, such as <code>@RequiresCamelKafka</code>, <code>@RequiresCamelJacksonDataFormat</code> or <code>@RequiresCamelJsonpathLanguage</code>. A bean annotated with one is only created when the Camel extension is on the classpath and not disabled. The switch that disables an extension depends on its kind, as in Camel Main:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.component.seda.enabled=false
+camel.dataformat.jackson.enabled=false
+camel.language.jsonpath.enabled=false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  component:
+    seda:
+      enabled: false
+  dataformat:
+    jackson:
+      enabled: false
+  language:
+    jsonpath:
+      enabled: false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.component.seda]
+enabled = false
+
+[camel.dataformat.jackson]
+enabled = false
+
+[camel.language.jsonpath]
+enabled = false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  component {
+    seda {
+      enabled = false
+    }
+  }
+  dataformat {
+    jackson {
+      enabled = false
+    }
+  }
+  language {
+    jsonpath {
+      enabled = false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    component {
+      seda {
+        enabled = false
+      }
+    }
+    dataformat {
+      jackson {
+        enabled = false
+      }
+    }
+    language {
+      jsonpath {
+        enabled = false
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "component": {
+      "seda": {
+        "enabled": false
+      }
+    },
+    "dataformat": {
+      "jackson": {
+        "enabled": false
+      }
+    },
+    "language": {
+      "jsonpath": {
+        "enabled": false
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>When an extension&#8217;s own switch is not set, the switch of its kind applies, such as <code>camel.component.enabled=false</code> for all components, and an extension&#8217;s own switch set to <code>true</code> enables it again:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A bean that requires the SEDA component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.camel.requires.RequiresCamelSeda;
+import jakarta.inject.Singleton;
+import org.apache.camel.CamelContext;
+import org.apache.camel.component.seda.SedaComponent;
+
+@Singleton
+@RequiresCamelSeda // <b class="conum">(1)</b>
+public class QueueMonitor {
+
+    private final CamelContext camelContext;
+
+    public QueueMonitor(CamelContext camelContext) {
+        this.camelContext = camelContext;
+    }
+
+    public int queueSize() {
+        return camelContext.getComponent("seda", SedaComponent.class).getQueueSize(); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A bean that requires the SEDA component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.requires.RequiresCamelSeda
+import jakarta.inject.Singleton
+import org.apache.camel.CamelContext
+import org.apache.camel.component.seda.SedaComponent
+
+@Singleton
+@RequiresCamelSeda // <b class="conum">(1)</b>
+class QueueMonitor(private val camelContext: CamelContext) {
+
+    fun queueSize(): Int =
+        camelContext.getComponent("seda", SedaComponent::class.java).queueSize // <b class="conum">(2)</b>
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A bean that requires the SEDA component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.camel.requires.RequiresCamelSeda
+import jakarta.inject.Singleton
+import org.apache.camel.CamelContext
+import org.apache.camel.component.seda.SedaComponent
+
+@Singleton
+@RequiresCamelSeda // <b class="conum">(1)</b>
+class QueueMonitor {
+
+    private final CamelContext camelContext
+
+    QueueMonitor(CamelContext camelContext) {
+        this.camelContext = camelContext
+    }
+
+    int queueSize() {
+        camelContext.getComponent('seda', SedaComponent).queueSize // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The bean is only created when <code>camel-seda</code> is on the classpath.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The bean can use the component&#8217;s classes safely.</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_property_placeholders">Property placeholders</h3>
 <div class="paragraph">
 <p>Camel&#8217;s <code>{{name}}</code> property placeholders resolve against the Micronaut environment. A placeholder can declare a default value after a colon:</p>

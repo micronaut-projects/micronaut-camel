@@ -51,9 +51,12 @@ loadScripts(document, 'script');</script>
 </div>
 <span class="package-hierarchy-label">Package Hierarchies:</span>
 <ul class="horizontal contents-list">
+<li><a href="io/micronaut/camel/annotation/package-tree.html">io.micronaut.camel.annotation</a>, </li>
 <li><a href="io/micronaut/camel/info/package-tree.html">io.micronaut.camel.info</a>, </li>
+<li><a href="io/micronaut/camel/processor/package-tree.html">io.micronaut.camel.processor</a>, </li>
 <li><a href="io/micronaut/camel/properties/package-tree.html">io.micronaut.camel.properties</a>, </li>
 <li><a href="io/micronaut/camel/registry/package-tree.html">io.micronaut.camel.registry</a>, </li>
+<li><a href="io/micronaut/camel/requires/package-tree.html">io.micronaut.camel.requires</a>, </li>
 <li><a href="io/micronaut/camel/test/package-tree.html">io.micronaut.camel.test</a></li>
 </ul>
 <section class="hierarchy">
@@ -63,7 +66,9 @@ loadScripts(document, 'script');</script>
 <ul>
 <li class="circle">io.micronaut.module.info.AbstractMicronautModuleInfo (implements io.micronaut.module.info.MicronautModuleInfo)
 <ul>
+<li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelComponentsModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelComponentsModuleInfo</a></li>
 <li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></li>
+<li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelProcessorModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelProcessorModuleInfo</a></li>
 <li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a></li>
 </ul>
 </li>
@@ -80,6 +85,8 @@ loadScripts(document, 'script');</script>
 </li>
 </ul>
 </li>
+<li class="circle">io.micronaut.camel.processor.<a href="io/micronaut/camel/processor/CamelConfigVisitor.html" class="type-name-link" title="class in io.micronaut.camel.processor">CamelConfigVisitor</a> (implements io.micronaut.inject.visitor.TypeElementVisitor&lt;C,<wbr>E&gt;)</li>
+<li class="circle">io.micronaut.camel.requires.<a href="io/micronaut/camel/requires/CamelExtensionCondition.html" class="type-name-link" title="class in io.micronaut.camel.requires">CamelExtensionCondition</a> (implements io.micronaut.context.condition.Condition)</li>
 <li class="circle">io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/MicronautBeanRepository.html" class="type-name-link" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a> (implements org.apache.camel.spi.BeanRepository)</li>
 <li class="circle">io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" class="type-name-link" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a> (implements org.apache.camel.spi.LoadablePropertiesSource, org.apache.camel.component.properties.LocationPropertiesSource, org.apache.camel.Ordered)</li>
 </ul>
@@ -90,12 +97,29 @@ loadScripts(document, 'script');</script>
 <h2 title="Annotation Interface Hierarchy">Annotation Interface Hierarchy</h2>
 <ul>
 <li class="circle">io.micronaut.camel.test.<a href="io/micronaut/camel/test/AutoStartupExclude.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">AutoStartupExclude</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
+<li class="circle">io.micronaut.camel.annotation.<a href="io/micronaut/camel/annotation/CamelConfig.html" class="type-name-link" title="annotation interface in io.micronaut.camel.annotation">CamelConfig</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
+<li class="circle">io.micronaut.camel.requires.<a href="io/micronaut/camel/requires/CamelExtension.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">CamelExtension</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
+<li class="circle">io.micronaut.camel.requires.<a href="io/micronaut/camel/requires/CamelExtensions.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">CamelExtensions</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
 <li class="circle">io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/CamelInternal.html" class="type-name-link" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
 <li class="circle">io.micronaut.camel.test.<a href="io/micronaut/camel/test/ExcludeRoutes.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
 <li class="circle">io.micronaut.camel.test.<a href="io/micronaut/camel/test/MockEndpoints.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
 <li class="circle">io.micronaut.camel.test.<a href="io/micronaut/camel/test/MockEndpointsAndSkip.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">MockEndpointsAndSkip</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
 <li class="circle">io.micronaut.camel.test.<a href="io/micronaut/camel/test/ShutdownTimeout.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
 <li class="circle">io.micronaut.camel.test.<a href="io/micronaut/camel/test/UseAdviceWith.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a> (implements java.lang.annotation.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/annotation/Annotation.html" title="class or interface in java.lang.annotation" class="external-link">Annotation</a>)</li>
+</ul>
+</section>
+<section class="hierarchy">
+<h2 title="Enum Class Hierarchy">Enum Class Hierarchy</h2>
+<ul>
+<li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" class="type-name-link external-link" title="class or interface in java.lang">Object</a>
+<ul>
+<li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Enum.html" class="type-name-link external-link" title="class or interface in java.lang">Enum</a>&lt;E&gt; (implements java.lang.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Comparable.html" title="class or interface in java.lang" class="external-link">Comparable</a>&lt;T&gt;, java.lang.constant.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/constant/Constable.html" title="class or interface in java.lang.constant" class="external-link">Constable</a>, java.io.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Serializable.html" title="class or interface in java.io" class="external-link">Serializable</a>)
+<ul>
+<li class="circle">io.micronaut.camel.annotation.<a href="io/micronaut/camel/annotation/CamelConfig.Kind.html" class="type-name-link" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a></li>
+</ul>
+</li>
+</ul>
+</li>
 </ul>
 </section>
 </main>

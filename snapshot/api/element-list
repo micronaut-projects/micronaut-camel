@@ -1,4 +1,7 @@
+io.micronaut.camel.annotation
 io.micronaut.camel.info
+io.micronaut.camel.processor
 io.micronaut.camel.properties
 io.micronaut.camel.registry
+io.micronaut.camel.requires
 io.micronaut.camel.test
