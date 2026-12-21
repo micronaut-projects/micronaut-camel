@@ -50,9 +50,19 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#quickStart"><strong>2</strong><span>Quick Start</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>3</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#routes"><strong>3</strong><span>Routes</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>4</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#configuration"><strong>4</strong><span>Configuration</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#beans"><strong>5</strong><span>Beans and the Camel Registry</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>6</strong><span>Lifecycle</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>7</strong><span>Testing</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>8</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>9</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -87,9 +97,19 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-quickStart"><a href="#quickStart"><strong>2</strong><span>Quick Start</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>3</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-routes"><a href="#routes"><strong>3</strong><span>Routes</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>4</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-configuration"><a href="#configuration"><strong>4</strong><span>Configuration</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-beans"><a href="#beans"><strong>5</strong><span>Beans and the Camel Registry</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>6</strong><span>Lifecycle</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>7</strong><span>Testing</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>8</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>9</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -112,10 +132,38 @@
 
 
 <div class="paragraph">
-<p>This project integrates <a href="https://camel.apache.org">Apache Camel</a> with Micronaut. Camel routes are written in the Java DSL or the YAML DSL, and they run inside the Micronaut application context: Micronaut beans are visible to Camel&#8217;s registry, and Micronaut configuration resolves Camel&#8217;s property placeholders.</p>
+<p>This project integrates <a href="https://camel.apache.org">Apache Camel</a> with Micronaut. Camel routes are written in the Java DSL or the YAML DSL and run inside the Micronaut application context:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>route builders are beans, so they receive dependency injection</p>
+</li>
+<li>
+<p>Micronaut beans are in Camel&#8217;s registry, so routes can call them by name, and Camel component options are autowired from them</p>
+</li>
+<li>
+<p>every Camel option, such as <code>camel.main.<strong></code> and <code>camel.component.&lt;name&gt;.</strong></code>, is set in Micronaut configuration, and Camel&#8217;s <code>{{&#8230;&#8203;}}</code> property placeholders resolve against it</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
-<p>The integration targets Camel 4 and Micronaut 5. Camel components are added as plain Camel dependencies, such as <code>org.apache.camel:camel-kafka</code>, and configured under <code>camel.component.&lt;name&gt;</code>. No Micronaut-specific artifact is needed per component.</p>
+<p>The integration targets Camel 4 and Micronaut 5. A Camel component is added as a plain Camel dependency, such as <code>org.apache.camel:camel-kafka</code>; there is no Micronaut-specific artifact per component.</p>
+</div>
+<div class="paragraph">
+<p>Micronaut Camel itself is made of <code>micronaut-camel-core</code>, the integration, and <code>micronaut-camel-test</code>, which adds Camel&#8217;s test annotations to <code>@MicronautTest</code> tests, described in <a href="#testing">Testing</a>. Their BOM, <code>micronaut-camel-bom</code>, imports the Camel BOM, so it also manages the versions of the Camel components.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Routes written in XML, and Spring XML application contexts, are not supported.
+</td>
+</tr>
+</table>
 </div>
 <div class="admonitionblock warning">
 <table>
@@ -140,7 +188,7 @@ This project is under development.
 
 
 <div class="paragraph">
-<p>Add the Micronaut Camel dependency to your build:</p>
+<p>Add the Micronaut Camel dependency to your build, together with the Camel components your routes use. The versions of the Camel artifacts come from the Micronaut Camel BOM:</p>
 </div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
@@ -169,20 +217,20 @@ runtime = [
 </p>
 </div>
 <div class="paragraph">
-<p>Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain <code>org.apache.camel</code> artifact of each component your routes use. The route below uses the <a href="https://camel.apache.org/components/next/timer-component.html">Timer</a> and <a href="https://camel.apache.org/components/next/log-component.html">Log</a> components:</p>
+<p>Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain <code>org.apache.camel</code> artifact of each component your routes use, with the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM. The route below uses the <a href="https://camel.apache.org/components/next/direct-component.html">Direct</a> and <a href="https://camel.apache.org/components/next/log-component.html">Log</a> components:</p>
 </div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
 <div class="title"></div>
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-timer")</span></code></pre>
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-direct")</span></code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
     &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
-    &lt;artifactId&gt;camel-timer&lt;/artifactId&gt;
+    &lt;artifactId&gt;camel-direct&lt;/artifactId&gt;
 &lt;/dependency&gt;</code></pre>
 </div>
 </div>
@@ -191,7 +239,7 @@ runtime = [
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
 runtime = [
-    <span class="hljs-string">"org.apache.camel:camel-timer"</span>,
+    <span class="hljs-string">"org.apache.camel:camel-direct"</span>,
 ]</code></pre>
 </div>
 </div>
@@ -224,26 +272,60 @@ runtime = [
 </p>
 </div>
 <div class="paragraph">
-<p>Use the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM.</p>
+<p>Write a route by extending <code>RouteBuilder</code> and making it a bean:</p>
 </div>
-<div class="paragraph">
-<p>Then declare a route by making a <code>RouteBuilder</code> a bean:</p>
-</div>
-<div class="listingblock">
+<div class="listingblock multi-language-sample">
+<div class="title">A route</div>
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package example;
-
-import jakarta.inject.Singleton;
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
 import org.apache.camel.builder.RouteBuilder;
 
-@Singleton <i class="conum" data-value="1"></i><b>(1)</b>
+@Singleton // <b class="conum">(1)</b>
 public class GreetingRoutes extends RouteBuilder {
 
     @Override
     public void configure() {
-        from("timer:greeting?period=5000") <i class="conum" data-value="2"></i><b>(2)</b>
-            .setBody(constant("Hello from Camel"))
-            .to("log:greeting"); <i class="conum" data-value="3"></i><b>(3)</b>
+        from("direct:greet") // <b class="conum">(2)</b>
+            .routeId("greet")
+            .setBody(simple("Hello ${body}"))
+            .to("log:greetings");
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton // <b class="conum">(1)</b>
+class GreetingRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:greet") // <b class="conum">(2)</b>
+            .routeId("greet")
+            .setBody(simple("Hello \${body}"))
+            .to("log:greetings")
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton // <b class="conum">(1)</b>
+class GreetingRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:greet') // <b class="conum">(2)</b>
+            .routeId('greet')
+            .setBody(simple('Hello ${body}'))
+            .to('log:greetings')
     }
 }</code></pre>
 </div>
@@ -256,16 +338,90 @@ public class GreetingRoutes extends RouteBuilder {
 </tr>
 <tr>
 <td><i class="conum" data-value="2"></i><b>2</b></td>
-<td>The Timer component fires every five seconds.</td>
-</tr>
-<tr>
-<td><i class="conum" data-value="3"></i><b>3</b></td>
-<td>The Log component logs each message.</td>
+<td>The route consumes from the <code>direct:greet</code> endpoint, builds a greeting and logs it.</td>
 </tr>
 </table>
 </div>
 <div class="paragraph">
-<p>Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down.</p>
+<p>Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down. The Camel templates are beans, so a test, or any other bean, can send messages to the route:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.apache.camel.ProducerTemplate;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@MicronautTest
+class GreetingRoutesTest {
+
+    @Inject
+    ProducerTemplate producerTemplate; // <b class="conum">(1)</b>
+
+    @Test
+    void greets() {
+        String greeting = producerTemplate.requestBody("direct:greet", "Fred", String.class);
+
+        assertEquals("Hello Fred", greeting);
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.ProducerTemplate
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+@MicronautTest
+class GreetingRoutesTest {
+
+    @Inject
+    lateinit var producerTemplate: ProducerTemplate // <b class="conum">(1)</b>
+
+    @Test
+    fun greets() {
+        val greeting = producerTemplate.requestBody("direct:greet", "Fred", String::class.java)
+
+        assertEquals("Hello Fred", greeting)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.ProducerTemplate
+import spock.lang.Specification
+
+@MicronautTest
+class GreetingRoutesTest extends Specification {
+
+    @Inject
+    ProducerTemplate producerTemplate // <b class="conum">(1)</b>
+
+    void 'greets'() {
+        expect:
+        producerTemplate.requestBody('direct:greet', 'Fred', String) == 'Hello Fred'
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Inject a <code>ProducerTemplate</code> to send messages to Camel endpoints.</td>
+</tr>
+</table>
 </div>
 <div class="paragraph">
 <p>Camel components, and Camel itself, are configured with Micronaut configuration. The <code>camel.component.&lt;name&gt;.<strong></code> properties set the options of a component, and the <code>camel.main.</strong></code> properties configure Camel:</p>
@@ -275,7 +431,7 @@ public class GreetingRoutes extends RouteBuilder {
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.main.name=greeter
-camel.component.timer.include-metadata=true</code></pre>
+camel.component.direct.timeout=5000</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -284,8 +440,8 @@ camel.component.timer.include-metadata=true</code></pre>
   main:
     name: greeter
   component:
-    timer:
-      include-metadata: true</code></pre>
+    direct:
+      timeout: 5000</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -293,8 +449,8 @@ camel.component.timer.include-metadata=true</code></pre>
 <pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.main]
 name = "greeter"
 
-[camel.component.timer]
-include-metadata = true</code></pre>
+[camel.component.direct]
+timeout = 5000</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -304,8 +460,8 @@ include-metadata = true</code></pre>
     name = "greeter"
   }
   component {
-    timer {
-      includeMetadata = true
+    direct {
+      timeout = 5000
     }
   }
 }</code></pre>
@@ -319,8 +475,8 @@ include-metadata = true</code></pre>
       name = "greeter"
     }
     component {
-      timer {
-        include-metadata = true
+      direct {
+        timeout = 5000
       }
     }
   }
@@ -335,8 +491,8 @@ include-metadata = true</code></pre>
       "name": "greeter"
     },
     "component": {
-      "timer": {
-        "include-metadata": true
+      "direct": {
+        "timeout": 5000
       }
     }
   }
@@ -346,10 +502,876 @@ include-metadata = true</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>With <code>include-metadata</code> set, the Timer component adds the name of the timer, its counter, its period and the time it fired to each exchange as the exchange properties <code>CamelTimerName</code>, <code>CamelTimerCounter</code>, <code>CamelTimerPeriod</code> and <code>CamelTimerFiredTime</code>. A route reads them with <code>${exchangeProperty.CamelTimerCounter}</code>, not as headers. The firing time is also set as the <code>CamelTimerFiredTime</code> message header.</p>
+<p>The <code>CamelContext</code> of the application is named <code>greeter</code>. A message sent to a <code>direct:</code> endpoint whose route has not started, such as <code>direct:greet</code> while the application starts, waits for the route; the <code>timeout</code> option of the Direct component limits that wait to 5 seconds, instead of 30.</p>
 </div>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>3 Repository</h1>
+<h1 id="routes"><a class="anchor" href="#routes"></a>3 Routes</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/routes.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="sect2">
+<h3 id="_java_dsl">Java DSL</h3>
+<div class="paragraph">
+<p>Every bean of type <code>RoutesBuilder</code>, such as a <code>RouteBuilder</code>, <code>EndpointRouteBuilder</code> or <code>RouteConfigurationBuilder</code>, is added to Camel when the application starts. Route builders are created after the <code>CamelContext</code> bean, so they can inject it, the Camel templates, and any other bean:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+
+@Singleton
+public class PriceService {
+
+    public int priceOf(String item) {
+        return item.length() * 10;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+
+@Singleton
+class PriceService {
+
+    fun priceOf(item: String): Int = item.length * 10
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+
+@Singleton
+class PriceService {
+
+    int priceOf(String item) {
+        item.length() * 10
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route calling the service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class PriceRoutes extends RouteBuilder {
+
+    private final PriceService priceService;
+
+    public PriceRoutes(PriceService priceService) { // <b class="conum">(1)</b>
+        this.priceService = priceService;
+    }
+
+    @Override
+    public void configure() {
+        from("direct:price")
+            .bean(priceService, "priceOf"); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route calling the service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class PriceRoutes(private val priceService: PriceService) : RouteBuilder() { // <b class="conum">(1)</b>
+
+    override fun configure() {
+        from("direct:price")
+            .bean(priceService, "priceOf") // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route calling the service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class PriceRoutes extends RouteBuilder {
+
+    private final PriceService priceService
+
+    PriceRoutes(PriceService priceService) { // <b class="conum">(1)</b>
+        this.priceService = priceService
+    }
+
+    @Override
+    void configure() {
+        from('direct:price')
+            .bean(priceService, 'priceOf') // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The route builder receives the service through its constructor.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The route invokes the <code>priceOf</code> method of the service.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Routes can also be declared as lambdas, with <code>LambdaRouteBuilder</code>, or with <code>LambdaEndpointRouteBuilder</code> for the type-safe <a href="https://camel.apache.org/manual/Endpoint-dsl.html">Endpoint DSL</a>, which needs the <code>camel-endpointdsl</code> dependency:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Lambda routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Singleton;
+import org.apache.camel.builder.LambdaRouteBuilder;
+import org.apache.camel.builder.endpoint.LambdaEndpointRouteBuilder;
+
+@Factory
+public class ShippingRoutes {
+
+    @Singleton
+    LambdaRouteBuilder shipping() { // <b class="conum">(1)</b>
+        return rb -&gt; rb.from("direct:ship").setBody(rb.simple("shipped ${body}"));
+    }
+
+    @Singleton
+    LambdaEndpointRouteBuilder tracking() { // <b class="conum">(2)</b>
+        return rb -&gt; rb.from(rb.direct("track")).setBody(rb.simple("tracking ${body}"));
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Lambda routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.context.annotation.Factory
+import jakarta.inject.Singleton
+import org.apache.camel.builder.LambdaRouteBuilder
+import org.apache.camel.builder.endpoint.LambdaEndpointRouteBuilder
+
+@Factory
+class ShippingRoutes {
+
+    @Singleton
+    fun shipping() = LambdaRouteBuilder { rb -&gt; // <b class="conum">(1)</b>
+        rb.from("direct:ship").setBody(rb.simple("shipped \${body}"))
+    }
+
+    @Singleton
+    fun tracking() = LambdaEndpointRouteBuilder { rb -&gt; // <b class="conum">(2)</b>
+        rb.from(rb.direct("track")).setBody(rb.simple("tracking \${body}"))
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Lambda routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.context.annotation.Factory
+import jakarta.inject.Singleton
+import org.apache.camel.builder.LambdaRouteBuilder
+import org.apache.camel.builder.endpoint.LambdaEndpointRouteBuilder
+
+@Factory
+class ShippingRoutes {
+
+    @Singleton
+    LambdaRouteBuilder shipping() { // <b class="conum">(1)</b>
+        return { rb -&gt; rb.from('direct:ship').setBody(rb.simple('shipped ${body}')) } as LambdaRouteBuilder
+    }
+
+    @Singleton
+    LambdaEndpointRouteBuilder tracking() { // <b class="conum">(2)</b>
+        return { rb -&gt; rb.from(rb.direct('track')).setBody(rb.simple('tracking ${body}')) } as LambdaEndpointRouteBuilder
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>A route written with the Java DSL.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>A route written with the Endpoint DSL.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The <code>camel.main.java-routes-include-pattern</code> and <code>camel.main.java-routes-exclude-pattern</code> options select which route builder classes are added.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_yaml_dsl">YAML DSL</h3>
+<div class="paragraph">
+<p>With the <code>camel-yaml-dsl</code> dependency, Camel loads the YAML routes found by <code>camel.main.routes-include-pattern</code>, which by default is <code>classpath:camel/<strong>,classpath:camel-template/</strong>,classpath:camel-rest/*</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-yaml-dsl")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-yaml-dsl&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-yaml-dsl"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock">
+<div class="title">src/main/resources/camel/notifications.yaml</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">- route:
+    id: notify
+    from:
+      uri: direct:notify
+      steps:
+        - setBody:
+            expression:
+              simple:
+                expression: "notified ${body}"
+        - to:
+            uri: log:notifications</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>YAML routes call Micronaut beans by name, as described in <a href="#beans">Beans and the Camel Registry</a>.</p>
+</div>
+</div>
+
+<h1 id="configuration"><a class="anchor" href="#configuration"></a>4 Configuration</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/configuration.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Camel reads its configuration from the Micronaut environment, so Camel options can be set in any Micronaut property source: <code>application.yml</code>, environment variables, system properties or a distributed configuration source. The property names are those of <a href="https://camel.apache.org/components/next/others/main.html">Camel Main</a> and of the Camel components:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.main.name=shop
+camel.main.shutdown-timeout=30
+camel.component.seda.queue-size=500</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  main:
+    name: shop
+    shutdown-timeout: 30
+  component:
+    seda:
+      queue-size: 500</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.main]
+name = "shop"
+shutdown-timeout = 30
+
+[camel.component.seda]
+queue-size = 500</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  main {
+    name = "shop"
+    shutdownTimeout = 30
+  }
+  component {
+    seda {
+      queueSize = 500
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    main {
+      name = "shop"
+      shutdown-timeout = 30
+    }
+    component {
+      seda {
+        queue-size = 500
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "main": {
+      "name": "shop",
+      "shutdown-timeout": 30
+    },
+    "component": {
+      "seda": {
+        "queue-size": 500
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>camel.main.*</code> configures the <code>CamelContext</code>, for example its name, the routes to load, stream caching and tracing.</p>
+</li>
+<li>
+<p><code>camel.component.&lt;name&gt;.<strong></code>, <code>camel.dataformat.&lt;name&gt;.</strong></code> and <code>camel.language.&lt;name&gt;.*</code> set options of a Camel component, data format or language.</p>
+</li>
+<li>
+<p>Camel&#8217;s other configuration groups, such as <code>camel.rest.<strong></code>, <code>camel.health.</strong></code>, <code>camel.ssl.<strong></code> and <code>camel.vault.</strong></code>, are also available.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Camel logs a summary of the options it applied when the application starts.</p>
+</div>
+<div class="sect2">
+<h3 id="_property_placeholders">Property placeholders</h3>
+<div class="paragraph">
+<p>Camel&#8217;s <code>{{name}}</code> property placeholders resolve against the Micronaut environment. A placeholder can declare a default value after a colon:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a property placeholder</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class WelcomeRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:welcome")
+            .setBody(simple("{{shop.welcome:Welcome}} ${body}")); // <b class="conum">(1)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a property placeholder</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class WelcomeRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:welcome")
+            .setBody(simple("{{shop.welcome:Welcome}} \${body}")) // <b class="conum">(1)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a property placeholder</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class WelcomeRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:welcome')
+            .setBody(simple('{{shop.welcome:Welcome}} ${body}')) // <b class="conum">(1)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td><code>{{shop.welcome:Welcome}}</code> is the value of <code>shop.welcome</code>, or <code>Welcome</code> when it is not set.</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Micronaut resolves <code>${&#8230;&#8203;}</code> placeholders in configuration values, so a Camel Simple expression such as <code>${body}</code> cannot appear in a Micronaut configuration file. Write Simple expressions in routes, and refer to configuration from them with Camel&#8217;s <code>{{&#8230;&#8203;}}</code> placeholders.
+</td>
+</tr>
+</table>
+</div>
+</div>
+
+<h1 id="beans"><a class="anchor" href="#beans"></a>5 Beans and the Camel Registry</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/beans.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Camel&#8217;s registry is the Micronaut application context. When a route refers to a bean by name, for example with a <code>bean:</code> endpoint, Camel finds:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>a bean with a matching <code>@Named</code> qualifier, or</p>
+</li>
+<li>
+<p>a bean without a qualifier whose simple class name matches the name, ignoring case, so <code>myBean</code> finds a bean of type <code>MyBean</code></p>
+</li>
+</ul>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A named bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+
+@Singleton
+@Named("welcome") // <b class="conum">(1)</b>
+public class Greeter {
+
+    public String greet(String name) {
+        return "Hi " + name;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A named bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Named
+import jakarta.inject.Singleton
+
+@Singleton
+@Named("welcome") // <b class="conum">(1)</b>
+class Greeter {
+
+    fun greet(name: String) = "Hi $name"
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A named bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Named
+import jakarta.inject.Singleton
+
+@Singleton
+@Named('welcome') // <b class="conum">(1)</b>
+class Greeter {
+
+    String greet(String name) {
+        "Hi $name"
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The <code>@Named</code> qualifier is the name used by routes.</td>
+</tr>
+</table>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the bean by name</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class GreeterRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:hi")
+            .to("bean:welcome?method=greet"); // <b class="conum">(1)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the bean by name</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class GreeterRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:hi")
+            .to("bean:welcome?method=greet") // <b class="conum">(1)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the bean by name</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class GreeterRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:hi')
+            .to('bean:welcome?method=greet') // <b class="conum">(1)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The <code>bean:</code> endpoint invokes the <code>greet</code> method of the bean named <code>welcome</code>. The name differs from the class name, so only the qualifier finds the bean.</td>
+</tr>
+</table>
+</div>
+<div class="sect2">
+<h3 id="_autowiring">Autowiring</h3>
+<div class="paragraph">
+<p>Camel autowires options of components, data formats and languages that are marked as autowired, such as the <code>DataSource</code> of the <code>sql</code> component or the <code>ConnectionFactory</code> of the <code>jms</code> component, when exactly one bean of the option&#8217;s type exists. When several Micronaut beans match, the bean annotated with <code>@Primary</code> is used.</p>
+</div>
+<div class="paragraph">
+<p>Camel also uses beans of its extension types: for example a bean of type <code>RoutePolicyFactory</code>, <code>EventNotifier</code>, <code>HealthCheckRepository</code> or <code>ThreadPoolProfile</code> is added to the <code>CamelContext</code>, and a single bean of a type such as <code>UuidGenerator</code> replaces Camel&#8217;s default.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+These beans are looked up while the <code>CamelContext</code> is created, so they cannot inject the <code>CamelContext</code>. Implement <code>CamelContextAware</code> instead, and Camel sets the context.
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_type_conversion">Type conversion</h3>
+<div class="paragraph">
+<p>The type converters registered with Micronaut, for example beans of type <code>io.micronaut.core.convert.TypeConverter</code>, are also available to Camel when none of Camel&#8217;s own converters applies.</p>
+</div>
+</div>
+
+<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>6 Lifecycle</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/lifecycle.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>The <code>CamelContext</code> is a bean. It is configured when it is created, and Camel adds the routes and starts when the application starts. Camel stops, waiting for in-flight messages up to <code>camel.main.shutdown-timeout</code>, when the application stops.</p>
+</div>
+<div class="paragraph">
+<p>The following Camel types are beans, so they can be injected:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>CamelContext</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The Camel context</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ProducerTemplate</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sends messages to endpoints</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>FluentProducerTemplate</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sends messages to endpoints with a fluent API</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ConsumerTemplate</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Receives messages from endpoints</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TypeConverter</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Camel&#8217;s type converter</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Beans of type <code>MainListener</code> are notified as Camel is configured, started and stopped.</p>
+</div>
+<div class="paragraph">
+<p>An application that runs Camel without an HTTP server is kept running until it is stopped, as an HTTP server would be.</p>
+</div>
+
+<h1 id="testing"><a class="anchor" href="#testing"></a>7 Testing</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/testing.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Routes are tested with <code>@MicronautTest</code>: the test starts the application context, and so Camel. The Camel templates and Camel&#8217;s <code>MockEndpoint</code> and <code>NotifyBuilder</code> work as usual.</p>
+</div>
+<div class="paragraph">
+<p>The <code>micronaut-camel-test</code> dependency adds the annotations of Camel&#8217;s Spring Boot test support to <code>@MicronautTest</code> tests. They are in the <code>io.micronaut.camel.test</code> package: when migrating a test, replace the imports of the annotations from <code>org.apache.camel.test.spring.junit6</code> (or <code>junit5</code>), which Micronaut Camel ignores:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">testImplementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-test")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-test&lt;/artifactId&gt;
+    &lt;scope&gt;test&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+test = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-test"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Mocking endpoints</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.camel.test.MockEndpoints;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.apache.camel.CamelContext;
+import org.apache.camel.ProducerTemplate;
+import org.apache.camel.component.mock.MockEndpoint;
+import org.junit.jupiter.api.Test;
+
+@MicronautTest
+@MockEndpoints("log:*") // <b class="conum">(1)</b>
+class MockGreetingsTest {
+
+    @Inject
+    CamelContext camelContext;
+
+    @Inject
+    ProducerTemplate producerTemplate;
+
+    @Test
+    void greetingsAreLogged() throws Exception {
+        MockEndpoint greetings = camelContext.getEndpoint("mock:log:greetings", MockEndpoint.class); // <b class="conum">(2)</b>
+        greetings.expectedBodiesReceived("Hello Fred");
+
+        producerTemplate.sendBody("direct:greet", "Fred");
+
+        greetings.assertIsSatisfied();
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Mocking endpoints</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.test.MockEndpoints
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.CamelContext
+import org.apache.camel.ProducerTemplate
+import org.apache.camel.component.mock.MockEndpoint
+import org.junit.jupiter.api.Test
+
+@MicronautTest
+@MockEndpoints("log:*") // <b class="conum">(1)</b>
+class MockGreetingsTest {
+
+    @Inject
+    lateinit var camelContext: CamelContext
+
+    @Inject
+    lateinit var producerTemplate: ProducerTemplate
+
+    @Test
+    fun greetingsAreLogged() {
+        val greetings = camelContext.getEndpoint("mock:log:greetings", MockEndpoint::class.java) // <b class="conum">(2)</b>
+        greetings.expectedBodiesReceived("Hello Fred")
+
+        producerTemplate.sendBody("direct:greet", "Fred")
+
+        greetings.assertIsSatisfied()
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Mocking endpoints</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.camel.test.MockEndpoints
+import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.CamelContext
+import org.apache.camel.ProducerTemplate
+import org.apache.camel.component.mock.MockEndpoint
+import spock.lang.Specification
+
+@MicronautTest
+@MockEndpoints('log:*') // <b class="conum">(1)</b>
+class MockGreetingsTest extends Specification {
+
+    @Inject
+    CamelContext camelContext
+
+    @Inject
+    ProducerTemplate producerTemplate
+
+    void 'greetings are logged'() {
+        given:
+        MockEndpoint greetings = camelContext.getEndpoint('mock:log:greetings', MockEndpoint) // <b class="conum">(2)</b>
+        greetings.expectedBodiesReceived('Hello Fred')
+
+        when:
+        producerTemplate.sendBody('direct:greet', 'Fred')
+
+        then:
+        greetings.assertIsSatisfied()
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Messages sent to the endpoints matching <code>log:*</code> are also sent to a mock endpoint.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The mock endpoint of <code>log:greetings</code> is <code>mock:log:greetings</code>.</td>
+</tr>
+</table>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Annotation</th>
+<th class="tableblock halign-left valign-top">Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@MockEndpoints</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Messages sent to the matching endpoints are also sent to <code>mock:&lt;endpoint uri&gt;</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@MockEndpointsAndSkip</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Messages sent to the matching endpoints are only sent to <code>mock:&lt;endpoint uri&gt;</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@ExcludeRoutes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The given route builder classes are not added. They are only excluded from the test&#8217;s own Camel context, through its Java route exclude pattern, so the tests that run after it still get those routes.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@AutoStartupExclude</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The matching routes are not started</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@UseAdviceWith</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Camel is not started, so the test can change routes with <code>AdviceWith</code> and then call <code>camelContext.start()</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@ShutdownTimeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How long Camel waits for in-flight messages when the test stops. Without it, a test uses the <code>camel.main.shutdown-timeout</code> the application configures, or else 10 seconds.</p></td>
+</tr>
+</tbody>
+</table>
+
+<h1 id="repository"><a class="anchor" href="#repository"></a>8 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -365,7 +1387,7 @@ include-metadata = true</code></pre>
 <p><a href="https://github.com/micronaut-projects/micronaut-camel">https://github.com/micronaut-projects/micronaut-camel</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>4 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>9 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/releaseHistory.adoc"'>
