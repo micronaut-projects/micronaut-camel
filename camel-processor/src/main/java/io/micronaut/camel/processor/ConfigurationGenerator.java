@@ -37,6 +37,7 @@ import javax.lang.model.element.Modifier;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -52,6 +53,8 @@ final class ConfigurationGenerator {
 
     private static final String REQUIRES_PACKAGE = "io.micronaut.camel.requires";
     private static final ClassTypeDef NULLABLE = ClassTypeDef.of("org.jspecify.annotations.Nullable");
+    // the catalog type of an option whose Java type is not a simple type
+    private static final String OBJECT_TYPE = "object";
 
     private ConfigurationGenerator() {
     }
@@ -119,7 +122,7 @@ final class ConfigurationGenerator {
         }
         String javaType = option.getJavaType();
         TypeDef type = type(option);
-        if (TypeDef.STRING.equals(type) && "object".equals(option.getType()) && javaType != null && !javaType.startsWith("java.lang")) {
+        if (TypeDef.STRING.equals(type) && OBJECT_TYPE.equals(option.getType()) && javaType != null && !javaType.startsWith("java.lang")) {
             doc.append(" The name of a bean of type ").append(Names.code(javaType))
                 .append(", as {@code #bean:name}, or {@code #class:} and a class name.");
             if (option.isAutowired()) {
@@ -151,7 +154,7 @@ final class ConfigurationGenerator {
      * @return The name of the Micronaut property of the option, in kebab case
      */
     static String propertyName(String name) {
-        return NameUtils.hyphenate(NameUtils.decapitalize(accessor(name)), true);
+        return NameUtils.hyphenate(Objects.requireNonNull(NameUtils.decapitalize(accessor(name))), true);
     }
 
     /**
@@ -209,7 +212,7 @@ final class ConfigurationGenerator {
             return null;
         }
         String text = value.toString();
-        if (text.isEmpty() || text.contains("${") || "array".equals(option.getType()) || "object".equals(option.getType()) && option.isMultiValue()) {
+        if (text.isEmpty() || text.contains("${") || "array".equals(option.getType()) || OBJECT_TYPE.equals(option.getType()) && option.isMultiValue()) {
             return null;
         }
         return text;
@@ -242,7 +245,7 @@ final class ConfigurationGenerator {
                 default -> TypeDef.of(Double.class);
             };
             case "array" -> TypeDef.parameterized(List.class, String.class);
-            case "object" -> javaType.startsWith("java.util.List") || javaType.startsWith("java.util.Set")
+            case OBJECT_TYPE -> javaType.startsWith("java.util.List") || javaType.startsWith("java.util.Set")
                 || javaType.startsWith("java.util.Collection") ? TypeDef.parameterized(List.class, String.class) : TypeDef.STRING;
             default -> TypeDef.STRING;
         };

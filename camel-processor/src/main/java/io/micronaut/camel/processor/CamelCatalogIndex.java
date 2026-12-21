@@ -84,11 +84,13 @@ final class CamelCatalogIndex {
         return names.computeIfAbsent(kind, k -> Collections.unmodifiableSet(new LinkedHashSet<>(k.names(catalog))));
     }
 
+    // the models of the kinds of extension have different option types, so they share no type without a wildcard
     /**
      * @param kind The kind of extension
      * @param name The name of the extension
      * @return The metadata of the extension, or {@code null} when the catalog has none. It is shared: do not modify it
      */
+    @SuppressWarnings("java:S1452")
     synchronized @Nullable ArtifactModel<?> model(CamelKind kind, String name) {
         return models.computeIfAbsent(kind, k -> new HashMap<>())
             .computeIfAbsent(name, n -> Optional.ofNullable(kind.model(catalog, n)))

@@ -21,6 +21,7 @@ import org.apache.camel.tooling.model.ArtifactModel;
 import org.apache.camel.tooling.model.BaseOptionModel;
 import org.apache.camel.tooling.model.ComponentModel;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +40,9 @@ enum CamelKind {
     DATAFORMAT("dataformat", "DataFormat", "data format"),
     LANGUAGE("language", "Language", "language");
 
+    private static final String PRE_COMPILE = "preCompile";
+    private static final String SINGLE_QUOTES = "singleQuotes";
+
     /**
      * The options of each language that camel-main can set on the language itself. The catalog
      * describes the attributes of an expression in a route, and camel-main fails on those the language
@@ -47,11 +51,11 @@ enum CamelKind {
      */
     private static final Map<String, Set<String>> LANGUAGE_OPTIONS = Map.of(
         "bean", Set.of("validate"),
-        "java", Set.of("preCompile", "singleQuotes"),
-        "joor", Set.of("preCompile", "singleQuotes"),
+        "java", Set.of(PRE_COMPILE, SINGLE_QUOTES),
+        "joor", Set.of(PRE_COMPILE, SINGLE_QUOTES),
         "jsonpath", Set.of("suppressExceptions", "allowSimple", "allowEasyPredicate", "writeAsString", "unpackArray"),
         "wasm", Set.of("module"),
-        "xpath", Set.of("saxon", "threadSafety", "logNamespaces", "preCompile"));
+        "xpath", Set.of("saxon", "threadSafety", "logNamespaces", PRE_COMPILE));
 
     private final String path;
     private final String typeSuffix;
@@ -109,6 +113,8 @@ enum CamelKind {
         };
     }
 
+    // the models of the kinds of extension have different option types, so they share no type without a wildcard
+    @SuppressWarnings("java:S1452")
     ArtifactModel<?> model(CamelCatalog catalog, String name) {
         return switch (this) {
             case COMPONENT -> catalog.componentModel(name);
@@ -121,14 +127,20 @@ enum CamelKind {
      * @param model The model of the extension
      * @return The options set on the extension itself, not on its endpoints
      */
-    List<? extends BaseOptionModel> options(ArtifactModel<?> model) {
+    List<BaseOptionModel> options(ArtifactModel<?> model) {
         if (model instanceof ComponentModel componentModel) {
-            return componentModel.getComponentOptions();
+            return Collections.unmodifiableList(componentModel.getComponentOptions());
         }
         if (this == LANGUAGE) {
             Set<String> languageOptions = LANGUAGE_OPTIONS.getOrDefault(model.getName(), Set.of());
-            return model.getOptions().stream().filter(option -> languageOptions.contains(option.getName())).toList();
+            return model.getOptions().stream()
+                .filter(option -> languageOptions.contains(option.getName()))
+                .map(BaseOptionModel.class::cast)
+                .toList();
         }
-        return model.getOptions().stream().filter(option -> !"id".equals(option.getName())).toList();
+        return model.getOptions().stream()
+            .filter(option -> !"id".equals(option.getName()))
+            .map(BaseOptionModel.class::cast)
+            .toList();
     }
 }
