@@ -1,0 +1,181 @@
+Camel's health checks, route management, metrics and tracing are integrated with Micronaut's management endpoints, Micrometer and OpenTelemetry by the `micronaut-camel-management` module:
+
+dependency:io.micronaut.camel:micronaut-camel-management[]
+
+The module depends on Micronaut's management endpoints (`micronaut-management`). The health checks, metrics and tracing integrations are each only active when the application also has the Micronaut module and the Camel artifact of the integration on its classpath.
+
+=== Health checks
+
+With Camel's health checks on the classpath, Camel's health is part of the Micronaut `health` endpoint:
+
+dependency:org.apache.camel:camel-health[]
+
+Two health indicators report the results of Camel's health checks:
+
+* `camel` runs Camel's readiness checks. It is part of `/health` and `/health/readiness`.
+* `camelLiveness` runs Camel's liveness checks. It is part of `/health` and `/health/liveness`.
+
+The `camel` indicator is UP only when every readiness check is UP, as Camel's own readiness: a check that is DOWN, or in the UNKNOWN state, for example a route that the supervising route controller is restarting, makes it DOWN, so the HTTP status of `/health/readiness` is 503. The `camelLiveness` indicator is DOWN when one of its checks is DOWN, and a check in the UNKNOWN state does not make it DOWN. A check that throws an exception is reported as DOWN.
+
+Camel's checks of the context, the routes, the consumers and the health check beans are registered by default, and the producer checks are disabled, as with Camel Main. The `camel.health.*` options configure them:
+
+[configuration]
+----
+camel:
+  health:
+    exposure-level: full
+    producers-enabled: true
+    exclude-pattern: audit*
+endpoints:
+  health:
+    details-visible: ANONYMOUS
+----
+
+The exposure level (`camel.health.exposure-level`) sets the details of the checks, and every check is run whatever the level: with `default`, only the checks that are not UP are reported, or a single check when every check is UP, and the error of a check is reported by its type only, since the message of a driver exception may disclose hosts, users or queries; with `full`, every check is reported with its details and the message of its error; with `oneline`, only the state of the reported checks is shown. The details of a check cannot replace its `status`, `message` or `error`. Micronaut only shows the details to authenticated users unless `endpoints.health.details-visible` is `ANONYMOUS`.
+
+[source,json]
+----
+{
+  "status": "UP",
+  "details": {
+    "camel": {
+      "status": "UP",
+      "details": {
+        "context": {"status": "UP", "context.name": "shop", "context.status": "Started"},
+        "route:submit-order": {"status": "UP", "route.id": "submit-order", "route.status": "Started"},
+        "inventory": {"status": "UP", "warehouse": "main"}
+      }
+    }
+  }
+}
+----
+
+`camel.health.enabled=false` disables Camel's health checks and both health indicators.
+
+==== Custom health checks
+
+A bean that implements Camel's `HealthCheck` interface, usually by extending `AbstractHealthCheck`, is found by Camel in the registry and runs with the other checks:
+
+snippet::io.micronaut.camel.docs.operations.InventoryHealthCheck[tags="check", indent=0, title="A custom health check"]
+
+<1> Any bean of type `HealthCheck` is a Camel health check.
+<2> The group and id of the check. The id is the key of the check in the health details.
+<3> Details are reported with the state of the check.
+
+Health checks are readiness checks unless they override `isLiveness()` and `isReadiness()`.
+
+=== The camelroutes endpoint
+
+The `camelroutes` management endpoint, at `/camelroutes`, lists the routes of the `CamelContext` and controls them, like the `camelroutes` and `camelroutecontroller` actuator endpoints of Camel Spring Boot:
+
+[cols="1,2"]
+|===
+|Request |Effect
+
+|`GET /camelroutes`
+|The name, version, status and uptime of the context, and its routes
+
+|`GET /camelroutes/{routeId}`
+|A route: its id, group, description, endpoint URI, status and uptime
+
+|`POST /camelroutes/{routeId}/{action}`
+|Controls a route with Camel's route controller, and returns the route. The action is `start`, `stop`, `suspend`, `resume`, or `reset` to reset the route's statistics. The request must have the content type `application/json`
+
+|`DELETE /camelroutes/{routeId}`
+|Stops and removes a route
+|===
+
+[source,json]
+----
+{
+  "name": "shop",
+  "version": "4.22.1",
+  "status": "Started",
+  "uptime": "2m10s",
+  "uptimeMillis": 130412,
+  "routes": [
+    {
+      "id": "submit-order",
+      "uri": "direct://submit-order",
+      "status": "Started",
+      "uptime": "2m10s",
+      "uptimeMillis": 130398,
+      "statistics": {
+        "exchangesTotal": 42,
+        "exchangesCompleted": 41,
+        "exchangesFailed": 1,
+        "exchangesInflight": 0,
+        "meanProcessingTime": 3
+      }
+    }
+  ]
+}
+----
+
+The `statistics` of the context and of the routes are included when Camel's JMX management is available, which needs the `camel-management` dependency.
+
+Like Micronaut's other management endpoints the `camelroutes` endpoint can be disabled with `endpoints.camelroutes.enabled=false`. It is sensitive, so it requires an authenticated user unless `endpoints.camelroutes.sensitive` is `false`. The requests that change routes stay sensitive unless `endpoints.camelroutes.write-sensitive` is also `false`:
+
+[configuration]
+----
+endpoints:
+  camelroutes:
+    sensitive: false
+    write-sensitive: true
+----
+
+The `POST` requests that change routes must have the content type `application/json`, so a browser cannot send them from another origin without a CORS preflight request. A `DELETE` request removes a route without a body or a content type. The requests that change routes run on the blocking executor, since stopping or removing a route waits for its inflight exchanges, up to the shutdown timeout of the route.
+
+The `info` endpoint includes the name, status and uptime of the `CamelContext` under `camel`, unless `endpoints.info.camel.enabled` is `false`. The `info` endpoint is not sensitive, so the Camel version is only included with `endpoints.info.camel.include-version=true`.
+
+=== Metrics
+
+With Micronaut Micrometer and Camel's Micrometer component on the classpath, Camel records its metrics in the Micronaut `MeterRegistry`, so they are exported by the registries the application configures and exposed by the `metrics` and `prometheus` endpoints:
+
+dependency:io.micronaut.micrometer:micronaut-micrometer-core[]
+
+dependency:org.apache.camel:camel-micrometer[]
+
+As with Camel Main, route and exchange metrics are enabled with `camel.metrics.enabled`, and configured with the other `camel.metrics.*` options:
+
+[configuration]
+----
+camel:
+  metrics:
+    enabled: true
+    enable-message-history: true
+----
+
+The metrics are recorded by Camel's route policy (`camel.route.policy` and `camel.exchanges.*`), exchange event notifier (`camel.exchange.event.notifier`), route event notifier (`camel.routes.added` and `camel.routes.running`) and, when `enable-message-history` is set, message history (`camel.message.history`). `naming-strategy: legacy` switches to Camel's earlier meter names.
+
+Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`. When routes are reloaded, `camel.metrics.clear-on-reload` (enabled by default) removes the message history meters of the reloaded routes, and of the routes the reload removed, so that the timers of nodes that no longer exist do not remain. Only the meters of the Camel context are removed, since the registry is shared with the application. The route policy resets the meters of a reloaded route itself, and the meters of the other routes are kept. A `CamelMetricsService` bean of the application replaces the one of Micronaut Camel.
+
+The `micrometer` component also uses the Micronaut registry, whether or not `camel.metrics.enabled` is set:
+
+snippet::io.micronaut.camel.docs.operations.OrderRoutes[tags="routes", indent=0, title="Counting messages with the micrometer component"]
+
+<1> Increments the `orders.placed` counter of the Micronaut meter registry.
+
+=== Tracing
+
+With Micronaut's OpenTelemetry tracing and Camel's OpenTelemetry 2 integration on the classpath, Camel's spans are created by the Micronaut `OpenTelemetry` instance:
+
+dependency:io.micronaut.tracing:micronaut-tracing-opentelemetry[]
+
+dependency:org.apache.camel:camel-opentelemetry2[]
+
+As with Camel Main, Camel's tracing is enabled with `camel.opentelemetry2.enabled`, and configured with the other `camel.opentelemetry2.*` options:
+
+[configuration]
+----
+camel:
+  opentelemetry2:
+    enabled: true
+    exclude-patterns: log*
+----
+
+Camel uses the `Tracer` and the context propagators of the Micronaut `OpenTelemetry` bean, so its spans are exported with Micronaut's, and a route called while a Micronaut span is current, for example by a controller, joins its trace. Spans are exported as configured by the `otel.*` options of Micronaut Tracing, such as `otel.traces.exporter`.
+
+When Micronaut also traces its HTTP server, with `micronaut-tracing-opentelemetry-http`, a request to a `platform-http` route would get two server spans, Micronaut's and the one of Camel's consumer. Camel's tracer therefore excludes the `platform-http` endpoints, unless `camel.opentelemetry2.exclude-patterns` is set, and the spans of the route are children of Micronaut's server span. Patterns of the application replace this default, so add `platform-http:*` to them to keep it.
+
+`micronaut.camel.tracing.enabled=false` turns this integration off: Camel's tracer then finds the propagators and decides what to exclude on its own.
