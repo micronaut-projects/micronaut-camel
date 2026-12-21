@@ -219,6 +219,30 @@ class CamelAnnotationsVisitorTest {
     }
 
     @Test
+    void factoryMethodsOfWildcardTypesReturnTheWildcards() {
+        Map<String, String> sources = generate("test.AnySenders", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Produce;
+
+            @Singleton
+            class AnySenders {
+
+                interface Sender<T> {
+                    void send(T value);
+                }
+
+                @Produce("direct:any")
+                Sender<?> any;
+            }
+            """);
+
+        String factory = sources.get("AnySendersCamelInjections.java");
+        assertTrue(factory.contains("public AnySenders.Sender<?> inject0("), factory);
+    }
+
+    @Test
     void privateInjectedTypesAreReported() {
         RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.Hidden", """
             package test;

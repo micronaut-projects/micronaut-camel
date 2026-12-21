@@ -1,4 +1,4 @@
-Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java and Kotlin, the Micronaut Camel annotation processor turns them into Micronaut injection points and executable methods at compile time, so Camel does not inspect beans by reflection at runtime. Add it to the annotation processor path of your build:
+Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java and Kotlin, the Micronaut Camel annotation processor finds them at compile time, so Camel does not scan beans for them at runtime: endpoint injections become Micronaut injection points, and `@Consume` methods become executable methods that are subscribed to their endpoints when Camel starts. Camel still calls a `@Consume` method through its reflective `Method`, as it calls any bean method. Add it to the annotation processor path of your build:
 
 dependency:io.micronaut.camel:micronaut-camel-processor[scope="annotationProcessor"]
 

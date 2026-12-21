@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -70,6 +71,45 @@ class ConcurrentInstancesTest {
             assertEquals(ServiceStatus.Stopped, ((StatefulService) second.template).getStatus(), "released once both finished");
             assertTrue(context.getBean(CamelContext.class).hasServices(ProducerTemplate.class).stream()
                 .noneMatch(service -> service == first.template || service == second.template));
+        }
+    }
+
+    @Test
+    void anInstanceKeepsItsServicesUntilItsLastRunningTestFinishes() throws Exception {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "ConcurrentInstancesTest"))) {
+            TestExecutionListener listener = listener(context);
+            Feature feature = new Feature();
+            listener.beforeTestExecution(testContext(context, feature));
+            ProducerTemplate template = feature.template;
+            // a second test of the same instance does not process it again
+            listener.beforeTestExecution(testContext(context, feature));
+            assertSame(template, feature.template);
+
+            listener.afterTestExecution(testContext(context, feature));
+            feature.template.sendBody("direct:orders", "one");
+            assertEquals(List.of("one"), feature.received, "the instance keeps its services while a test runs");
+
+            listener.afterTestExecution(testContext(context, feature));
+            assertEquals(ServiceStatus.Stopped, ((StatefulService) feature.template).getStatus(), "released after its last test");
+        }
+    }
+
+    @Test
+    void theInstancesOfAClassWhoseTestsDidNotFinishAreReleasedWithTheClass() throws Exception {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "ConcurrentInstancesTest"))) {
+            TestExecutionListener listener = listener(context);
+            Feature feature = new Feature();
+            HeldFeature other = new HeldFeature();
+            // processed first, so that the services of the feature are its own
+            listener.beforeTestExecution(testContext(context, other));
+            listener.beforeTestExecution(testContext(context, feature));
+
+            // as when a test framework skips the callback after a test
+            listener.afterTestClass(testContext(context, feature));
+
+            assertEquals(ServiceStatus.Stopped, ((StatefulService) feature.template).getStatus(), "released with its class");
+            assertEquals(ServiceStatus.Started, ((StatefulService) other.template).getStatus(), "an instance of another class stays");
+            listener.afterTestExecution(testContext(context, other));
         }
     }
 

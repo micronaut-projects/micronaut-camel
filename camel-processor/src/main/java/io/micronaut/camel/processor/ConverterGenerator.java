@@ -32,6 +32,7 @@ import io.micronaut.sourcegen.model.MethodDef;
 import io.micronaut.sourcegen.model.StatementDef;
 import io.micronaut.sourcegen.model.TypeDef;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.Modifier;
 import java.util.ArrayList;
@@ -62,47 +63,20 @@ final class ConverterGenerator {
     private static final ClassTypeDef LOADER = ClassTypeDef.of("io.micronaut.camel.convert.GeneratedTypeConverterLoader");
     private static final ClassTypeDef CAMEL_INTERNAL = ClassTypeDef.of("io.micronaut.camel.registry.CamelInternal");
     private static final ClassTypeDef REGISTRY = ClassTypeDef.of("org.apache.camel.spi.TypeConverterRegistry");
-    private static final ClassTypeDef EXCHANGE = ClassTypeDef.of("org.apache.camel.Exchange");
     private static final String EXCHANGE_NAME = "org.apache.camel.Exchange";
+    private static final ClassTypeDef EXCHANGE = ClassTypeDef.of(EXCHANGE_NAME);
     private static final String INJECT = "jakarta.inject.Inject";
 
     private ConverterGenerator() {
     }
 
     static Optional<ClassDef> converterLoader(ClassElement element, VisitorContext context) {
-        List<MethodElement> methods = new ArrayList<>();
-        for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS
-            .onlyDeclared()
-            .annotated(metadata -> metadata.hasDeclaredAnnotation(CamelAnnotationsVisitor.CONVERTER)))) {
-            if (method.booleanValue(CamelAnnotationsVisitor.CONVERTER, "fallback").orElse(false)) {
-                context.warn("Fallback converters are not supported: register a TypeConverter with the TypeConverterRegistry", method);
-                continue;
-            }
-            ParameterElement[] parameters = method.getParameters();
-            boolean valid = !method.getReturnType().isVoid() && method.isPublic()
-                && (parameters.length == 1 || parameters.length == 2 && isExchange(parameters[1]));
-            if (!valid) {
-                context.fail("A @Converter method must be public, return a value, and take the value to convert and optionally the Exchange", method);
-                continue;
-            }
-            methods.add(method);
-        }
-        if (methods.isEmpty()) {
-            return Optional.empty();
-        }
-        if (!CamelAnnotationsVisitor.isAccessible(element, context)) {
-            context.fail("A @Converter class must not be private: the generated type converter loader cannot use it", element);
+        List<MethodElement> methods = converterMethods(element, context);
+        if (methods.isEmpty() || !canLoad(element, methods, context)) {
             return Optional.empty();
         }
         ClassTypeDef owner = InjectionFactoryGenerator.rawType(element);
-        boolean instanceMethods = methods.stream().anyMatch(m -> !m.isStatic());
         boolean bean = isBean(element);
-        if (instanceMethods && !bean && !hasNoArgsConstructor(element)) {
-            context.fail("The @Converter class has instance converter methods: make it a bean, such as a @Singleton, or give it "
-                + "a public constructor without arguments", element);
-            return Optional.empty();
-        }
-
         String packageName = element.getPackageName();
         String simpleName = InjectionFactoryGenerator.generatedName(element, "TypeConverterLoader");
         ClassDef.ClassDefBuilder builder = ClassDef.builder((packageName.isEmpty() ? "" : packageName + ".") + simpleName)
@@ -123,7 +97,7 @@ final class ConverterGenerator {
                 .build());
         }
         FieldDef converters = null;
-        if (instanceMethods) {
+        if (methods.stream().anyMatch(m -> !m.isStatic())) {
             FieldDef.FieldDefBuilder field = FieldDef.builder("converters", owner)
                 .addModifiers(Modifier.PRIVATE, Modifier.FINAL);
             if (bean) {
@@ -135,17 +109,67 @@ final class ConverterGenerator {
                 builder.addField(converters);
             }
         }
+        return Optional.of(builder
+            .addMethod(loadMethod(methods, converters, context))
+            .addMethod(convertMethod(owner, methods, converters, context))
+            .build());
+    }
 
-        FieldDef converterInstance = converters;
-        builder.addMethod(MethodDef.builder("load")
+    /**
+     * @param element A {@code @Converter} class
+     * @param context The visitor context
+     * @return Its converter methods that the loader can call, reporting the others
+     */
+    private static List<MethodElement> converterMethods(ClassElement element, VisitorContext context) {
+        List<MethodElement> methods = new ArrayList<>();
+        for (MethodElement method : element.getEnclosedElements(ElementQuery.ALL_METHODS
+            .onlyDeclared()
+            .annotated(metadata -> metadata.hasDeclaredAnnotation(CamelAnnotationsVisitor.CONVERTER)))) {
+            ParameterElement[] parameters = method.getParameters();
+            if (method.booleanValue(CamelAnnotationsVisitor.CONVERTER, "fallback").orElse(false)) {
+                context.warn("Fallback converters are not supported: register a TypeConverter with the TypeConverterRegistry", method);
+            } else if (!method.getReturnType().isVoid() && method.isPublic()
+                && (parameters.length == 1 || parameters.length == 2 && isExchange(parameters[1]))) {
+                methods.add(method);
+            } else {
+                context.fail("A @Converter method must be public, return a value, and take the value to convert and optionally the Exchange", method);
+            }
+        }
+        return methods;
+    }
+
+    /**
+     * @param element A {@code @Converter} class
+     * @param methods Its converter methods
+     * @param context The visitor context
+     * @return Whether the generated loader can call the methods, reporting why not
+     */
+    private static boolean canLoad(ClassElement element, List<MethodElement> methods, VisitorContext context) {
+        if (!CamelAnnotationsVisitor.isAccessible(element, context)) {
+            context.fail("A @Converter class must not be private: the generated type converter loader cannot use it", element);
+            return false;
+        }
+        if (methods.stream().anyMatch(m -> !m.isStatic()) && !isBean(element) && !hasNoArgsConstructor(element)) {
+            context.fail("The @Converter class has instance converter methods: make it a bean, such as a @Singleton, or give it "
+                + "a public constructor without arguments", element);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * @return The method of the loader that registers the converter methods
+     */
+    private static MethodDef loadMethod(List<MethodElement> methods, @Nullable FieldDef converters, VisitorContext context) {
+        return MethodDef.builder("load")
             .addModifiers(Modifier.PUBLIC)
             .overrides()
             .addParameter("registry", REGISTRY)
             .build((aThis, params) -> {
                 List<StatementDef> statements = new ArrayList<>();
-                if (converterInstance != null) {
+                if (converters != null) {
                     // as Camel's loaders do: a CamelContextAware converter gets the context before it converts
-                    statements.add(LOADER.invokeStatic("initialize", TypeDef.VOID, aThis.field(converterInstance), params.get(0)));
+                    statements.add(LOADER.invokeStatic("initialize", TypeDef.VOID, aThis.field(converters), params.get(0)));
                 }
                 for (int i = 0; i < methods.size(); i++) {
                     MethodElement method = methods.get(i);
@@ -157,10 +181,15 @@ final class ConverterGenerator {
                         ExpressionDef.constant(i)));
                 }
                 return StatementDef.multi(statements);
-            }));
+            });
+    }
 
-        FieldDef instance = converters;
-        builder.addMethod(MethodDef.builder("convert")
+    /**
+     * @return The method of the loader that calls a converter method by its index
+     */
+    private static MethodDef convertMethod(ClassTypeDef owner, List<MethodElement> methods, @Nullable FieldDef converters,
+                                           VisitorContext context) {
+        return MethodDef.builder("convert")
             .addModifiers(Modifier.PROTECTED)
             .overrides()
             .addParameter("index", TypeDef.Primitive.INT)
@@ -179,16 +208,15 @@ final class ConverterGenerator {
                         arguments.add(requiresExchange(method, context) ? params.get(1).cast(EXCHANGE) : params.get(1));
                     }
                     TypeDef returnType = typeOf(method.getReturnType());
-                    ExpressionDef call = method.isStatic() || instance == null
+                    ExpressionDef call = method.isStatic() || converters == null
                         ? owner.invokeStatic(method.getName(), returnType, arguments)
-                        : aThis.field(instance).invoke(method.getName(), returnType, arguments);
+                        : aThis.field(converters).invoke(method.getName(), returnType, arguments);
                     statements.add(params.get(0).compare(ExpressionDef.ComparisonOperation.OpType.EQUAL_TO, ExpressionDef.constant(i))
                         .doIf(call.returning()));
                 }
                 statements.add(ExpressionDef.nullValue().returning());
                 return StatementDef.multi(statements);
-            }));
-        return Optional.of(builder.build());
+            });
     }
 
     /**

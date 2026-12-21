@@ -74,12 +74,10 @@ final class InjectionFactoryGenerator {
         StringBuilder generated = new StringBuilder(name.length() + suffix.length());
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
-            if (c == '_') {
-                generated.append("_1");
-            } else if (c == '$' || c == '.') {
-                generated.append("_0");
-            } else {
-                generated.append(c);
+            switch (c) {
+                case '_' -> generated.append("_1");
+                case '$', '.' -> generated.append("_0");
+                default -> generated.append(c);
             }
         }
         return generated.append(suffix).toString();

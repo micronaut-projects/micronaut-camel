@@ -27,6 +27,8 @@ import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.spi.CamelBeanPostProcessor;
 import org.apache.camel.support.PluginHelper;
 
+import java.util.Objects;
+
 /**
  * Applies Camel's bean post-processor to the beans marked with {@link CamelPostProcess}, which handles
  * their Camel annotations by reflection.
@@ -58,8 +60,9 @@ final class CamelBeanPostProcessing implements BeanCreatedEventListener<Object> 
         String name = definition.getBeanType().getName();
         CamelBeanPostProcessor postProcessor = PluginHelper.getBeanPostProcessor(camelContext.get());
         try {
-            Object processed = postProcessor.postProcessBeforeInitialization(bean, name);
-            return postProcessor.postProcessAfterInitialization(processed, name);
+            // Camel's post-processor gives back the bean, or one that replaces it: the bean stays if it gives back none
+            Object processed = Objects.requireNonNullElse(postProcessor.postProcessBeforeInitialization(bean, name), bean);
+            return Objects.requireNonNullElse(postProcessor.postProcessAfterInitialization(processed, name), processed);
         } catch (Exception e) {
             throw RuntimeCamelException.wrapRuntimeCamelException(e);
         }
