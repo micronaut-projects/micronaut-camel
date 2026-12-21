@@ -34,6 +34,10 @@ micronaut-rabbitmq = "5.1.0"
 micronaut-mqtt = "4.2.0"
 micronaut-data = "5.2.2"
 micronaut-sql = "7.2.0"
+micronaut-test-resources = "4.3.1"
+micronaut-aot = "3.0.0"
+# the Micronaut Gradle plugins that the build applies to its test suites, from buildSrc
+micronaut-gradle-plugin = "5.0.2"
 micronaut-redis = "7.2.0"
 micronaut-validation = "5.2.1"
 micronaut-object-storage = "3.1.0"
@@ -94,6 +98,15 @@ boms-camel = { module = "org.apache.camel:camel-bom", version.ref = "managed-cam
 # the HL7 v2.4 structures of the fhir example, at the version of the hapi-base that camel-hl7 uses
 hapi-structures-v24 = { module = "ca.uhn.hapi:hapi-structures-v24", version.ref = "hapi-hl7v2" }
 
+# the Micronaut AOT API of the camel-aot optimization
+micronaut-aot-core = { module = "io.micronaut.aot:micronaut-aot-core", version.ref = "micronaut-aot" }
+# the io.micronaut.test-resources plugin of test-suite-graal, on the classpath of buildSrc
+micronaut-test-resources-plugin = { module = "io.micronaut.gradle:micronaut-test-resources-plugin", version.ref = "micronaut-gradle-plugin" }
+# the io.micronaut.aot plugin of test-suite-aot
+micronaut-aot-plugin = { module = "io.micronaut.gradle:micronaut-aot-plugin", version.ref = "micronaut-gradle-plugin" }
+# the Micronaut test resources client, for the Kafka test of test-suite-graal
+micronaut-test-resources-client = { module = "io.micronaut.testresources:micronaut-test-resources-client", version.ref = "micronaut-test-resources" }
+
 # Versions from boms-camel
 camel-main = { module = "org.apache.camel:camel-main" }
 camel-arangodb = { module = "org.apache.camel:camel-arangodb" }
@@ -142,6 +155,7 @@ camel-jackson3 = { module = "org.apache.camel:camel-jackson3" }
 camel-jms = { module = "org.apache.camel:camel-jms" }
 camel-jpa = { module = "org.apache.camel:camel-jpa" }
 camel-kafka = { module = "org.apache.camel:camel-kafka" }
+camel-leveldb = { module = "org.apache.camel:camel-leveldb" }
 camel-log = { module = "org.apache.camel:camel-log" }
 camel-management = { module = "org.apache.camel:camel-management" }
 camel-micrometer = { module = "org.apache.camel:camel-micrometer" }

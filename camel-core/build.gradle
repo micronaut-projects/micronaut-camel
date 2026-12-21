@@ -24,6 +24,7 @@ dependencies {
     testImplementation(mnTest.micronaut.test.junit5)
     // its MessagingApplication is an embedded application that is only a bean without another
     testImplementation(mn.micronaut.messaging)
+    testImplementation(mnTest.junit.jupiter.params)
     testImplementation(mn.graalvm.nativeimage)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
@@ -32,6 +33,7 @@ dependencies {
     testImplementation(libs.camel.mock)
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.seda)
+    testImplementation(libs.camel.sql)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
     testImplementation(libs.camel.file)

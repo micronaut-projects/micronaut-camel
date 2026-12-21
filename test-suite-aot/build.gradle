@@ -1,0 +1,65 @@
+// Builds an application with the camel.service.index optimization of camel-aot, the way users do with the
+// Micronaut Gradle plugin, and runs it:
+//   ./gradlew :test-suite-aot:check                 the AOT optimized application on the JVM (part of check)
+//   ./gradlew :test-suite-aot:nativeTest            the AOT optimized native image, with nativeOptimizedRun (CI's native workflow)
+// The application exits with a non-zero status when Camel does not use the index the optimization generated.
+plugins {
+    id 'io.micronaut.build.internal.camel-base'
+    id 'io.micronaut.minimal.application'
+    id 'io.micronaut.graalvm'
+    id 'io.micronaut.aot'
+}
+
+micronaut {
+    version = libs.versions.micronaut.asProvider().get()
+    importMicronautPlatform = false
+    runtime 'none'
+    aot {
+        version = libs.versions.micronaut.aot.get()
+        configurationProperties.put('camel.service.index.enabled', 'true')
+    }
+}
+
+application {
+    mainClass = 'io.micronaut.camel.aot.suite.Application'
+}
+
+dependencies {
+    // as users add the optimization, with the AOT plugins
+    aotPlugins(projects.micronautCamelAot)
+
+    annotationProcessor(mn.micronaut.inject.java)
+    implementation(projects.micronautCamelCore)
+    implementation(libs.camel.direct)
+    implementation(libs.camel.timer)
+    runtimeOnly(mnLogging.logback.classic)
+    runtimeOnly(mn.snakeyaml)
+}
+
+graalvmNative {
+    metadataRepository {
+        enabled = true
+    }
+    binaries.configureEach {
+        buildArgs.add('-H:+ReportExceptionStackTraces')
+    }
+}
+
+// the AOT optimized application runs, and checks the index, with the JVM checks of the project
+tasks.named('check') {
+    dependsOn('optimizedRun')
+}
+
+// The project has no tests: the native test task of CI's native workflow, which runs the nativeTest task of
+// every project, runs the AOT optimized native image instead
+// (the application has no application.yml either: the optimized native image has the main resources twice, in
+// the optimized jar and in the resources directory, and Micronaut rejects duplicate configuration files)
+['nativeTestCompile', 'generateTestResourcesConfigFile'].each {
+    tasks.named(it) {
+        enabled = false
+    }
+}
+tasks.named('nativeTest') {
+    enabled = false
+    dependsOn('nativeOptimizedRun')
+}

@@ -1,0 +1,70 @@
+# Specific to micronaut-camel, not synced from the project template.
+name: Crema native tests
+# Runs the native test suite with runtime class loading (Crema, experimental in GraalVM 25):
+# ./gradlew :test-suite-graal:nativeTest -Pcrema. The image is built again for this, which takes as long as the
+# native tests of GraalVM Latest CI, so the workflow runs for the branches, every night and on demand, not for
+# every pull request. The Micronaut AOT path runs in Java CI (:test-suite-aot:check) and, in a native image, in
+# the :test-suite-aot:nativeTest job of GraalVM Latest CI.
+on:
+  push:
+    branches:
+      - master
+      - main
+      - '[0-9]+.[0-9]+.x'
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  # the test report check
+  checks: write
+jobs:
+  crema:
+    if: github.repository != 'micronaut-projects/micronaut-project-template'
+    runs-on: ubuntu-latest
+    env:
+      ORG_GRADLE_PROJECT_cachePush: ${{ github.event_name == 'push' }}
+    steps:
+      # https://github.com/actions/virtual-environments/issues/709
+      - name: Remove system JDKs
+        run: |
+          sudo rm -rf /usr/lib/jvm/*
+          unset JAVA_HOME
+          export PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '/usr/lib/jvm' | paste -sd:)
+
+      - name: "📥 Checkout repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: "🔧 Setup GraalVM CE"
+        uses: graalvm/setup-graalvm@0426e2e191540e8514dff98dc52a5f5146a2a276 # v1
+        with:
+          distribution: 'graalvm'
+          java-version: '25'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          native-image-job-reports: true
+
+      - name: "🔧 Setup Gradle"
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6
+        with:
+          develocity-access-key: >-
+            ${{ (github.event_name == 'push' && secrets.GRADLE_ENTERPRISE_ACCESS_KEY) ||
+                (github.event_name != 'push' && (secrets.DEVELOCITY_PULL_REQUEST_ACCESS_KEY || secrets.GRADLE_ENTERPRISE_ACCESS_KEY)) ||
+                '' }}
+
+      - name: "🧪 Run the native tests with runtime class loading"
+        env:
+          GH_TOKEN_PUBLIC_REPOS_READONLY: ${{ secrets.GH_TOKEN_PUBLIC_REPOS_READONLY }}
+          GH_USERNAME: ${{ secrets.GH_USERNAME }}
+          NATIVE_IMAGE_OPTIONS: "-H:+ReportExceptionStackTraces"
+        run: ./gradlew :test-suite-graal:nativeTest -Pcrema --no-daemon
+
+      - name: "📊 Publish Test Report"
+        if: always()
+        uses: mikepenz/action-junit-report@a9170d5795813c01ab4901ffb045b52bab4ab09d # v6
+        with:
+          check_name: Crema native tests / Test Report
+          report_paths: '**/build/test-results/*/TEST-*.xml'
+          check_retries: 'true'

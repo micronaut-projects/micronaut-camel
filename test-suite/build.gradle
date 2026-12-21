@@ -48,7 +48,7 @@ dependencies {
     testImplementation(libs.camel.seda)
     testImplementation(projects.micronautCamelSpringRabbitmq)
     testImplementation(libs.camel.spring.rabbitmq)
-    testImplementation(libs.camel.sql)
+    testImplementation(projects.micronautCamelSql)
     testImplementation(libs.camel.stream)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.undertow)
