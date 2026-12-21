@@ -218,7 +218,8 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
     private static void gate(SubscribeMethodProcessor processor, Processor method, AtomicBoolean finished) {
         @SuppressWarnings("unchecked")
         Map<Object, Predicate> methods = (Map<Object, Predicate>) SubscribedMethods.METHODS.get(processor);
-        methods.computeIfPresent(method, (_, predicate) -> exchange -> !finished.get() && predicate.matches(exchange));
+        // checked again after a match, since the instance may finish while the predicate runs
+        methods.computeIfPresent(method, (_, predicate) -> exchange -> !finished.get() && predicate.matches(exchange) && !finished.get());
     }
 
     private static <T> Set<T> identitySet() {

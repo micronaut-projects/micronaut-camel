@@ -82,7 +82,7 @@ class ConcurrentInstancesTest {
             listener.beforeTestExecution(testContext(context, first));
             listener.beforeTestExecution(testContext(context, second));
 
-            // the predicate of the first instance holds the dispatch until the first instance has finished
+            // the predicate of the first instance holds the dispatch until the first instance has finished, then matches
             Order order = new Order();
             CompletableFuture<Void> sent = CompletableFuture.runAsync(() -> second.template.sendBody("direct:held", order));
             assertTrue(order.evaluating.await(10, TimeUnit.SECONDS), "the dispatch reaches the predicate");
@@ -125,7 +125,7 @@ class ConcurrentInstancesTest {
     }
 
     /**
-     * An order whose first evaluation by a predicate waits until the test lets it go on, then does not match.
+     * An order that every predicate accepts, whose first evaluation waits until the test lets it go on.
      */
     public static final class Order {
 
@@ -134,13 +134,13 @@ class ConcurrentInstancesTest {
         private final AtomicBoolean held = new AtomicBoolean();
 
         /**
-         * @return Whether a consumer accepts the order: not the first one asked
+         * @return Whether a consumer accepts the order: always, so that only a finished instance can turn it down
          * @throws InterruptedException if the wait is interrupted
          */
         public boolean accept() throws InterruptedException {
             if (held.compareAndSet(false, true)) {
                 evaluating.countDown();
-                return !finished.await(10, TimeUnit.SECONDS);
+                return finished.await(10, TimeUnit.SECONDS);
             }
             return true;
         }
