@@ -238,6 +238,30 @@ class CamelAnnotationsVisitorTest {
     }
 
     @Test
+    void aConverterMustTakeASingleExchangeRatherThanAnArray() {
+        // the generated call passes one Exchange, which an array parameter cannot take
+        RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.ExchangesConverters", """
+            package test;
+
+            import org.apache.camel.Converter;
+            import org.apache.camel.Exchange;
+
+            @Converter
+            public class ExchangesConverters {
+
+                @Converter
+                public static Integer toPence(String value, Exchange[] exchanges) {
+                    return Integer.valueOf(value);
+                }
+            }
+            """));
+
+        assertTrue(error.getMessage().contains("A @Converter method must be public, return a value, and take the value to convert "
+            + "and optionally the Exchange"), error::getMessage);
+        assertTrue(error.getMessage().contains("toPence"), error::getMessage);
+    }
+
+    @Test
     void convertersHonourAllowNullPrimitivesAndArrayDimensions() {
         Map<String, String> sources = generate("test.MyCamelInjectionsConverters", """
             package test;

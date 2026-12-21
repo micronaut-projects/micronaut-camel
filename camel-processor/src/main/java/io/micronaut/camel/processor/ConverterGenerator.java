@@ -79,9 +79,8 @@ final class ConverterGenerator {
                 continue;
             }
             ParameterElement[] parameters = method.getParameters();
-            // the generated call passes an Exchange: a parameter of a subtype cannot take it
             boolean valid = !method.getReturnType().isVoid() && method.isPublic()
-                && (parameters.length == 1 || parameters.length == 2 && EXCHANGE_NAME.equals(parameters[1].getType().getName()));
+                && (parameters.length == 1 || parameters.length == 2 && isExchange(parameters[1]));
             if (!valid) {
                 context.fail("A @Converter method must be public, return a value, and take the value to convert and optionally the Exchange", method);
                 continue;
@@ -201,6 +200,16 @@ final class ConverterGenerator {
     private static boolean requiresExchange(MethodElement method, VisitorContext context) {
         ParameterElement[] parameters = method.getParameters();
         return parameters.length == 2 && context.getLanguage() == VisitorContext.Language.KOTLIN && !parameters[1].isNullable();
+    }
+
+    /**
+     * @param parameter The second parameter of a {@code @Converter} method
+     * @return Whether it takes the Exchange that the generated call passes: not a subtype, nor an array, whose
+     * dimensions Micronaut keeps apart from the name of its type
+     */
+    private static boolean isExchange(ParameterElement parameter) {
+        ClassElement type = parameter.getType();
+        return !type.isArray() && EXCHANGE_NAME.equals(type.getName());
     }
 
     /**

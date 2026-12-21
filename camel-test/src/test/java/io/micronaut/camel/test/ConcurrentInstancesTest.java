@@ -31,7 +31,11 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,10 +49,7 @@ class ConcurrentInstancesTest {
     @Test
     void aStartingInstanceDoesNotReleaseTheServicesOfARunningOne() throws Exception {
         try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "ConcurrentInstancesTest"))) {
-            TestExecutionListener listener = context.getBeansOfType(TestExecutionListener.class).stream()
-                .filter(CamelTestInstancePostProcessor.class::isInstance)
-                .findFirst()
-                .orElseThrow();
+            TestExecutionListener listener = listener(context);
             Feature first = new Feature();
             Feature second = new Feature();
 
@@ -72,8 +73,38 @@ class ConcurrentInstancesTest {
         }
     }
 
+    @Test
+    void anInstanceFinishesWhileAnotherDispatches() throws Exception {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "ConcurrentInstancesTest"))) {
+            TestExecutionListener listener = listener(context);
+            HeldFeature first = new HeldFeature();
+            HeldFeature second = new HeldFeature();
+            listener.beforeTestExecution(testContext(context, first));
+            listener.beforeTestExecution(testContext(context, second));
+
+            // the predicate of the first instance holds the dispatch until the first instance has finished
+            Order order = new Order();
+            CompletableFuture<Void> sent = CompletableFuture.runAsync(() -> second.template.sendBody("direct:held", order));
+            assertTrue(order.evaluating.await(10, TimeUnit.SECONDS), "the dispatch reaches the predicate");
+            listener.afterTestExecution(testContext(context, first));
+            order.finished.countDown();
+
+            sent.get(10, TimeUnit.SECONDS);
+            assertEquals(List.of(), first.received);
+            assertEquals(List.of(order), second.received, "the dispatch goes on to the running instance");
+            listener.afterTestExecution(testContext(context, second));
+        }
+    }
+
+    private static TestExecutionListener listener(ApplicationContext context) {
+        return context.getBeansOfType(TestExecutionListener.class).stream()
+            .filter(CamelTestInstancePostProcessor.class::isInstance)
+            .findFirst()
+            .orElseThrow();
+    }
+
     private static TestContext testContext(ApplicationContext context, Object instance) {
-        return new TestContext(context, Feature.class, null, instance, null, "feature", false);
+        return new TestContext(context, instance.getClass(), null, instance, null, "feature", false);
     }
 
     @Prototype
@@ -90,6 +121,44 @@ class ConcurrentInstancesTest {
         @Consume("direct:orders")
         public void orders(String body) {
             received.add(body);
+        }
+    }
+
+    /**
+     * An order whose first evaluation by a predicate waits until the test lets it go on, then does not match.
+     */
+    public static final class Order {
+
+        final CountDownLatch evaluating = new CountDownLatch(1);
+        final CountDownLatch finished = new CountDownLatch(1);
+        private final AtomicBoolean held = new AtomicBoolean();
+
+        /**
+         * @return Whether a consumer accepts the order: not the first one asked
+         * @throws InterruptedException if the wait is interrupted
+         */
+        public boolean accept() throws InterruptedException {
+            if (held.compareAndSet(false, true)) {
+                evaluating.countDown();
+                return !finished.await(10, TimeUnit.SECONDS);
+            }
+            return true;
+        }
+    }
+
+    @Prototype
+    @CamelPostProcess
+    @Requires(property = "spec.name", value = "ConcurrentInstancesTest")
+    static class HeldFeature {
+
+        final List<Order> received = new CopyOnWriteArrayList<>();
+
+        @Produce("direct:unused")
+        ProducerTemplate template;
+
+        @Consume(value = "direct:held", predicate = "${body.accept()}")
+        public void orders(Order order) {
+            received.add(order);
         }
     }
 }
