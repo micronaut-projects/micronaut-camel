@@ -68,7 +68,12 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
                         missing << "${adoc.name}: ${target} names the unknown language ${language}"
                         return
                     }
-                    def source = new File(suite[0], "src/test/${suite[1]}/${target.replace('.', '/')}.${suite[2]}")
+                    String path = target.replace('.', '/')
+                    if (language == 'python' && path.startsWith('io/')) {
+                        // as the macro resolves them: the Python samples leave out the io package
+                        path = path.substring(3)
+                    }
+                    def source = new File(suite[0], "src/test/${suite[1]}/${path}.${suite[2]}")
                     if (!source.file) {
                         missing << "${adoc.name}: ${target} has no ${language} sample (${source})"
                     } else {
