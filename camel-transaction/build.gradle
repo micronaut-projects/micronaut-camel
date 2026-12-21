@@ -1,0 +1,25 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(mnData.micronaut.data.tx)
+    // the JDBC data source of Camel components, active when Micronaut Data JDBC connections are present
+    compileOnly(mnData.micronaut.data.connection.jdbc)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.jdbc)
+    testImplementation(libs.camel.sql)
+    testImplementation(mnData.micronaut.data.tx.jdbc)
+    testImplementation(mnSql.micronaut.jdbc.hikari)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+    testRuntimeOnly(mn.micronaut.json.core)
+    testRuntimeOnly(mnSql.h2)
+}
