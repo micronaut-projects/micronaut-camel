@@ -66,14 +66,8 @@ With `camel-openapi-java`, Camel serves the OpenAPI document of the REST service
 
 dependency:org.apache.camel:camel-openapi-java[]
 
-[source,java]
-----
-restConfiguration()
-    .contextPath("/api")
-    .apiContextPath("/api-doc")              // <1>
-    .apiProperty("api.title", "Pet API")
-    .apiProperty("api.version", "1.0.0");
-----
+snippet::io.micronaut.camel.docs.http.PetApiRoutes[tags="api", indent=0, title="Serving the OpenAPI document", languages="java,python"]
+
 <1> The document is served at `/api/api-doc`.
 
 https://micronaut-projects.github.io/micronaut-openapi/latest/guide/[Micronaut OpenAPI] generates the OpenAPI document of the controllers at compile time, and the Swagger UI, Redoc, RapiDoc or Scalar views. The views can show Camel's document instead, with the `spec.url` option of the view. Add the annotation processor of Micronaut OpenAPI, and its annotations, which an `@OpenAPIDefinition` on a class of the application needs:
@@ -156,14 +150,8 @@ dependency:io.micronaut.servlet:micronaut-http-server-jetty[]
 
 The servlet serves the routes that consume from `servlet:` endpoints, below its mapping, `/camel/*` by default, next to the Micronaut servlet, which serves the controllers and the other paths:
 
-[source,java]
-----
-from("servlet:hello")                     // <1>
-    .setBody(simple("Hello ${header.name}"));
+snippet::io.micronaut.camel.docs.http.ServletRoutes[tags="routes", indent=0, title="Routes on the servlet component", languages="java,python"]
 
-restConfiguration().component("servlet"); // <2>
-rest("/orders").post().to("direct:order");
-----
 <1> The route serves `/camel/hello`.
 <2> The REST DSL uses the `servlet` component, so the REST services are served below `/camel` too. The `servlet` component is the default REST component when it is the only one on the classpath.
 

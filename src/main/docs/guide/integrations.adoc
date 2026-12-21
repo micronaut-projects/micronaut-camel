@@ -66,11 +66,8 @@ dependency:io.micronaut.cache:micronaut-cache-hazelcast[]
 
 The integration is part of the module of `camel-hazelcast`, which depends on `camel-hazelcast`: an application that only adds `org.apache.camel:camel-hazelcast` does not have it.
 
-[source,java]
-----
-from("direct:status")
-    .to("hazelcast-map:orders?operation=put"); // <1>
-----
+snippet::io.micronaut.camel.docs.integrations.HazelcastRoutes[tags="routes", indent=0, title="A route using the Micronaut Hazelcast instance", languages="java,python"]
+
 <1> Puts the body into the `orders` map of the Micronaut Hazelcast instance, under the `CamelHazelcastObjectId` header.
 
 `camel.component.<name>.hazelcast-instance`, or the `hazelcastInstance` option of an endpoint, takes precedence. When `camel.component.<name>.hazelcast-mode` is set, the component only uses the instance of Micronaut if it is of that kind, a client for `client` and a member for `node`: otherwise it creates its own, as Camel does without Micronaut. The integration is disabled with `micronaut.camel.hazelcast.enabled: false`.
@@ -94,13 +91,8 @@ ehcache:
       value-type: java.lang.String
 ----
 
-[source,java]
-----
-from("direct:cache-order")
-    .setHeader(EhcacheConstants.ACTION, constant(EhcacheConstants.ACTION_PUT))
-    .setHeader(EhcacheConstants.KEY, header("orderId"))
-    .to("ehcache:orders"); // <1>
-----
+snippet::io.micronaut.camel.docs.integrations.EhcacheRoutes[tags="routes", indent=0, title="A route using a Micronaut Ehcache cache", languages="java,python"]
+
 <1> Stores the body in the `orders` cache, which a `@Cacheable("orders")` method reads.
 
 The routes use the key and value types of the cache configuration, so the endpoints do not set `keyType` and `valueType`. A cache of `+ehcache.caches.*+` is created by Micronaut, with its configuration, when a route or a Micronaut bean first uses it. A cache that is not configured under `+ehcache.caches.*+` is created by Camel, as without Micronaut, as is a cache of `camel.component.ehcache.caches-configurations`. The integration does not apply when the component has a cache manager, a cache manager configuration or a cache configuration URI of its own (`camel.component.ehcache.cache-manager`, `cache-manager-configuration` or `cache-configuration-uri`), nor when the application has several Ehcache cache managers and none is `@Primary`, and is disabled with `micronaut.camel.ehcache.enabled: false`.
@@ -114,11 +106,8 @@ dependency:io.micronaut.camel:micronaut-camel-gcp[]
 * The `projectId` option of the components that have one, `google-bigquery`, `google-bigquery-sql` and `google-firestore`, is set to the project, unless `camel.component.<name>.project-id` is set.
 * The components whose project is part of the endpoint URI, such as `google-pubsub` and `google-vertexai`, have no such option. The `{{gcp.project-id}}` placeholder resolves to the project in their URIs:
 
-[source,java]
-----
-from("google-pubsub:{{gcp.project-id}}:orders-subscription") // <1>
-    .to("direct:order");
-----
+snippet::io.micronaut.camel.docs.integrations.PubSubRoutes[tags="routes", indent=0, title="Consuming from a subscription of the project", languages="java,python"]
+
 <1> Consumes from the `orders-subscription` subscription of the project of the application.
 
 The project is looked up once, when a component or a placeholder first needs it: outside Google Cloud, detecting the project waits for the metadata server of Compute Engine.

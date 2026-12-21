@@ -35,6 +35,18 @@ dependencies {
     testImplementation(mnData.micronaut.data.tx)
     testImplementation(mnSql.micronaut.jdbc.hikari)
     testImplementation(libs.camel.ai.tool)
+    // the integrations of the guide's inline samples
+    testImplementation(projects.micronautCamelHazelcast)
+    testImplementation(mnCache.micronaut.cache.hazelcast)
+    testImplementation(projects.micronautCamelEhcache)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(projects.micronautCamelGcp)
+    testImplementation(libs.camel.google.pubsub)
+    testImplementation(projects.micronautCamelServlet)
+    testImplementation(mnServlet.servlet.api)
+    testImplementation(libs.camel.master)
+    testImplementation(libs.camel.openapi.java)
+    testImplementation(libs.camel.timer)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.bean.validator) {
         // micronaut-validation is the validator
