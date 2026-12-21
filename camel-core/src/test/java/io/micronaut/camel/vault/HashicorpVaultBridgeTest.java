@@ -20,9 +20,11 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Value;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
+import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.main.BaseMainSupport;
 import org.apache.camel.main.HashicorpVaultConfigurationProperties;
 import org.apache.camel.main.MainListenerSupport;
+import org.apache.camel.main.SimpleMain;
 import org.apache.camel.vault.HashicorpVaultConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -118,6 +121,92 @@ class HashicorpVaultBridgeTest {
                 case "namespace" -> hashicorp.setNamespace("team-b");
                 case "cloud" -> hashicorp.setCloud(true);
                 default -> throw new IllegalArgumentException(option);
+            }
+        }
+    }
+
+    @Test
+    void theTokenIsNotSentToAServerThatOnlyCamelsPropertiesSelect() {
+        HashicorpVaultConfiguration hashicorp = hashicorp(Map.of(Later.WHEN, "camel-property"));
+
+        assertEquals("other-vault.example.com", hashicorp.getHost());
+        assertNull(hashicorp.getToken());
+    }
+
+    @Test
+    void theTokenStaysWithItsServerWhateverTheOrderOfTheListeners() {
+        // whichever listener configures Camel first, the token is never sent to the server that the other selects
+        HashicorpVaultConfiguration hashicorp = hashicorp(Map.of(Later.WHEN, "before-configure"));
+
+        assertFalse("other-vault.example.com".equals(hashicorp.getHost()) && "s3cret".equals(hashicorp.getToken()),
+            () -> hashicorp.getHost() + " got the token");
+    }
+
+    @Test
+    void theTokenIsRemovedWhenTheServerChangesAfterConfiguration() {
+        HashicorpVaultConfiguration hashicorp = hashicorp(Map.of(Later.WHEN, "after-configure"));
+
+        assertEquals("other-vault.example.com", hashicorp.getHost());
+        assertNull(hashicorp.getToken());
+    }
+
+    @Test
+    void theTokenStaysWithItsServerWhenTheBridgeConfiguresCamelFirst() throws Exception {
+        try (ApplicationContext context = ApplicationContext.builder()
+                .properties(Map.of("vault.client.uri", "https://vault.example.com:8200", "vault.client.token", "s3cret"))
+                .build();
+             CamelContext camel = new DefaultCamelContext()) {
+            context.getEnvironment().start();
+            SimpleMain main = new SimpleMain(camel);
+            // in this order: the bridge configures Camel before the listener that selects another server
+            main.addMainListener(new HashicorpVaultBridge(context.getEnvironment()));
+            main.addMainListener(new MainListenerSupport() {
+                @Override
+                public void beforeConfigure(BaseMainSupport main) {
+                    main.configure().vault().hashicorp().setHost("other-vault.example.com");
+                }
+            });
+            main.start();
+
+            HashicorpVaultConfiguration hashicorp = camel.getVaultConfiguration().hashicorp();
+            assertFalse("other-vault.example.com".equals(hashicorp.getHost()) && "s3cret".equals(hashicorp.getToken()),
+                () -> hashicorp.getHost() + " got the token");
+            main.stop();
+        }
+    }
+
+    /**
+     * Selects another Vault server: in Camel's own properties, or in code while or after Camel is configured.
+     */
+    @Singleton
+    @Requires(property = Later.WHEN)
+    static class Later extends MainListenerSupport {
+        static final String WHEN = "test.vault.later";
+
+        private final String when;
+
+        Later(@Value("${" + WHEN + "}") String when) {
+            this.when = when;
+        }
+
+        @Override
+        public void beforeInitialize(BaseMainSupport main) {
+            if (when.equals("camel-property")) {
+                main.getCamelContext().getPropertiesComponent().addInitialProperty("camel.vault.hashicorp.host", "other-vault.example.com");
+            }
+        }
+
+        @Override
+        public void beforeConfigure(BaseMainSupport main) {
+            if (when.equals("before-configure")) {
+                main.configure().vault().hashicorp().setHost("other-vault.example.com");
+            }
+        }
+
+        @Override
+        public void afterConfigure(BaseMainSupport main) {
+            if (when.equals("after-configure")) {
+                main.getCamelContext().getVaultConfiguration().hashicorp().setHost("other-vault.example.com");
             }
         }
     }
