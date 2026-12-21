@@ -39,20 +39,19 @@ public class MyCamelRouter extends RouteBuilder {
 
     @Override
     public void configure() throws Exception {
-        // connection/protocol failures talking to the FHIR server: retry a few times with
-        // backoff, then give up on this file so it isn't reprocessed forever on every poll
+        // connection/protocol failures talking to the FHIR server: retry a few times with backoff. The
+        // handlers only log: the failure still reaches the file consumer, which moves the file to .error
+        // (moveFailed), so it is not reprocessed on every poll
         onException(ProtocolException.class, FhirClientConnectionException.class, RuntimeCamelException.class)
                 .maximumRedeliveries(3)
                 .redeliveryDelay(2000)
                 .backOffMultiplier(2)
                 .useExponentialBackOff()
-                .handled(true)
                 .log(LoggingLevel.ERROR, "Error connecting to FHIR server with URL:{{serverUrl}}, please check the application.properties file and that the server is reachable ${exception.message}")
                 .end();
 
-        // anything else unexpected: log and move on instead of looping on the same file
+        // anything else unexpected, such as a malformed CSV file
         onException(Exception.class)
-                .handled(true)
                 .log(LoggingLevel.ERROR, "Error processing ${file:name}: ${exception.message}")
                 .end();
 

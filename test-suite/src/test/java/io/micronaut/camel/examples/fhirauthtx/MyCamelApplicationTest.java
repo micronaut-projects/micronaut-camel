@@ -31,8 +31,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Ports the {@code fhir-auth-tx} example of camel-spring-boot-examples.
@@ -44,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * {@code target/work/fhir/testinput}, copies {@code patients.csv} from the classpath with {@code java.nio}
  * instead of commons-io, and also checks the bundle sent to FHIR, including the method and URL of each
  * transaction entry. The route sets the URL, which the original omits. As in the original,
- * {@code @MockEndpointsAndSkip("fhir*")} means no FHIR server is contacted. The actuator and server
+ * {@code @MockEndpointsAndSkip("fhir*")} means no FHIR server is contacted. Unlike the original, whose error handlers mark the failures as handled, so that the file consumer took a failed file as consumed, the handlers only log, and a file that fails, such as a malformed one, is moved to {@code .error}. The actuator and server
  * settings were dropped.
  */
 @MicronautTest(environments = "example-fhir-auth-tx")
@@ -86,5 +89,21 @@ class MyCamelApplicationTest implements TestPropertyProvider {
         Patient bob = (Patient) bundle.getEntry().get(0).getResource();
         assertEquals("Bob", bob.getNameFirstRep().getGivenAsSingleString());
         assertEquals("Smith", bob.getNameFirstRep().getFamily());
+    }
+
+    @Test
+    void movesAMalformedFileToTheErrorDirectory() throws Exception {
+        // an unterminated quoted field, which the CSV data format rejects
+        Files.writeString(input.resolve("broken.csv"), "1,\"Bob,Smith\n");
+
+        Path failed = input.resolve(".error").resolve("broken.csv");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!Files.exists(failed) && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+
+        assertTrue(Files.exists(failed), "the file was not moved to .error");
+        // the success path of the file consumer moves the files it consumed to .camel
+        assertFalse(Files.exists(input.resolve(".camel").resolve("broken.csv")));
     }
 }
