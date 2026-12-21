@@ -1,0 +1,6 @@
+# the configuration of io.micronaut.camel.docs.integrations.EhcacheRoutesTest
+ehcache:
+  caches:
+    orders:
+      key-type: java.lang.String
+      value-type: java.lang.String

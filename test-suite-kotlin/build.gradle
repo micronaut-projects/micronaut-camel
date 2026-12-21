@@ -77,6 +77,18 @@ dependencies {
     testImplementation(mnMcp.micronaut.mcp.server.java.sdk)
     testImplementation(libs.camel.ai.tool)
     testImplementation(libs.camel.mcp.server.api)
+    // the integrations of the guide's inline samples
+    testImplementation(projects.micronautCamelHazelcast)
+    testImplementation(mnCache.micronaut.cache.hazelcast)
+    testImplementation(projects.micronautCamelEhcache)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(projects.micronautCamelGcp)
+    testImplementation(libs.camel.google.pubsub)
+    testImplementation(projects.micronautCamelServlet)
+    testImplementation(mnServlet.servlet.api)
+    testImplementation(libs.camel.master)
+    testImplementation(libs.camel.openapi.java)
+    testImplementation(libs.camel.timer)
     testRuntimeOnly(mnLogging.logback.classic)
     testRuntimeOnly(mn.micronaut.json.core)
     testRuntimeOnly(mnSql.h2)
@@ -96,6 +108,13 @@ testing {
                 implementation(libs.camel.direct)
                 implementation(libs.camel.json.validator)
                 implementation(libs.camel.mock)
+                // the API document of the REST DSL
+                implementation(projects.micronautCamelJsonSchema)
+                implementation(projects.micronautCamelPlatformHttp)
+                implementation(libs.camel.openapi.java)
+                implementation(libs.camel.rest)
+                implementation(mn.micronaut.http.client)
+                implementation(mn.micronaut.http.server.netty)
                 runtimeOnly(mnLogging.logback.classic)
             }
         }

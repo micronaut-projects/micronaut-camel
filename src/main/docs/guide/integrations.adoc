@@ -66,7 +66,7 @@ dependency:io.micronaut.cache:micronaut-cache-hazelcast[]
 
 The integration is part of the module of `camel-hazelcast`, which depends on `camel-hazelcast`: an application that only adds `org.apache.camel:camel-hazelcast` does not have it.
 
-snippet::io.micronaut.camel.docs.integrations.HazelcastRoutes[tags="routes", indent=0, title="A route using the Micronaut Hazelcast instance", languages="java,python"]
+snippet::io.micronaut.camel.docs.integrations.HazelcastRoutes[tags="routes", indent=0, title="A route using the Micronaut Hazelcast instance"]
 
 <1> Puts the body into the `orders` map of the Micronaut Hazelcast instance, under the `CamelHazelcastObjectId` header.
 
@@ -91,7 +91,7 @@ ehcache:
       value-type: java.lang.String
 ----
 
-snippet::io.micronaut.camel.docs.integrations.EhcacheRoutes[tags="routes", indent=0, title="A route using a Micronaut Ehcache cache", languages="java,python"]
+snippet::io.micronaut.camel.docs.integrations.EhcacheRoutes[tags="routes", indent=0, title="A route using a Micronaut Ehcache cache"]
 
 <1> Stores the body in the `orders` cache, which a `@Cacheable("orders")` method reads.
 
@@ -106,7 +106,7 @@ dependency:io.micronaut.camel:micronaut-camel-gcp[]
 * The `projectId` option of the components that have one, `google-bigquery`, `google-bigquery-sql` and `google-firestore`, is set to the project, unless `camel.component.<name>.project-id` is set.
 * The components whose project is part of the endpoint URI, such as `google-pubsub` and `google-vertexai`, have no such option. The `{{gcp.project-id}}` placeholder resolves to the project in their URIs:
 
-snippet::io.micronaut.camel.docs.integrations.PubSubRoutes[tags="routes", indent=0, title="Consuming from a subscription of the project", languages="java,python"]
+snippet::io.micronaut.camel.docs.integrations.PubSubRoutes[tags="routes", indent=0, title="Consuming from a subscription of the project"]
 
 <1> Consumes from the `orders-subscription` subscription of the project of the application.
 
