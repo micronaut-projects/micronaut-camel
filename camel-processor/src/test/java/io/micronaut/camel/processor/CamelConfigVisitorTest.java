@@ -226,7 +226,7 @@ class CamelConfigVisitorTest {
         model.addComponentOption(option("brokers", injection, "a}b \\\\u002a/ public int value; /** "));
 
         Class<?> configuration = compile(output, ConfigurationGenerator.extensionConfiguration("test", CamelKind.COMPONENT, model,
-            visitorContext()));
+            visitorContext(), type -> false));
         Class<?> requirement = compile(output, RequirementGenerator.requirement("test", CamelKind.COMPONENT, model));
 
         assertEquals(List.of("brokers", "enabled"), fieldNames(configuration));
@@ -246,7 +246,7 @@ class CamelConfigVisitorTest {
         model.addComponentOption(option("Enabled", "Enabled option", null));
 
         Class<?> configuration = compile(output, ConfigurationGenerator.extensionConfiguration("test", CamelKind.COMPONENT, model,
-            visitorContext()));
+            visitorContext(), type -> false));
 
         assertEquals(List.of("optionClass", "optionFooBar", "Enabled"), fieldNames(configuration));
         assertEquals(String.class, configuration.getMethod("getClassOption").getReturnType());

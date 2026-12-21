@@ -77,3 +77,9 @@ graalvmNative {
         }
     }
 }
+
+configurations.configureEach {
+    // Camel's json-validator component needs NetworkNT 2: Micronaut JSON Schema validates with its own
+    // engine, and its NetworkNT 3 validator would replace the NetworkNT version Camel needs
+    exclude(group: 'io.micronaut.jsonschema', module: 'micronaut-json-schema-validator-networknt')
+}

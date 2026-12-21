@@ -4,17 +4,13 @@ plugins {
     id 'jvm-test-suite'
 }
 
-// The JSON schema samples use camel-json-validator, whose version of the NetworkNT JSON Schema library is
-// incompatible with that of the Micronaut JSON Schema validator, which micronaut-mcp brings to the other
-// samples: they run in a test suite of their own, from the same sources.
-def jsonSchemaSamples = 'io/micronaut/camel/docs/jsonschema/**'
-sourceSets.test.java.exclude(jsonSchemaSamples)
-
 dependencies {
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testAnnotationProcessor(mnValidation.micronaut.validation.processor)
+    testAnnotationProcessor(mnJsonSchema.micronaut.json.schema.processor)
     testImplementation(projects.micronautCamelCore)
+    testImplementation(projects.micronautCamelJsonSchema)
     testImplementation(projects.micronautCamelPlatformHttp)
     testImplementation(projects.micronautCamelJpa)
     testImplementation(projects.micronautCamelManagement)
@@ -38,6 +34,8 @@ dependencies {
     testImplementation(libs.camel.http)
     testImplementation(libs.camel.jackson3)
     testImplementation(projects.micronautCamelJms)
+    testImplementation(libs.camel.jms)
+    testImplementation(libs.camel.json.validator)
     testImplementation(libs.camel.jsonpath)
     testImplementation(projects.micronautCamelKafka)
     testImplementation(libs.camel.jpa)
@@ -90,6 +88,11 @@ dependencies {
     testImplementation(mnObjectStorage.micronaut.object.storage.local)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelMcp)
+    testImplementation(mnMcp.micronaut.mcp.server.java.sdk)
+    // camel-json-validator and the Micronaut JSON Schema validator, which micronaut-mcp brings, in one context
+    testImplementation(mnJsonSchema.micronaut.json.schema.annotations)
+    testImplementation(mnJsonSchema.micronaut.json.schema.validation)
+    testImplementation(mnSerde.micronaut.serde.api)
     testImplementation(libs.camel.ai.tool)
     // the integrations of the guide's inline samples
     testImplementation(projects.micronautCamelHazelcast)
@@ -175,36 +178,6 @@ testing {
                 }
             }
         }
-        jsonSchemaTest(JvmTestSuite) {
-            useJUnitJupiter()
-            sources {
-                java {
-                    srcDirs = ['src/test/java']
-                    include(jsonSchemaSamples)
-                }
-            }
-            dependencies {
-                annotationProcessor(mn.micronaut.inject.java)
-                annotationProcessor(mnJsonSchema.micronaut.json.schema.processor)
-                annotationProcessor(mnSerde.micronaut.serde.processor)
-                implementation(projects.micronautCamelCore)
-                implementation(projects.micronautCamelJsonSchema)
-                implementation(mnTest.micronaut.test.junit5)
-                implementation(mnJsonSchema.micronaut.json.schema.annotations)
-                implementation(mnSerde.micronaut.serde.jackson)
-                implementation(mnValidation.validation)
-                implementation(libs.camel.direct)
-                implementation(libs.camel.json.validator)
-                implementation(libs.camel.mock)
-                // the API document of the REST DSL
-                implementation(projects.micronautCamelPlatformHttp)
-                implementation(libs.camel.openapi.java)
-                implementation(libs.camel.rest)
-                implementation(mn.micronaut.http.client)
-                implementation(mn.micronaut.http.server.netty)
-                runtimeOnly(mnLogging.logback.classic)
-            }
-        }
     }
 }
 
@@ -215,11 +188,16 @@ tasks.named('compileOpenapiTestJava', JavaCompile) {
 
 tasks.named('check') {
     dependsOn(testing.suites.openapiTest)
-    dependsOn(testing.suites.jsonSchemaTest)
 }
 
 tasks.named('compileTestJava', JavaCompile) {
     // hundreds of samples and examples: compile them outside the Gradle daemon
     options.fork = true
     options.forkOptions.memoryMaximumSize = '2g'
+}
+
+configurations.configureEach {
+    // Camel's json-validator component needs NetworkNT 2: Micronaut JSON Schema validates with its own
+    // engine, and its NetworkNT 3 validator would replace the NetworkNT version Camel needs
+    exclude(group: 'io.micronaut.jsonschema', module: 'micronaut-json-schema-validator-networknt')
 }

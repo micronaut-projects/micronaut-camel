@@ -50,7 +50,7 @@ micronaut-pulsar = "3.2.0"
 micronaut-mongodb = "6.2.0"
 micronaut-opensearch = "2.1.1"
 micronaut-openapi = "7.3.0"
-micronaut-json-schema = "2.3.1"
+micronaut-json-schema = "2.5.0"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
 # the tests of buildSrc

@@ -83,6 +83,22 @@ class JsonSchemaValidatorsTest {
     }
 
     @Test
+    void validatesATitledTypeReferencingTheSchemaOfAnotherType() {
+        MockEndpoint consigned = camelContext.getEndpoint("mock:consigned", MockEndpoint.class);
+        consigned.expectedMessageCount(1);
+
+        producerTemplate.sendBody("direct:consign", "{\"reference\":\"C1\",\"shipments\":[{\"id\":\"S1\",\"weight\":12}]}");
+
+        // the error is in the schema of Shipment, which the schema of Consignment references by its classpath URI
+        CamelExecutionException e = assertThrows(CamelExecutionException.class,
+            () -> producerTemplate.sendBody("direct:consign", "{\"reference\":\"C2\",\"shipments\":[{\"id\":\"S2\",\"weight\":0}]}"));
+        JsonSchemaValidationException validation = assertInstanceOf(JsonSchemaValidationException.class, e.getCause());
+        assertEquals(Consignment.class, validation.getType());
+        assertEquals(1, validation.getErrors().size(), validation.getErrors().toString());
+        assertTrue(validation.getErrors().getFirst().contains("/shipments/0/weight"), validation.getErrors().toString());
+    }
+
+    @Test
     void resolvesTheSchemasAsResources() throws Exception {
         for (String name : List.of("Shipment", Shipment.class.getName(), "json-schema-validators-test-shipment")) {
             Resource resource = PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:" + name);
@@ -90,6 +106,15 @@ class JsonSchemaValidatorsTest {
             try (InputStream in = resource.getInputStream()) {
                 assertTrue(new String(in.readAllBytes(), StandardCharsets.UTF_8).contains("\"weight\""), name);
             }
+        }
+        // a titled type is found by the name of its schema, which comes from the title
+        Resource consignment = PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:consignment");
+        try (InputStream in = consignment.getInputStream()) {
+            // Micronaut JSON Schema references the schema of Shipment by its classpath: URI, and the resource
+            // bundles it under $defs, so that any validator reads it without resolving the reference
+            String schema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(schema.contains("\"$defs\"") && schema.contains("\"weight\""), schema);
+            assertFalse(schema.contains("\"$ref\":\"classpath:"), schema);
         }
         assertFalse(PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:Unknown").exists());
     }
@@ -146,6 +171,11 @@ class JsonSchemaValidatorsTest {
     public record Destination(@NotBlank String city) {
     }
 
+    @JsonSchema(title = "Consignment")
+    @Serdeable
+    public record Consignment(@NotBlank String reference, List<Shipment> shipments) {
+    }
+
     @Singleton
     @Requires(property = "spec.name", value = "JsonSchemaValidatorsTest")
     static class ShipmentRoutes extends RouteBuilder {
@@ -158,6 +188,10 @@ class JsonSchemaValidatorsTest {
             from("direct:parcel")
                 .inputTypeWithValidate(Parcel.class)
                 .to("mock:parcels");
+
+            from("direct:consign")
+                .inputTypeWithValidate(Consignment.class)
+                .to("mock:consigned");
             from("direct:quote")
                 .outputTypeWithValidate(Shipment.class)
                 .process(exchange -> exchange.getMessage().setBody(
