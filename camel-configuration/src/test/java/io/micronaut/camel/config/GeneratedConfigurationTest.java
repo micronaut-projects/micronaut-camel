@@ -22,6 +22,7 @@ import io.micronaut.camel.components.xpath.XpathLanguageConfiguration;
 import io.micronaut.camel.requires.RequiresCamelJsonpathLanguage;
 import io.micronaut.camel.requires.RequiresCamelKafka;
 import io.micronaut.camel.requires.RequiresCamelSeda;
+import io.micronaut.camel.requires.RequiresCamelZipDeflaterDataFormat;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
@@ -159,6 +160,18 @@ class GeneratedConfigurationTest {
         }
     }
 
+    @Test
+    void camelCaseExtensionsAreSwitchedInKebabCase() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("spec.name", "GeneratedConfigurationTest"))) {
+            assertTrue(context.containsBean(ZipDeflaterIntegration.class));
+        }
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "spec.name", "GeneratedConfigurationTest",
+            "camel.dataformat.zip-deflater.enabled", "false"))) {
+            assertFalse(context.containsBean(ZipDeflaterIntegration.class));
+        }
+    }
+
     @Singleton
     @RequiresCamelSeda
     @Requires(property = "spec.name", value = "GeneratedConfigurationTest")
@@ -170,6 +183,12 @@ class GeneratedConfigurationTest {
     @RequiresCamelJsonpathLanguage
     @Requires(property = "spec.name", value = "GeneratedConfigurationTest")
     static class SedaJsonpathIntegration {
+    }
+
+    @Singleton
+    @RequiresCamelZipDeflaterDataFormat
+    @Requires(property = "spec.name", value = "GeneratedConfigurationTest")
+    static class ZipDeflaterIntegration {
     }
 
     @Singleton

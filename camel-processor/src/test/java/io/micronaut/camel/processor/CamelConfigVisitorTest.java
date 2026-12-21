@@ -90,7 +90,9 @@ class CamelConfigVisitorTest {
             """);
 
         String requirement = sources.get("RequiresCamelExchangePropertyLanguage.java");
-        assertTrue(requirement.contains("property = \"camel.language.exchange-property.enabled\""), requirement);
+        assertTrue(requirement.contains("group = \"camel.language\""), requirement);
+        assertTrue(requirement.contains("name = \"exchange-property\""), requirement);
+        assertTrue(requirement.contains("camel.language.exchange-property.enabled=false"), requirement);
         // the service file keeps the name of the extension
         assertTrue(requirement.contains("classpath:META-INF/services/org/apache/camel/language/exchangeProperty"), requirement);
         String configuration = sources.get("ExchangePropertyLanguageConfiguration.java");
