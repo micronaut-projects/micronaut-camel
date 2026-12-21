@@ -140,7 +140,8 @@ class ConcurrentInstancesTest {
         public boolean accept() throws InterruptedException {
             if (held.compareAndSet(false, true)) {
                 evaluating.countDown();
-                return finished.await(10, TimeUnit.SECONDS);
+                // a timeout fails the dispatch, and so the test, rather than turning the order down
+                assertTrue(finished.await(10, TimeUnit.SECONDS), "the test lets the predicate go on");
             }
             return true;
         }

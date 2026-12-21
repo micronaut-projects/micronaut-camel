@@ -191,6 +191,34 @@ class CamelAnnotationsVisitorTest {
     }
 
     @Test
+    void typeArgumentsThatDifferInArrayDimensionsGetTheirOwnFactoryMethods() {
+        Map<String, String> sources = generate("test.BatchSenders", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Produce;
+
+            @Singleton
+            class BatchSenders {
+
+                interface Sender<T> {
+                    void send(T value);
+                }
+
+                @Produce("direct:text")
+                Sender<String> text;
+
+                @Produce("direct:texts")
+                Sender<String[]> texts;
+            }
+            """);
+
+        String factory = sources.get("BatchSendersCamelInjections.java");
+        assertTrue(factory.contains("public BatchSenders.Sender<String> inject0("), factory);
+        assertTrue(factory.contains("public BatchSenders.Sender<String[]> inject1("), factory);
+    }
+
+    @Test
     void privateInjectedTypesAreReported() {
         RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.Hidden", """
             package test;
