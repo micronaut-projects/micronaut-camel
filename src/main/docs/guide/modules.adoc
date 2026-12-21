@@ -2,9 +2,9 @@ Micronaut Camel has a module for each Camel artifact that provides components, d
 
 dependency:io.micronaut.camel:micronaut-camel-kafka[]
 
-A module also holds the `@ConfigurationProperties` of the components, data formats and languages of its artifact, generated from the Camel catalog. IDEs complete their options, such as `camel.component.kafka.brokers`, and the options appear in the configuration reference. Camel applies the options itself, so the classes only document them: a configuration bean is only active when one of its options is set.
+A module also holds the `@ConfigurationProperties` of the components, data formats and languages of its artifact, generated from the Camel catalog. IDEs complete their options, such as `camel.component.kafka.brokers`, the options appear in the configuration reference, and their configuration schemas let the configuration validator of Micronaut JSON Schema check them at build time, as described in <<configurationValidation, Validating the configuration at build time>>. Camel applies the options itself, so the classes only document them: a configuration bean is only active when one of its options is set.
 
-The modules generated from the catalog are optional: adding the Camel artifact instead, together with `micronaut-camel-core`, works the same way without the IDE support. The versions of the Camel artifacts come from the Micronaut Camel BOM in both cases.
+The modules generated from the catalog are optional: adding the Camel artifact instead, together with `micronaut-camel-core`, works the same way without the IDE support and the configuration schemas. The versions of the Camel artifacts come from the Micronaut Camel BOM in both cases.
 
 Some modules also integrate the Camel artifact with a Micronaut module, as described in <<messaging, Messaging>> and <<integrations, Micronaut Integrations>>. With Micronaut Kafka present, for example, `micronaut-camel-kafka` configures Camel's Kafka component from the application's `+kafka.*+` settings. Adding `org.apache.camel:camel-kafka` and `micronaut-camel-core` instead leaves that integration out.
 

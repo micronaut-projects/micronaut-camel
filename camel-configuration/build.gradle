@@ -15,6 +15,11 @@ dependencies {
     testImplementation(projects.micronautCamelJsonpath)
     testImplementation(projects.micronautCamelXpath)
     testImplementation(projects.micronautCamelCoreLanguages)
+    // the configuration validator of Micronaut JSON Schema, with the configuration schemas of the bean module
+    testImplementation(mnJsonSchema.micronaut.json.schema.configuration.validator)
+    testImplementation(projects.micronautCamelBean)
+    // a data format with a camel case name, zipDeflater
+    testImplementation(projects.micronautCamelZipDeflater)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
     testRuntimeOnly(mnLogging.logback.classic)
