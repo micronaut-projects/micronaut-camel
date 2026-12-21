@@ -33,8 +33,10 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IntSummaryStatistics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -67,7 +69,41 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      */
     public static final String LOCATION = "micronaut";
 
+    /**
+     * The camel-main options of type {@code Map<String, String>}. The whole key under one of these
+     * options, which may contain dots, is the map key.
+     */
+    static final Set<String> VALUE_MAP_OPTIONS = Set.of(
+        "camel.main.global-options",
+        "camel.cluster.infinispan.configuration-properties",
+        "camel.cluster.kubernetes.cluster-labels",
+        "camel.rest.api-properties",
+        "camel.rest.component-properties",
+        "camel.rest.consumer-properties",
+        "camel.rest.cors-headers",
+        "camel.rest.data-format-properties",
+        "camel.rest.endpoint-properties",
+        "camel.rest.validation-levels"
+    );
+
+    /**
+     * The camel-main options that map a name to a group of options, such as the thread pool profiles
+     * of {@code camel.threadpool.config.<id>.*}: the first segment after the option is the map key.
+     */
+    static final Set<String> OBJECT_MAP_OPTIONS = Set.of("camel.threadpool.config");
+
     private static final PropertiesLocation PROPERTIES_LOCATION = new PropertiesLocation(LOCATION);
+    private static final String CAMEL_PREFIX = "camel.";
+    /**
+     * The map options, each with whether its entries are groups of options.
+     */
+    private static final Map<String, Boolean> MAP_OPTIONS = mapOptions();
+    private static final int MIN_OPTION_SEGMENTS = optionSegments(true);
+    private static final int MAX_OPTION_SEGMENTS = optionSegments(false);
+    /**
+     * The parse result of a {@code camel.*} name that belongs to no map option.
+     */
+    private static final MapName NOT_A_MAP_NAME = new MapName("", false, "", false);
     private static final String CAMEL_VARIABLE_PREFIX = "CAMEL_";
     private static final List<String> CAMEL_PLUGGABLE_PREFIXES = List.of("CAMEL_COMPONENT_", "CAMEL_DATAFORMAT_", "CAMEL_LANGUAGE_");
     /**
@@ -78,6 +114,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
 
     private final Environment environment;
     private final Map<String, List<String>> variableNames = new ConcurrentHashMap<>();
+    private final Map<String, MapName> mapNames = new ConcurrentHashMap<>();
 
     /**
      * @param environment The environment
@@ -137,15 +174,29 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
 
     private Properties load(Predicate<String> filter, boolean includeVariables) {
         OrderedLocationProperties answer = new OrderedLocationProperties();
+        Set<String> camelNames = new HashSet<>();
         // in a bulk listing, the names of the properties that may hold credentials
         @Nullable Set<String> withheld = includeVariables ? null : new HashSet<>();
         for (Map.Entry<String, List<String>> entry : propertyNames(includeVariables, withheld).entrySet()) {
             // test the name first: reading a value resolves its placeholders, which may not resolve
             String name = entry.getKey();
-            if (!isWithheld(withheld, name)) {
+            // a map option is read below, with the keys of the map as written
+            if (mapName(name, camelNames) == null && !isWithheld(withheld, name)) {
                 load(answer, filter, name, entry.getValue());
             }
         }
+        // Micronaut flattens maps to dotted keys, while camel-main binds map entries with the
+        // option[key] syntax: read each entry of a map option with its key as written
+        mapEntries(includeVariables, camelNames).forEach((camelKey, entry) -> {
+            if ((includeVariables || !mayHoldCredentials(camelKey, entry)) && filter.test(camelKey)) {
+                Object value = mapEntryValue(entry);
+                if (value != null && !(value instanceof Map<?, ?>)) {
+                    answer.put(LOCATION, camelKey, asString(value));
+                }
+            }
+        });
+        // forget the names that a refreshed environment no longer has
+        mapNames.keySet().retainAll(camelNames);
         return answer;
     }
 
@@ -158,6 +209,19 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      */
     private static boolean isWithheld(@Nullable Set<String> withheld, String name) {
         return withheld != null && (withheld.contains(name) || SensitiveUtils.containsSensitive(name));
+    }
+
+    /**
+     * Whether an entry of a map option may hold credentials, so a bulk listing leaves it out as it
+     * leaves out the other properties: its key is sensitive, or its raw value may hold credentials.
+     *
+     * @param camelKey The name of the entry in Camel's {@code option[key]} syntax
+     * @param entry The entry
+     * @return True if the entry may hold credentials
+     */
+    private static boolean mayHoldCredentials(String camelKey, MapEntry entry) {
+        return SensitiveUtils.containsSensitive(camelKey.replace('[', '.').replace("]", ""))
+            || mayHoldCredentials(entry.value());
     }
 
     /**
@@ -179,6 +243,132 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
                 load(answer, indexed);
             }
         }
+    }
+
+    /**
+     * The value of an entry of a map option: the value of the property in the property source that wins, with
+     * its placeholders resolved. Reading the name from the environment could give the value of another form of
+     * the name in the same property source, as Micronaut resolves the kebab case and camel case forms as one.
+     * The names Micronaut derives from environment variables are read from the environment.
+     */
+    private @Nullable Object mapEntryValue(MapEntry entry) {
+        Object value = entry.value();
+        if (value == null) {
+            return environment.getProperty(entry.name(), Object.class).orElse(null);
+        }
+        if (value instanceof CharSequence text) {
+            return environment.getPlaceholderResolver().resolveRequiredPlaceholders(text.toString());
+        }
+        return value;
+    }
+
+    /**
+     * The entries of the map options, by their names in Camel's {@code option[key]} syntax, each with the
+     * property that sets it.
+     *
+     * <p>An entry can be set in several forms: {@code option.key} or {@code option[key]}, with the option in
+     * kebab case or in camel case. The property sources are read in the order in which Micronaut applies
+     * them, so the entry takes the property of the property source that wins in Micronaut, whatever its
+     * form. Within one property source, Camel's {@code option[key]} syntax wins over the dotted form, and
+     * kebab case over camel case.</p>
+     *
+     * @param includeVariables Whether to include the environment variables
+     * @param camelNames The {@code camel.*} property names seen, to which the names read are added
+     * @return The entries
+     */
+    private Map<String, MapEntry> mapEntries(boolean includeVariables, Set<String> camelNames) {
+        List<PropertySource> propertySources = new ArrayList<>(environment.getPropertySources());
+        // Micronaut applies the property sources by order: the last one wins
+        propertySources.sort(Comparator.comparingInt(PropertySource::getOrder));
+        Map<String, MapEntry> entries = new LinkedHashMap<>();
+        Map<String, MapEntry> sourceEntries = new HashMap<>();
+        for (PropertySource propertySource : propertySources) {
+            if (propertySource.getConvention() != PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
+                for (String name : propertySource) {
+                    addMapEntries(sourceEntries, camelNames, name, propertySource.get(name));
+                }
+            } else if (includeVariables) {
+                boolean processEnvironment = isProcessEnvironment(propertySource);
+                for (String variable : propertySource) {
+                    // camel-main reads the CAMEL_* variables of the process environment itself
+                    if (!processEnvironment || !isCamelVariable(variable)) {
+                        for (String name : variableNames.computeIfAbsent(variable, MicronautPropertiesSource::environmentVariableNames)) {
+                            addMapEntry(sourceEntries, camelNames, name, null);
+                        }
+                    }
+                }
+            }
+            entries.putAll(sourceEntries);
+            sourceEntries.clear();
+        }
+        return entries;
+    }
+
+    private void addMapEntries(Map<String, MapEntry> entries, Set<String> camelNames, String name, @Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            // a nested map holds properties of its own, which can only be map entries under camel.*
+            if (name.regionMatches(true, 0, CAMEL_PREFIX, 0, Math.min(name.length(), CAMEL_PREFIX.length()))) {
+                map.forEach((key, nested) -> addMapEntries(entries, camelNames, name + '.' + key, nested));
+            }
+        } else {
+            addMapEntry(entries, camelNames, name, value);
+        }
+    }
+
+    private void addMapEntry(Map<String, MapEntry> entries, Set<String> camelNames, String name, @Nullable Object value) {
+        MapName mapName = mapName(name, camelNames);
+        String camelKey = mapName != null ? mapName.camelKey() : null;
+        if (mapName != null && camelKey != null) {
+            MapEntry entry = new MapEntry(name, value, mapName.rank());
+            entries.merge(camelKey, entry, (current, other) -> other.rank() > current.rank() ? other : current);
+        }
+    }
+
+    /**
+     * The map option a property name belongs to, if any. The names that do not start with {@code camel.}
+     * are skipped without allocating, and the others are parsed once: the result only depends on the
+     * name, so it stays right when the environment is refreshed.
+     *
+     * @param name The property name
+     * @param camelNames The {@code camel.*} property names seen, to which the name is added
+     * @return The map option of the name, or {@code null}
+     */
+    private @Nullable MapName mapName(String name, Set<String> camelNames) {
+        if (!name.regionMatches(true, 0, CAMEL_PREFIX, 0, CAMEL_PREFIX.length())) {
+            return null;
+        }
+        camelNames.add(name);
+        MapName mapName = mapNames.computeIfAbsent(name, MicronautPropertiesSource::parseMapName);
+        return mapName == NOT_A_MAP_NAME ? null : mapName;
+    }
+
+    /**
+     * Parses a property name that may belong to a map option: the option is the first segments of the
+     * name, in kebab case or in camel case, up to a dot or to Camel's {@code [key]} syntax.
+     *
+     * @param name The property name
+     * @return The map option of the name, or {@link #NOT_A_MAP_NAME}
+     */
+    static MapName parseMapName(String name) {
+        int segments = 0;
+        for (int i = 0; i <= name.length(); i++) {
+            char c = i < name.length() ? name.charAt(i) : '.';
+            if (c == '.' || c == '[') {
+                segments++;
+                if (segments >= MIN_OPTION_SEGMENTS) {
+                    String prefix = name.substring(0, i);
+                    String option = NameUtils.hyphenate(prefix, true);
+                    Boolean groups = MAP_OPTIONS.get(option);
+                    if (groups != null) {
+                        return new MapName(option, groups, name.substring(i), option.equals(prefix));
+                    }
+                }
+                if (c == '[' || segments == MAX_OPTION_SEGMENTS) {
+                    break;
+                }
+            }
+        }
+        return NOT_A_MAP_NAME;
     }
 
     @Override
@@ -256,6 +446,13 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      */
     Set<String> cachedVariables() {
         return Set.copyOf(variableNames.keySet());
+    }
+
+    /**
+     * @return The property names whose map option is cached
+     */
+    Set<String> parsedNames() {
+        return Set.copyOf(mapNames.keySet());
     }
 
     private static boolean isCamelVariable(String variable) {
@@ -419,6 +616,87 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             return collection.stream().map(String::valueOf).collect(Collectors.joining(","));
         }
         return value.toString();
+    }
+
+    private static Map<String, Boolean> mapOptions() {
+        Map<String, Boolean> options = new HashMap<>();
+        VALUE_MAP_OPTIONS.forEach(option -> options.put(option, false));
+        OBJECT_MAP_OPTIONS.forEach(option -> options.put(option, true));
+        return Map.copyOf(options);
+    }
+
+    private static int optionSegments(boolean min) {
+        IntSummaryStatistics segments = MAP_OPTIONS.keySet().stream()
+            .mapToInt(option -> option.split("\\.").length)
+            .summaryStatistics();
+        return min ? segments.getMin() : segments.getMax();
+    }
+
+    /**
+     * A property name of a map option.
+     *
+     * @param option The map option, in kebab case
+     * @param groups Whether the entries of the option are groups of options, such as the thread pool profiles
+     * @param rest The rest of the name, as written, which holds the key: {@code .key} or {@code [key]}
+     * @param canonical Whether the option is written in kebab case
+     */
+    record MapName(String option, boolean groups, String rest, boolean canonical) {
+
+        /**
+         * The name of the entry in Camel's syntax: {@code option[key]}, or {@code option[name].setting}, with the
+         * setting in kebab case, for the options whose entries are groups of options. The key is kept as written,
+         * dots included.
+         *
+         * @return The name of the entry, or {@code null} when the property sets no entry
+         */
+        @Nullable String camelKey() {
+            String key;
+            String after;
+            if (rest.startsWith("[")) {
+                int close = groups ? rest.indexOf(']') : rest.lastIndexOf(']');
+                if (close < 0) {
+                    return null;
+                }
+                key = rest.substring(1, close);
+                after = rest.substring(close + 1);
+            } else if (rest.startsWith(".")) {
+                int dot = groups ? rest.indexOf('.', 1) : -1;
+                key = dot < 0 ? rest.substring(1) : rest.substring(1, dot);
+                after = dot < 0 ? "" : rest.substring(dot);
+            } else {
+                // the option itself, which is not a map
+                return null;
+            }
+            if (key.isEmpty()) {
+                return null;
+            }
+            if (after.isEmpty()) {
+                return option + '[' + key + ']';
+            }
+            if (!groups || after.length() < 2 || after.charAt(0) != '.') {
+                return null;
+            }
+            // the settings of a group are options, which Camel binds in any case: kebab case keeps one name per setting
+            return option + '[' + key + "]." + NameUtils.hyphenate(after.substring(1), true);
+        }
+
+        /**
+         * @return The rank of the form of the name, within one property source: Camel's {@code [key]} syntax
+         * wins over the dotted form, and kebab case over camel case
+         */
+        int rank() {
+            return (rest.startsWith("[") ? 2 : 0) + (canonical ? 1 : 0);
+        }
+    }
+
+    /**
+     * The property that sets an entry of a map option.
+     *
+     * @param name The property name
+     * @param value The value in its property source, or {@code null} for the names of environment variables
+     * @param rank The rank of the form of the name
+     */
+    private record MapEntry(String name, @Nullable Object value, int rank) {
     }
 
     /**

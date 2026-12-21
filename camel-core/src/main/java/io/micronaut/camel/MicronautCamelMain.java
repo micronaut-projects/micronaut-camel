@@ -46,6 +46,11 @@ final class MicronautCamelMain extends SimpleMain {
         super(camelContext);
         // the Micronaut environment is the only source of properties
         setPropertyPlaceholderLocations("false");
+        // the JVM system properties are a property source of the Micronaut environment, with its precedence: camel-main
+        // does not read them again, as it would bind the map options that Micronaut flattens to dotted keys, such as
+        // -Dcamel.rest.api-properties.api.title, as nested options. camel.main.auto-configuration-system-properties-enabled
+        // still turns its own reading back on
+        configure().setAutoConfigurationSystemPropertiesEnabled(false);
         setRoutesCollector(routesCollector);
     }
 
