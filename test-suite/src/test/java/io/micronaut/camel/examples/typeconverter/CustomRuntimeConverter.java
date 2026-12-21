@@ -18,7 +18,8 @@ package io.micronaut.camel.examples.typeconverter;
 import org.apache.camel.Converter;
 import org.apache.camel.TypeConverters;
 
-@Converter
+// registered by the test at runtime: without @Converter on the class, the micronaut-camel annotation processor
+// generates no loader for it, and Camel finds its @Converter methods when the test adds it
 public class CustomRuntimeConverter implements TypeConverters {
 
 	@Converter
