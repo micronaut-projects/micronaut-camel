@@ -1,0 +1,186 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.camel.test;
+
+import io.micronaut.camel.inject.CamelPostProcess;
+import io.micronaut.context.BeanContext;
+import io.micronaut.context.BeanProvider;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.test.context.TestContext;
+import io.micronaut.test.context.TestExecutionListener;
+import jakarta.inject.Singleton;
+import org.apache.camel.CamelContext;
+import org.apache.camel.Consumer;
+import org.apache.camel.ConsumerTemplate;
+import org.apache.camel.FluentProducerTemplate;
+import org.apache.camel.Producer;
+import org.apache.camel.ProducerTemplate;
+import org.apache.camel.impl.engine.SubscribeMethodProcessor;
+import org.apache.camel.spi.CamelBeanPostProcessor;
+import org.apache.camel.support.PluginHelper;
+import org.apache.camel.support.service.ServiceHelper;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Applies Camel's bean post-processor to a test instance marked with {@link CamelPostProcess}, as
+ * Groovy tests are: Micronaut Test injects test instances without creating them as beans.
+ *
+ * <p>An instance is processed before its test, once however many of its tests run at the same time, and the services
+ * that Camel created for it, such as the consumers of its {@code @Consume} methods and its producer templates, are
+ * stopped and removed after its last running test, so that the consumers of the next instance, as Spock creates one
+ * per feature, can take over their endpoints. Camel adds the {@code @Consume} methods of an instance to the consumer
+ * of an endpoint that another instance created: a service is therefore released once every instance processed
+ * while it existed has finished, so that features that run at the same time keep their services.</p>
+ *
+ * @author Graeme Rocher
+ * @since 1.0.0
+ */
+@Singleton
+@Internal
+@Requires(classes = TestExecutionListener.class)
+final class CamelTestInstancePostProcessor implements TestExecutionListener {
+
+    private final BeanContext beanContext;
+    private final BeanProvider<CamelContext> camelContext;
+    // the processed instances that have tests running, with their number of running tests
+    private final Map<Object, Integer> running = new IdentityHashMap<>();
+    // the services that Camel created for the processed instances, with the instances that may use them
+    private final Map<Object, Set<Object>> services = new IdentityHashMap<>();
+
+    /**
+     * @param beanContext  The bean context
+     * @param camelContext The Camel context
+     */
+    CamelTestInstancePostProcessor(BeanContext beanContext, BeanProvider<CamelContext> camelContext) {
+        this.beanContext = beanContext;
+        this.camelContext = camelContext;
+    }
+
+    @Override
+    public synchronized void beforeTestExecution(TestContext testContext) throws Exception {
+        Object testInstance = testContext.getTestInstance();
+        if (testInstance == null || !isMarked(testInstance)) {
+            return;
+        }
+        Integer tests = running.get(testInstance);
+        if (tests != null) {
+            running.put(testInstance, tests + 1);
+            return;
+        }
+        CamelContext context = camelContext.get();
+        Set<Object> servicesBefore = services(context);
+        String name = testInstance.getClass().getName();
+        CamelBeanPostProcessor postProcessor = PluginHelper.getBeanPostProcessor(context);
+        Object processed = postProcessor.postProcessBeforeInitialization(testInstance, name);
+        postProcessor.postProcessAfterInitialization(processed, name);
+        running.put(testInstance, 1);
+        // the instance may have added its methods to the consumers of the running instances
+        for (Set<Object> users : services.values()) {
+            users.add(testInstance);
+        }
+        for (Object service : services(context)) {
+            if (!servicesBefore.contains(service) && isInjectionService(service)) {
+                Set<Object> users = Collections.newSetFromMap(new IdentityHashMap<>());
+                users.add(testInstance);
+                services.put(service, users);
+            }
+        }
+    }
+
+    @Override
+    public synchronized void afterTestExecution(TestContext testContext) throws Exception {
+        Object testInstance = testContext.getTestInstance();
+        Integer tests = testInstance != null ? running.get(testInstance) : null;
+        if (tests == null) {
+            return;
+        }
+        if (tests > 1) {
+            running.put(testInstance, tests - 1);
+        } else {
+            release(testInstance);
+        }
+    }
+
+    @Override
+    public synchronized void afterTestClass(TestContext testContext) throws Exception {
+        // the instances of the class whose tests did not finish, such as when a test framework skipped a callback
+        for (Object instance : List.copyOf(running.keySet())) {
+            if (instance.getClass() == testContext.getTestClass()) {
+                release(instance);
+            }
+        }
+    }
+
+    /**
+     * Stops and removes the services that Camel created for a test instance that no other running instance may use.
+     *
+     * @param testInstance The test instance
+     * @throws Exception if a service fails to stop
+     */
+    private void release(Object testInstance) throws Exception {
+        running.remove(testInstance);
+        CamelContext context = null;
+        for (Iterator<Map.Entry<Object, Set<Object>>> entries = services.entrySet().iterator(); entries.hasNext(); ) {
+            Map.Entry<Object, Set<Object>> entry = entries.next();
+            Object service = entry.getKey();
+            Set<Object> users = entry.getValue();
+            users.remove(testInstance);
+            if (users.isEmpty()) {
+                entries.remove();
+                if (context == null) {
+                    context = camelContext.get();
+                }
+                context.removeService(service);
+                ServiceHelper.stopAndShutdownService(service);
+            }
+        }
+    }
+
+    /**
+     * @param context The Camel context
+     * @return The services of the Camel context, by identity
+     */
+    private static Set<Object> services(CamelContext context) {
+        Set<Object> services = Collections.newSetFromMap(new IdentityHashMap<>());
+        services.addAll(context.hasServices(Object.class));
+        return services;
+    }
+
+    /**
+     * @param service A service of the Camel context
+     * @return Whether Camel creates it for a member of a bean, rather than sharing it, as it shares components:
+     * the processor that calls the {@code @Consume} methods of an endpoint, and its consumer, too, since Camel
+     * adds the methods of another instance to the processor of the endpoint if there is one
+     */
+    private static boolean isInjectionService(Object service) {
+        return service instanceof Consumer || service instanceof SubscribeMethodProcessor || service instanceof Producer
+            || service instanceof ProducerTemplate || service instanceof FluentProducerTemplate || service instanceof ConsumerTemplate;
+    }
+
+    private boolean isMarked(Object testInstance) {
+        // the marker is in the annotation metadata of the test class, not in its bytecode
+        return beanContext.findBeanDefinition(testInstance.getClass())
+            .filter(definition -> definition.hasStereotype(CamelPostProcess.class))
+            .isPresent();
+    }
+}
