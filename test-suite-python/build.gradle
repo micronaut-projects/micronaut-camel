@@ -127,6 +127,12 @@ testing {
                 implementation(libs.camel.direct)
                 implementation(libs.camel.json.validator)
                 implementation(libs.camel.mock)
+                // the API document of the REST DSL
+                implementation(projects.micronautCamelPlatformHttp)
+                implementation(libs.camel.openapi.java)
+                implementation(libs.camel.rest)
+                implementation(mn.micronaut.http.client)
+                implementation(mn.micronaut.http.server.netty)
                 implementation(mnJsonSchema.micronaut.json.schema.annotations)
                 implementation(mnSerde.micronaut.serde.jackson)
                 implementation(mnValidation.micronaut.validation)
