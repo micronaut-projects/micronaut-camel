@@ -1,0 +1,23 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(libs.camel.kafka)
+    // the integration applies when the application also uses Micronaut Kafka
+    compileOnly(mnKafka.micronaut.kafka)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.mock)
+    testImplementation(mnKafka.micronaut.kafka)
+    testImplementation(platform(mnTest.boms.testcontainers))
+    testImplementation(libs.testcontainers.kafka)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+}

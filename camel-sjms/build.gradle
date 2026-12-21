@@ -1,0 +1,25 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    // the selection of the connection factory, shared with the JMS integration
+    api(projects.micronautCamelJms)
+    api(libs.camel.sjms)
+    // the integration applies when the application also uses Micronaut JMS
+    compileOnly(mnJms.micronaut.jms.core)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.mock)
+    testImplementation(mnJms.micronaut.jms.activemq.artemis)
+    testImplementation(platform(mnTest.boms.testcontainers))
+    testImplementation(libs.testcontainers.activemq)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+}
