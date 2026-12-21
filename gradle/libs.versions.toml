@@ -21,6 +21,8 @@ micronaut-docs = "3.0.0"
 micronaut-test = "5.2.0"
 micronaut-logging = "2.1.0"
 micronaut-sourcegen = "2.2.3"
+micronaut-cache = "6.1.1"
+micronaut-serde = "3.2.4"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
 
@@ -32,6 +34,8 @@ managed-camel = "4.22.1"
 micronaut-core = { module = 'io.micronaut:micronaut-core-bom', version.ref = 'micronaut' }
 micronaut-logging = { module = "io.micronaut.logging:micronaut-logging-bom", version.ref = "micronaut-logging" }
 micronaut-sourcegen = { module = "io.micronaut.sourcegen:micronaut-sourcegen-bom", version.ref = "micronaut-sourcegen" }
+micronaut-cache = { module = "io.micronaut.cache:micronaut-cache-bom", version.ref = "micronaut-cache" }
+micronaut-serde = { module = "io.micronaut.serde:micronaut-serde-bom", version.ref = "micronaut-serde" }
 
 #
 # Managed dependencies appear in the BOM
@@ -52,10 +56,12 @@ camel-catalog = { module = "org.apache.camel:camel-catalog" }
 camel-csv = { module = "org.apache.camel:camel-csv" }
 camel-direct = { module = "org.apache.camel:camel-direct" }
 camel-jsonpath = { module = "org.apache.camel:camel-jsonpath" }
+camel-rest = { module = "org.apache.camel:camel-rest" }
 camel-endpointdsl = { module = "org.apache.camel:camel-endpointdsl" }
 camel-fhir = { module = "org.apache.camel:camel-fhir" }
 camel-file = { module = "org.apache.camel:camel-file" }
 camel-groovy = { module = "org.apache.camel:camel-groovy" }
+camel-hashicorp-vault = { module = "org.apache.camel:camel-hashicorp-vault" }
 camel-jackson3 = { module = "org.apache.camel:camel-jackson3" }
 camel-log = { module = "org.apache.camel:camel-log" }
 camel-mock = { module = "org.apache.camel:camel-mock" }
