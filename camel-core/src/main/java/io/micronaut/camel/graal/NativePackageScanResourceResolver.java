@@ -21,9 +21,12 @@ import org.apache.camel.spi.ResourceLoader;
 import org.apache.camel.support.PluginHelper;
 import org.apache.camel.support.scan.DefaultPackageScanResourceResolver;
 import org.apache.camel.util.AntPathMatcher;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystemAlreadyExistsException;
 import java.nio.file.FileSystemNotFoundException;
@@ -35,8 +38,10 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Resolves classpath patterns, such as the {@code classpath:camel/*} pattern of the YAML routes, in
@@ -53,12 +58,20 @@ import java.util.Map;
 @Internal
 public final class NativePackageScanResourceResolver extends DefaultPackageScanResourceResolver {
 
+    /**
+     * The directories of route resources, whose resources reachability-metadata.json includes, and which
+     * {@link CamelNativeFeature} lists in the resource index of the image. Declared here, as the feature only exists
+     * when the image is built.
+     */
+    static final List<String> RESOURCE_DIRECTORIES = List.of("camel/", "camel-rest/", "camel-template/", "kamelets/");
+
     private static final URI RESOURCES = URI.create("resource:/");
     private static final String CLASSPATH = "classpath:";
     // the resource file system is shared by every resolver of the process
     private static final Object FILE_SYSTEM_LOCK = new Object();
 
     private final URI resources;
+    private volatile @Nullable List<String> resourceIndex;
 
     /**
      * Creates a resolver of the resources of the native image.
@@ -72,6 +85,15 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
      */
     NativePackageScanResourceResolver(URI resources) {
         this.resources = resources;
+    }
+
+    /**
+     * @param resources     The URI of the file system to search
+     * @param resourceIndex The route resources that the image lists
+     */
+    NativePackageScanResourceResolver(URI resources, List<String> resourceIndex) {
+        this.resources = resources;
+        this.resourceIndex = List.copyOf(resourceIndex);
     }
 
     /**
@@ -91,7 +113,35 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
         String pattern = stripLeadingSlashes(location.substring(CLASSPATH.length()));
         String root = AntPathMatcher.INSTANCE.determineRootDir(pattern);
         String subPattern = pattern.substring(root.length());
-        List<String> names = new ArrayList<>();
+        Set<String> names = new LinkedHashSet<>();
+        for (String name : resourceIndex()) {
+            if (name.startsWith(root) && AntPathMatcher.INSTANCE.match(subPattern, name.substring(root.length()))) {
+                names.add(name);
+            }
+        }
+        // the index lists the resources of the route directories only: the resources of the other directories, which
+        // a pattern such as **/*.yaml also matches, are those of the file system, if the image can list them
+        if (names.isEmpty() || !isIndexed(root)) {
+            listResources(root, subPattern, names);
+        }
+        List<Resource> resolved = new ArrayList<>(found);
+        ResourceLoader loader = PluginHelper.getResourceLoader(getCamelContext());
+        for (String name : names) {
+            resolved.add(loader.resolveResource(CLASSPATH + name));
+        }
+        return resolved;
+    }
+
+    private static boolean isIndexed(String root) {
+        for (String directory : RESOURCE_DIRECTORIES) {
+            if (root.startsWith(directory)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void listResources(String root, String subPattern, Collection<String> names) throws IOException {
         synchronized (FILE_SYSTEM_LOCK) {
             FileSystem fileSystem = null;
             boolean opened = false;
@@ -114,15 +164,9 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
                 }
             }
         }
-        List<Resource> resolved = new ArrayList<>(found);
-        ResourceLoader loader = PluginHelper.getResourceLoader(getCamelContext());
-        for (String name : names) {
-            resolved.add(loader.resolveResource(CLASSPATH + name));
-        }
-        return resolved;
     }
 
-    private static void list(Path start, String root, String subPattern, List<String> names) throws IOException {
+    private static void list(Path start, String root, String subPattern, Collection<String> names) throws IOException {
         if (!Files.exists(start)) {
             return;
         }
@@ -141,6 +185,22 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
                 return FileVisitResult.CONTINUE;
             }
         });
+    }
+
+    /**
+     * @return The route resources of the image, listed by {@link CamelNativeFeature} when the image was built,
+     * as the image cannot always list its resources, for example with runtime class loading
+     */
+    private List<String> resourceIndex() throws IOException {
+        List<String> index = resourceIndex;
+        if (index == null) {
+            try (InputStream in = NativePackageScanResourceResolver.class.getClassLoader().getResourceAsStream(CamelNativeFeature.RESOURCE_INDEX)) {
+                index = in == null ? List.of()
+                    : new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().filter(line -> !line.isBlank()).toList();
+            }
+            resourceIndex = index;
+        }
+        return index;
     }
 
     private static String stripLeadingSlashes(String pattern) {

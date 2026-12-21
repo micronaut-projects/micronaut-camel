@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.graal;
 
+import org.apache.camel.support.DefaultExchangeHolder;
 import org.graalvm.nativeimage.hosted.Feature;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,20 +33,32 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CamelNativeFeatureTest {
+
+    @Test
+    void namesThePropertiesOfGetters() {
+        assertEquals("jdbcUrl", CamelNativeFeature.propertyName("getJdbcUrl"));
+        assertEquals("URL", CamelNativeFeature.propertyName("getURL"));
+        assertEquals("closed", CamelNativeFeature.propertyName("isClosed"));
+        assertNull(CamelNativeFeature.propertyName("get"));
+        assertNull(CamelNativeFeature.propertyName("close"));
+    }
 
     @Test
     void readsTheClassOfACamelServiceFile() throws IOException {
@@ -220,6 +233,63 @@ class CamelNativeFeatureTest {
 
         assertTrue(registrar.registered.contains("method second"), registrar.registered.toString());
         assertTrue(registrar.registered.contains("field value"), registrar.registered.toString());
+    }
+
+    @Test
+    void exchangeSerializationIsOptIn() {
+        String previous = System.getProperty(CamelNativeFeature.EXCHANGE_SERIALIZATION);
+        try {
+            System.clearProperty(CamelNativeFeature.EXCHANGE_SERIALIZATION);
+            assertFalse(CamelNativeFeature.exchangeSerialization(), "disabled by default");
+            System.setProperty(CamelNativeFeature.EXCHANGE_SERIALIZATION, "false");
+            assertFalse(CamelNativeFeature.exchangeSerialization());
+            System.setProperty(CamelNativeFeature.EXCHANGE_SERIALIZATION, "true");
+            assertTrue(CamelNativeFeature.exchangeSerialization());
+        } finally {
+            if (previous == null) {
+                System.clearProperty(CamelNativeFeature.EXCHANGE_SERIALIZATION);
+            } else {
+                System.setProperty(CamelNativeFeature.EXCHANGE_SERIALIZATION, previous);
+            }
+        }
+    }
+
+    @Test
+    void registersNoTypeForJavaDeserializationByDefault() {
+        List<Consumer<Feature.DuringAnalysisAccess>> handlers = new ArrayList<>();
+        List<Class<?>> serialized = new ArrayList<>();
+
+        CamelNativeFeature.registerExchangeHolder(analysisAccess(handlers), false, types -> serialized.addAll(List.of(types)));
+        handlers.forEach(handler -> handler.accept(null));
+
+        assertEquals(1, handlers.size(), "a hint is printed once the holder is reachable");
+        assertEquals(List.of(), serialized);
+    }
+
+    @Test
+    void registersTheExchangeHolderForJavaSerializationWhenEnabled() {
+        List<Consumer<Feature.DuringAnalysisAccess>> handlers = new ArrayList<>();
+        List<Class<?>> serialized = new ArrayList<>();
+
+        CamelNativeFeature.registerExchangeHolder(analysisAccess(handlers), true, types -> serialized.addAll(List.of(types)));
+
+        assertEquals(List.of(), serialized, "only once the holder is reachable");
+        handlers.forEach(handler -> handler.accept(null));
+        assertEquals(DefaultExchangeHolder.class, serialized.get(0));
+        assertTrue(serialized.containsAll(List.of(String.class, HashMap.class, ArrayList.class, Object[].class)), serialized.toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Feature.BeforeAnalysisAccess analysisAccess(List<Consumer<Feature.DuringAnalysisAccess>> handlers) {
+        return (Feature.BeforeAnalysisAccess) Proxy.newProxyInstance(CamelNativeFeatureTest.class.getClassLoader(),
+            new Class<?>[] {Feature.BeforeAnalysisAccess.class}, (proxy, method, args) -> switch (method.getName()) {
+                case "findClassByName" -> CamelNativeFeature.EXCHANGE_HOLDER.equals(args[0]) ? DefaultExchangeHolder.class : null;
+                case "registerReachabilityHandler" -> {
+                    handlers.add((Consumer<Feature.DuringAnalysisAccess>) args[0]);
+                    yield null;
+                }
+                default -> throw new UnsupportedOperationException(method.getName());
+            });
     }
 
     private static CamelNativeFeature.Registrations read(String name, String content) throws IOException {
