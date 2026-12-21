@@ -40,8 +40,8 @@ import java.util.Map;
  * <ul>
  *     <li>JSON objects in a {@code String}, {@code byte[]} or {@code InputStream} to a serializable type: the
  *     converter looks at the first character (after a UTF-8 byte order mark) first, and converts only JSON objects,
- *     so the other converters can convert other content; it reads only streams that it can reset, such as Camel's
- *     stream caches, peeks at most 8 KB, resets a stream cache after reading it, and never
+ *     so the other converters can convert other content, such as XML; it reads only streams that it can reset, such
+ *     as Camel's stream caches, peeks at most 8 KB, resets a stream cache after reading it, and never
  *     closes the stream</li>
  *     <li>a serializable type to a JSON {@code String}, instead of its {@code toString()}</li>
  *     <li>a serializable type to a {@code Map}</li>

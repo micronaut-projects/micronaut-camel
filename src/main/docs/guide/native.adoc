@@ -91,7 +91,7 @@ micronaut {
 
 With Maven, add the module to the `aotDependencies` of the Micronaut Maven plugin, and `camel.service.index.enabled=true` to `aot.properties`.
 
-The optimization reads the service files with the class loader of the application that Micronaut AOT analyzes, from every directory and JAR of its classpath, including JARs without directory entries, as some shading plugins write them. Service files that are not valid properties files are skipped and reported in the diagnostics of Micronaut AOT.
+The optimization reads the service files with the class loader of the application that Micronaut AOT analyzes, from every directory and JAR of its classpath, including JARs without directory entries, as some shading plugins write them, and it also reads the three list files of type converter loaders by name, so that the index has the lists of every JAR. Service files that are not valid properties files are skipped and reported in the diagnostics of Micronaut AOT.
 
 With the index, Camel finds the type converter loaders and the fallback type converters in the lists of the index only, which are those of every JAR of the application when it was built. Set `micronaut.camel.service-index.scan-classpath` to `true` to also read the lists of the classpath when the context starts, for JARs added to the classpath after the build. Components, data formats, languages and the other extensions that are not in the index are still looked up on the classpath, and the classes found in the index are cached like those of the classpath.
 
