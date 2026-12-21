@@ -9,6 +9,8 @@
 
 Micronaut Camel integrates [Apache Camel](https://camel.apache.org) with Micronaut. Routes are written in the Java or YAML DSL, and Camel components are configured through Micronaut configuration without a separate starter per component.
 
+The project publishes `micronaut-camel-core`, the integration; `micronaut-camel-test`, Camel's test annotations for `@MicronautTest` tests; and `micronaut-camel-bom`, a BOM that imports the Camel BOM. A Camel component is added as its plain `org.apache.camel` dependency.
+
 This project is under development.
 
 ## Documentation
