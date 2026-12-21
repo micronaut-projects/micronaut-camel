@@ -34,6 +34,7 @@ import org.apache.camel.spi.CamelBeanPostProcessor;
 import org.apache.camel.support.PluginHelper;
 import org.apache.camel.support.service.ServiceHelper;
 
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -43,7 +44,8 @@ import java.util.Set;
 
 /**
  * Applies Camel's bean post-processor to a test instance marked with {@link CamelPostProcess}, as
- * Groovy tests are: Micronaut Test injects test instances without creating them as beans.
+ * Groovy tests are: Micronaut Test injects test instances without creating them as beans. Also records the
+ * running test method for {@link EnableRouteCoverage}.
  *
  * <p>An instance is processed before its test, once however many of its tests run at the same time, and the services
  * that Camel created for it, such as the consumers of its {@code @Consume} methods and its producer templates, are
@@ -78,6 +80,11 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
 
     @Override
     public synchronized void beforeTestExecution(TestContext testContext) throws Exception {
+        if (testContext.getTestMethod() instanceof Method method) {
+            // names the route coverage file of @EnableRouteCoverage: Spock feature methods have generated names
+            String name = method.getName().contains("$") && testContext.getTestName() != null ? testContext.getTestName() : method.getName();
+            beanContext.findBean(CamelTestAnnotations.class).ifPresent(annotations -> annotations.testMethodStarted(name));
+        }
         Object testInstance = testContext.getTestInstance();
         if (testInstance == null || !isMarked(testInstance)) {
             return;
