@@ -86,7 +86,6 @@ camel-jackson = { module = "org.apache.camel:camel-jackson" }
 camel-health = { module = "org.apache.camel:camel-health" }
 camel-jackson3 = { module = "org.apache.camel:camel-jackson3" }
 camel-jms = { module = "org.apache.camel:camel-jms" }
-camel-jsonpath = { module = "org.apache.camel:camel-jsonpath" }
 camel-kafka = { module = "org.apache.camel:camel-kafka" }
 camel-log = { module = "org.apache.camel:camel-log" }
 camel-management = { module = "org.apache.camel:camel-management" }
