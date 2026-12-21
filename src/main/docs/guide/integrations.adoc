@@ -103,7 +103,7 @@ Like the template that the component creates without Spring Boot, the template s
 
 === Bean Validation
 
-Camel's `bean-validator` component validates the message body with a `jakarta.validation.ValidatorFactory`, which Camel autowires from the application. https://micronaut-projects.github.io/micronaut-validation/latest/guide/[Micronaut Validation] provides one, which validates at compile time introspected beans without reflection, so the component works without Hibernate Validator, which can be excluded from the `camel-bean-validator` dependency:
+Camel's `bean-validator` component validates the message body with a `jakarta.validation.ValidatorFactory`, which Camel autowires from the application. https://micronaut-projects.github.io/micronaut-validation/latest/guide/[Micronaut Validation] provides one, which validates at compile time introspected beans without reflection, so the component works without Hibernate Validator, which can be excluded from the `micronaut-camel-bean-validator` dependency:
 
 snippet::io.micronaut.camel.docs.integrations.Ticket[tags="ticket", indent=0, title="A validated type", languages="java"]
 
