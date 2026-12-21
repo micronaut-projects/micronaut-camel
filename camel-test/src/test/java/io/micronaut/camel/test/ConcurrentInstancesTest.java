@@ -55,13 +55,15 @@ class ConcurrentInstancesTest {
             listener.beforeTestExecution(testContext(context, first));
             listener.beforeTestExecution(testContext(context, second));
 
-            first.template.sendBody("direct:first", "one");
-            second.template.sendBody("direct:second", "two");
-            assertEquals(List.of("one", "two"), Feature.RECEIVED);
+            // Camel calls the first of the instances that consume from an endpoint
+            second.template.sendBody("direct:orders", "one");
+            assertEquals(List.of("one"), first.received);
+            assertEquals(List.of(), second.received);
 
             listener.afterTestExecution(testContext(context, first));
-            second.template.sendBody("direct:second", "three");
-            assertEquals(List.of("one", "two", "three"), Feature.RECEIVED, "the second instance keeps its services");
+            second.template.sendBody("direct:orders", "three");
+            assertEquals(List.of("one"), first.received, "the finished instance receives nothing");
+            assertEquals(List.of("three"), second.received, "the second instance keeps its services and takes over");
 
             listener.afterTestExecution(testContext(context, second));
             assertEquals(ServiceStatus.Stopped, ((StatefulService) second.template).getStatus(), "released once both finished");
@@ -79,19 +81,15 @@ class ConcurrentInstancesTest {
     @Requires(property = "spec.name", value = "ConcurrentInstancesTest")
     static class Feature {
 
-        static final List<String> RECEIVED = new CopyOnWriteArrayList<>();
+        final List<String> received = new CopyOnWriteArrayList<>();
 
         @Produce("direct:unused")
         ProducerTemplate template;
 
-        @Consume("direct:first")
-        public void first(String body) {
-            RECEIVED.add(body);
-        }
-
-        @Consume("direct:second")
-        public void second(String body) {
-            RECEIVED.add(body);
+        // the endpoint that both instances consume from
+        @Consume("direct:orders")
+        public void orders(String body) {
+            received.add(body);
         }
     }
 }

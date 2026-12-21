@@ -79,8 +79,9 @@ final class ConverterGenerator {
                 continue;
             }
             ParameterElement[] parameters = method.getParameters();
+            // the generated call passes an Exchange: a parameter of a subtype cannot take it
             boolean valid = !method.getReturnType().isVoid() && method.isPublic()
-                && (parameters.length == 1 || parameters.length == 2 && parameters[1].getType().isAssignable(EXCHANGE_NAME));
+                && (parameters.length == 1 || parameters.length == 2 && EXCHANGE_NAME.equals(parameters[1].getType().getName()));
             if (!valid) {
                 context.fail("A @Converter method must be public, return a value, and take the value to convert and optionally the Exchange", method);
                 continue;

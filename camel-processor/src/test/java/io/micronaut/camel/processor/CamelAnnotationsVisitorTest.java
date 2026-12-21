@@ -214,6 +214,30 @@ class CamelAnnotationsVisitorTest {
     }
 
     @Test
+    void aConverterMustTakeTheExchangeItselfRatherThanASubtype() {
+        // the generated call passes an Exchange, which a subtype parameter cannot take
+        RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.ExchangeConverters", """
+            package test;
+
+            import org.apache.camel.Converter;
+            import org.apache.camel.support.DefaultExchange;
+
+            @Converter
+            public class ExchangeConverters {
+
+                @Converter
+                public static Integer toCents(String value, DefaultExchange exchange) {
+                    return Integer.valueOf(value);
+                }
+            }
+            """));
+
+        assertTrue(error.getMessage().contains("A @Converter method must be public, return a value, and take the value to convert "
+            + "and optionally the Exchange"), error::getMessage);
+        assertTrue(error.getMessage().contains("toCents"), error::getMessage);
+    }
+
+    @Test
     void convertersHonourAllowNullPrimitivesAndArrayDimensions() {
         Map<String, String> sources = generate("test.MyCamelInjectionsConverters", """
             package test;
