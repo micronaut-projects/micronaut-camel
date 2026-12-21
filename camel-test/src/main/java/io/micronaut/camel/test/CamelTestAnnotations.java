@@ -15,25 +15,37 @@
  */
 package io.micronaut.camel.test;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
+import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.inject.BeanDefinition;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.main.BaseMainSupport;
 import org.apache.camel.main.MainListenerSupport;
 import org.apache.camel.support.DefaultAutoMockInterceptStrategy;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
  * Applies the Camel test annotations of the running Micronaut test, such as {@link MockEndpoints},
  * while Camel is configured and before its routes start.
+ *
+ * <p>The annotations are read from the annotation metadata of the test class, which a test written in a
+ * language that does not retain them on the class at runtime, such as Python, still has.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -49,19 +61,25 @@ final class CamelTestAnnotations extends MainListenerSupport {
     static final String ACTIVE_TEST_CLASS = "micronaut.test.active.spec.clazz";
 
     private static final Logger LOG = LoggerFactory.getLogger(CamelTestAnnotations.class);
+    private static final String ALL_ENDPOINTS = "*";
     private static final int DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 10;
     private static final String SHUTDOWN_TIMEOUT = "camel.main.shutdown-timeout";
     private static final String SHUTDOWN_TIMEOUT_CAMEL_CASE = "camel.main.shutdownTimeout";
 
     private final Environment environment;
     private final Class<?> testClass;
+    private final AnnotationMetadata testMetadata;
 
     /**
      * @param environment The environment
+     * @param beanContext The bean context
      */
-    CamelTestAnnotations(Environment environment) {
+    CamelTestAnnotations(Environment environment, BeanContext beanContext) {
         this.environment = environment;
         this.testClass = environment.getRequiredProperty(ACTIVE_TEST_CLASS, Class.class);
+        this.testMetadata = beanContext.findBeanDefinition(testClass)
+            .map(BeanDefinition::getAnnotationMetadata)
+            .orElse(AnnotationMetadata.EMPTY_METADATA);
     }
 
     @Override
@@ -69,21 +87,21 @@ final class CamelTestAnnotations extends MainListenerSupport {
         CamelContext camelContext = main.getCamelContext();
         applyShutdownTimeout(camelContext);
 
-        MockEndpoints mockEndpoints = testClass.getAnnotation(MockEndpoints.class);
+        AnnotationValue<MockEndpoints> mockEndpoints = annotation(MockEndpoints.class);
         if (mockEndpoints != null) {
-            mock(camelContext, mockEndpoints.value(), false);
+            mock(camelContext, mockEndpoints.stringValue().orElse(ALL_ENDPOINTS), false);
         }
-        MockEndpointsAndSkip mockAndSkip = testClass.getAnnotation(MockEndpointsAndSkip.class);
+        AnnotationValue<MockEndpointsAndSkip> mockAndSkip = annotation(MockEndpointsAndSkip.class);
         if (mockAndSkip != null) {
-            mock(camelContext, mockAndSkip.value(), true);
+            mock(camelContext, mockAndSkip.stringValue().orElse(ALL_ENDPOINTS), true);
         }
-        ExcludeRoutes excludeRoutes = testClass.getAnnotation(ExcludeRoutes.class);
+        AnnotationValue<ExcludeRoutes> excludeRoutes = annotation(ExcludeRoutes.class);
         if (excludeRoutes != null) {
-            excludeRoutes(main, excludeRoutes);
+            excludeRoutes(main, excludeRoutes.stringValues());
         }
-        AutoStartupExclude autoStartupExclude = testClass.getAnnotation(AutoStartupExclude.class);
+        AnnotationValue<AutoStartupExclude> autoStartupExclude = annotation(AutoStartupExclude.class);
         if (autoStartupExclude != null) {
-            camelContext.setAutoStartupExcludePattern(autoStartupExclude.value());
+            autoStartupExclude.stringValue().ifPresent(camelContext::setAutoStartupExcludePattern);
         }
     }
 
@@ -105,20 +123,20 @@ final class CamelTestAnnotations extends MainListenerSupport {
     }
 
     private boolean leavesContextStopped() {
-        UseAdviceWith useAdviceWith = testClass.getAnnotation(UseAdviceWith.class);
-        return useAdviceWith != null && useAdviceWith.value();
+        AnnotationValue<UseAdviceWith> useAdviceWith = annotation(UseAdviceWith.class);
+        return useAdviceWith != null && useAdviceWith.booleanValue(AnnotationMetadata.VALUE_MEMBER).orElse(true);
     }
 
     /**
      * Excludes the route builders of a test with camel-main's Java route exclude pattern, an option of
      * this context only, rather than with Camel's static exclude option, which outlives the test.
      *
-     * @param main          camel-main
-     * @param excludeRoutes The route builders to exclude
+     * @param main       camel-main
+     * @param classNames The class names of the route builders to exclude
      */
-    private void excludeRoutes(BaseMainSupport main, ExcludeRoutes excludeRoutes) {
-        String excluded = Arrays.stream(excludeRoutes.value())
-            .map(type -> type.getName().replace('.', '/'))
+    private void excludeRoutes(BaseMainSupport main, String[] classNames) {
+        String excluded = Arrays.stream(classNames)
+            .map(className -> className.replace('.', '/'))
             .collect(Collectors.joining(","));
         LOG.info("Excluding routes {} from the Camel context of {}", excluded, testClass.getName());
         String configured = main.configure().getJavaRoutesExcludePattern();
@@ -133,13 +151,13 @@ final class CamelTestAnnotations extends MainListenerSupport {
      * @param camelContext The Camel context
      */
     private void applyShutdownTimeout(CamelContext camelContext) {
-        ShutdownTimeout shutdownTimeout = testClass.getAnnotation(ShutdownTimeout.class);
+        AnnotationValue<ShutdownTimeout> shutdownTimeout = annotation(ShutdownTimeout.class);
         if (shutdownTimeout == null && isShutdownTimeoutConfigured()) {
             // camel-main has applied it already
             return;
         }
-        int timeout = shutdownTimeout != null ? shutdownTimeout.value() : DEFAULT_SHUTDOWN_TIMEOUT_SECONDS;
-        TimeUnit unit = shutdownTimeout != null ? shutdownTimeout.timeUnit() : TimeUnit.SECONDS;
+        int timeout = shutdownTimeout != null ? shutdownTimeout.intValue().orElse(DEFAULT_SHUTDOWN_TIMEOUT_SECONDS) : DEFAULT_SHUTDOWN_TIMEOUT_SECONDS;
+        TimeUnit unit = shutdownTimeout != null ? shutdownTimeout.enumValue("timeUnit", TimeUnit.class).orElse(TimeUnit.SECONDS) : TimeUnit.SECONDS;
         camelContext.getShutdownStrategy().setTimeout(timeout);
         camelContext.getShutdownStrategy().setTimeUnit(unit);
     }
@@ -153,5 +171,40 @@ final class CamelTestAnnotations extends MainListenerSupport {
         LOG.info("Mocking{} the endpoints matching {} in the Camel context of {}", skip ? " and skipping" : "", resolved,
             testClass.getName());
         camelContext.getCamelContextExtension().registerAutoMockInterceptStrategy(new DefaultAutoMockInterceptStrategy(resolved, skip));
+    }
+
+    /**
+     * Reads an annotation of the test from its annotation metadata, rather than synthesizing it, since a
+     * synthesized annotation is a proxy, which a native image only has if it is registered. A test class
+     * without a bean definition has no annotation metadata, so its annotation is then read by reflection.
+     * The members that are not set may be missing, so their defaults are applied by the callers.
+     *
+     * @param type The annotation type
+     * @param <A>  The annotation type
+     * @return The annotation, if the test has it
+     */
+    private <A extends Annotation> @Nullable AnnotationValue<A> annotation(Class<A> type) {
+        AnnotationValue<A> value = testMetadata.findAnnotation(type).orElse(null);
+        if (value != null) {
+            return value;
+        }
+        A annotation = testClass.getAnnotation(type);
+        return annotation != null ? reflected(type, annotation) : null;
+    }
+
+    private static <A extends Annotation> AnnotationValue<A> reflected(Class<A> type, A annotation) {
+        Map<CharSequence, Object> members = new HashMap<>();
+        for (Method member : type.getDeclaredMethods()) {
+            try {
+                Object value = member.invoke(annotation);
+                // class members are read by name, as from annotation metadata
+                members.put(member.getName(), value instanceof Class<?>[] classes
+                    ? Arrays.stream(classes).map(Class::getName).toArray(String[]::new)
+                    : value);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot read " + member + " of " + annotation, e);
+            }
+        }
+        return AnnotationValue.builder(type).members(members).build();
     }
 }
