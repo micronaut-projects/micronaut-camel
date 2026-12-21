@@ -56,13 +56,15 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#beans"><strong>5</strong><span>Beans and the Camel Registry</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>6</strong><span>Lifecycle</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#annotations"><strong>6</strong><span>Camel Annotations</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>7</strong><span>Testing</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>7</strong><span>Lifecycle</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>8</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>8</strong><span>Testing</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>9</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>9</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>10</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -103,13 +105,15 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-beans"><a href="#beans"><strong>5</strong><span>Beans and the Camel Registry</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>6</strong><span>Lifecycle</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-annotations"><a href="#annotations"><strong>6</strong><span>Camel Annotations</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>7</strong><span>Testing</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>7</strong><span>Lifecycle</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>8</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>8</strong><span>Testing</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>9</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>9</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>10</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -1346,7 +1350,475 @@ These beans are looked up while the <code>CamelContext</code> is created, so the
 </div>
 </div>
 
-<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>6 Lifecycle</h1>
+<h1 id="annotations"><a class="anchor" href="#annotations"></a>6 Camel Annotations</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/annotations.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Camel&#8217;s bean annotations, such as <code>@EndpointInject</code>, <code>@Produce</code> and <code>@Consume</code>, work on Micronaut beans. In Java and Kotlin, the Micronaut Camel annotation processor finds them at compile time, so Camel does not scan beans for them at runtime: endpoint injections become Micronaut injection points, and <code>@Consume</code> methods become executable methods that are subscribed to their endpoints when Camel starts. Camel still calls a <code>@Consume</code> method through its reflective <code>Method</code>, as it calls any bean method. Add it to the annotation processor path of your build:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">annotationProcessor(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-processor")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;annotationProcessorPaths&gt;
+    &lt;path&gt;
+        &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+        &lt;artifactId&gt;micronaut-camel-processor&lt;/artifactId&gt;
+    &lt;/path&gt;
+&lt;/annotationProcessorPaths&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+build = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-processor"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Annotation</th>
+<th class="tableblock halign-left valign-top">Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@EndpointInject("uri")</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Injects the endpoint, or a <code>ProducerTemplate</code>, <code>FluentProducerTemplate</code>, <code>ConsumerTemplate</code>, <code>Producer</code> or <code>PollingConsumer</code> for it, into a field or a setter method, or in Kotlin a property: Camel&#8217;s annotations cannot annotate parameters</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@Produce("uri")</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Injects a template for the endpoint, or a proxy of an interface whose method calls send messages to it, into a field or a setter method, or in Kotlin a property</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@Consume("uri")</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Subscribes the method of a singleton bean to the endpoint when Camel starts. The <code>predicate</code> attribute filters the messages.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@BeanInject("name")</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Injects the bean with that name, like <code>@Named</code>, also into a record component</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@PropertyInject("key")</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Injects the value of a property, with an optional <code>defaultValue</code>, like <code>@Value</code>, also into a record component. The key must not contain <code>$</code>, <code>{</code>, <code>}</code> or <code>:</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@BindToRegistry("name")</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">On a class, makes it a bean, named with the name when one is given. The bean is a singleton unless the class already has a scope or another bean declaration, such as <code>@Prototype</code>, which it keeps</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@Converter</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">On a class, registers its <code>@Converter</code> methods with Camel&#8217;s type converters. A converter method with <code>allowNull = true</code> can return <code>null</code> as its result.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>An interface whose calls send messages to an endpoint:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An interface</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">public interface OrderSender {
+
+    void send(String order);
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An interface</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">interface OrderSender {
+
+    fun send(order: String)
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An interface</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">interface OrderSender {
+
+    void send(String order)
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Producing messages</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.Produce;
+
+@Singleton
+public class Checkout {
+
+    @Produce("direct:orders") // <b class="conum">(1)</b>
+    OrderSender orders;
+
+    public void checkout(String item) {
+        orders.send(item); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Producing messages</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.Produce
+
+@Singleton
+class Checkout {
+
+    @field:Produce("direct:orders") // <b class="conum">(1)</b>
+    lateinit var orders: OrderSender
+
+    fun checkout(item: String) {
+        orders.send(item) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Producing messages</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.Produce
+
+@Singleton
+class Checkout {
+
+    @Produce('direct:orders') // <b class="conum">(1)</b>
+    OrderSender orders
+
+    void checkout(String item) {
+        orders.send(item) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td><code>@Produce</code> injects a proxy of <code>OrderSender</code> that sends to <code>direct:orders</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>Calling the proxy sends the order.</td>
+</tr>
+</table>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming messages</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.Consume;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+@Singleton
+public class OrderConsumer {
+
+    private final List&lt;Price&gt; received = new CopyOnWriteArrayList&lt;&gt;();
+
+    @Consume("direct:orders") // <b class="conum">(1)</b>
+    public void receive(Price price) { // <b class="conum">(2)</b>
+        received.add(price);
+    }
+
+    public List&lt;Price&gt; received() {
+        return received;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming messages</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.Consume
+import java.util.concurrent.CopyOnWriteArrayList
+
+@Singleton
+open class OrderConsumer {
+
+    val received = CopyOnWriteArrayList&lt;Price&gt;()
+
+    @Consume("direct:orders") // <b class="conum">(1)</b>
+    open fun receive(price: Price) { // <b class="conum">(2)</b>
+        received.add(price)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming messages</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.Consume
+
+import java.util.concurrent.CopyOnWriteArrayList
+
+@Singleton
+class OrderConsumer {
+
+    final List&lt;Price&gt; received = new CopyOnWriteArrayList&lt;&gt;()
+
+    @Consume('direct:orders') // <b class="conum">(1)</b>
+    void receive(Price price) { // <b class="conum">(2)</b>
+        received.add(price)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The method is subscribed to <code>direct:orders</code> when Camel starts. The bean must be a singleton.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>Camel converts the message body to the type of the parameter.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The processor generates a type converter loader for each <code>@Converter</code> class, in place of the loader that <code>camel-package-maven-plugin</code> generates for Maven builds:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type converter</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import org.apache.camel.Converter;
+
+@Converter // <b class="conum">(1)</b>
+public class PriceConverters {
+
+    @Converter
+    public Price toPrice(String value) { // <b class="conum">(2)</b>
+        String[] parts = value.split("=");
+        return new Price(parts[0], Integer.parseInt(parts[1]));
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type converter</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import org.apache.camel.Converter
+
+@Converter // <b class="conum">(1)</b>
+class PriceConverters {
+
+    @Converter
+    fun toPrice(value: String): Price { // <b class="conum">(2)</b>
+        val (item, amount) = value.split("=")
+        return Price(item, amount.toInt())
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type converter</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import org.apache.camel.Converter
+
+@Converter // <b class="conum">(1)</b>
+class PriceConverters {
+
+    @Converter
+    Price toPrice(String value) { // <b class="conum">(2)</b>
+        def (item, amount) = value.split('=')
+        new Price(item, amount as int)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>A class with converter methods.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>A converter method takes the value, and optionally the <code>Exchange</code>, and returns the converted value. In Kotlin, a converter whose <code>Exchange</code> parameter is not nullable is only used when there is an exchange: declare it <code>Exchange?</code> to convert without one.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Camel loads the converters before it configures the routes. Static converter methods need no instance. For instance methods, the loader creates the class with its public constructor without arguments, unless the class is a bean, for example a <code>@Singleton</code>: then the loader injects the bean, and it exists only when the bean does, so the requirements of the bean apply to the converters too. An instance that implements <code>CamelContextAware</code> gets the Camel context before its first conversion.</p>
+</div>
+<div class="paragraph">
+<p><code>@EndpointInject</code> also works in tests, for example to inject a <code>MockEndpoint</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A test</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.apache.camel.EndpointInject;
+import org.apache.camel.ProducerTemplate;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@MicronautTest
+class AnnotationsTest {
+
+    @EndpointInject("direct:orders") // <b class="conum">(1)</b>
+    ProducerTemplate orders;
+
+    @Inject
+    Checkout checkout;
+
+    @Inject
+    OrderConsumer consumer;
+
+    @Test
+    void ordersReachTheConsumer() {
+        checkout.checkout("book=40");
+        orders.sendBody("pen=2");
+
+        assertEquals(List.of(new Price("book", 40), new Price("pen", 2)), consumer.received());
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A test</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.EndpointInject
+import org.apache.camel.ProducerTemplate
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+@MicronautTest
+class AnnotationsTest {
+
+    @field:EndpointInject("direct:orders") // <b class="conum">(1)</b>
+    lateinit var orders: ProducerTemplate
+
+    @Inject
+    lateinit var checkout: Checkout
+
+    @Inject
+    lateinit var consumer: OrderConsumer
+
+    @Test
+    fun ordersReachTheConsumer() {
+        checkout.checkout("book=40")
+        orders.sendBody("pen=2")
+
+        assertEquals(listOf(Price("book", 40), Price("pen", 2)), consumer.received)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A test</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.EndpointInject
+import org.apache.camel.ProducerTemplate
+import spock.lang.Specification
+
+@MicronautTest
+class AnnotationsTest extends Specification {
+
+    @EndpointInject('direct:orders') // <b class="conum">(1)</b>
+    ProducerTemplate orders
+
+    @Inject
+    Checkout checkout
+
+    @Inject
+    OrderConsumer consumer
+
+    void 'orders reach the consumer'() {
+        when:
+        checkout.checkout('book=40')
+        orders.sendBody('pen=2')
+
+        then:
+        consumer.received == [new Price('book', 40), new Price('pen', 2)]
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>A template that sends to <code>direct:orders</code>.</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>@EndpointInject</code> and <code>@Produce</code> need the endpoint URI: resolving it from a property of the bean is not supported. <code>@BindToRegistry</code> is supported on classes only; declare other beans with a <code>@Factory</code>. <code>@EndpointInject</code> and <code>@Produce</code> cannot annotate record components, since Camel&#8217;s annotations do not apply to parameters: inject the record into a bean instead.
+</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+The processor generates a factory for the values that <code>@EndpointInject</code> and <code>@Produce</code> inject, next to the bean that uses them, so the injected types, and their type arguments, must be visible to it: they cannot be private, and in Kotlin they must be public. Each value is a bean of the injected type only, so a bean can inject both an <code>Endpoint</code> and a <code>MockEndpoint</code>, for example.
+</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+In Groovy, the annotation processor cannot generate code, so Camel applies its annotations to the beans that use them at runtime, by reflection, as in Spring Boot. Add <code>micronaut-camel-processor</code> to the <code>compileOnly</code> configuration, and <code>micronaut-camel-test</code> for the annotations of Spock specifications. Since Spock creates a specification instance per feature method, Camel applies the annotations to each instance before its feature, and the consumers and templates created for it are stopped after the feature, so the <code>@Consume</code> methods of the next instance receive the messages. Features that run at the same time keep their consumers and templates until they have all finished.
+</td>
+</tr>
+</table>
+</div>
+
+<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>7 Lifecycle</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/lifecycle.adoc"'>
@@ -1402,7 +1874,7 @@ These beans are looked up while the <code>CamelContext</code> is created, so the
 <p>An application that runs Camel without an HTTP server is kept running until it is stopped, as an HTTP server would be.</p>
 </div>
 
-<h1 id="testing"><a class="anchor" href="#testing"></a>7 Testing</h1>
+<h1 id="testing"><a class="anchor" href="#testing"></a>8 Testing</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/testing.adoc"'>
@@ -1596,7 +2068,7 @@ class MockGreetingsTest extends Specification {
 </tbody>
 </table>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>8 Repository</h1>
+<h1 id="repository"><a class="anchor" href="#repository"></a>9 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -1612,7 +2084,7 @@ class MockGreetingsTest extends Specification {
 <p><a href="https://github.com/micronaut-projects/micronaut-camel">https://github.com/micronaut-projects/micronaut-camel</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>9 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>10 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/releaseHistory.adoc"'>

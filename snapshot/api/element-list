@@ -1,5 +1,7 @@
 io.micronaut.camel.annotation
+io.micronaut.camel.convert
 io.micronaut.camel.info
+io.micronaut.camel.inject
 io.micronaut.camel.processor
 io.micronaut.camel.properties
 io.micronaut.camel.registry
