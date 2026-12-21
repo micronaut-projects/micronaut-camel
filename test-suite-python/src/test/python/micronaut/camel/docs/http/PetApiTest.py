@@ -1,0 +1,20 @@
+from typing import Annotated
+
+from jakarta.inject import Inject
+from micronaut.http.client import HttpClient
+from micronaut.http.client.annotation import Client
+from micronaut.test.extensions.junit5.annotation import MicronautTest
+from org.junit.jupiter.api import Test
+
+
+@MicronautTest(environments=["docs-openapi"])
+class PetApiTest:
+
+    client: Annotated[HttpClient, Inject, Client("/")]
+
+    @Test
+    def serves_the_open_api_document_below_the_context_path(self) -> None:
+        document = self.client.toBlocking().retrieve("/api/api-doc")
+
+        assert '"title" : "Pet API"' in document or '"title":"Pet API"' in document, document
+        assert "/pets" in document, document

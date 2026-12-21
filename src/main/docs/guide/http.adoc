@@ -12,7 +12,7 @@ The routes are served by any Micronaut HTTP server, including the servlet contai
 
 A route consumes the requests to a path with a `platform-http:` endpoint:
 
-snippet::io.micronaut.camel.docs.http.HelloRoutes[tags="routes", indent=0, title="A platform-http route", languages="java,kotlin,groovy"]
+snippet::io.micronaut.camel.docs.http.HelloRoutes[tags="routes", indent=0, title="A platform-http route"]
 
 <1> The route serves `GET` requests to `/hello/{name}`. Without `httpMethodRestrict`, it serves every method.
 <2> The `{name}` path parameter is a message header.
@@ -47,14 +47,16 @@ dependency:io.micronaut.camel:micronaut-camel-rest[]
 
 dependency:io.micronaut.camel:micronaut-camel-jackson[]
 
-snippet::io.micronaut.camel.docs.http.Book[tags="book", indent=0, title="A type exchanged as JSON", languages="java,kotlin,groovy"]
+snippet::io.micronaut.camel.docs.http.Book[tags="book", indent=0, title="A type exchanged as JSON"]
 
-snippet::io.micronaut.camel.docs.http.BookRoutes[tags="routes", indent=0, title="REST services", languages="java,kotlin,groovy"]
+snippet::io.micronaut.camel.docs.http.BookRoutes[tags="routes", indent=0, title="REST services"]
 
 <1> Bodies are bound to and from JSON.
 <2> A `POST` to `/books` receives a `Book`.
 <3> A `GET` to `/books/{isbn}` returns a `Book`. The `isbn` path parameter is a header.
 <4> The response status is `201 Created`.
+
+In Python, the type is an `@Introspected` dataclass: its generated Java class then has the constructor that Jackson binds the JSON to.
 
 The REST configuration is set with `restConfiguration()` in a route builder, or with the `camel.rest.*` options, for example `camel.rest.context-path` to serve every REST service below a path. Camel's https://camel.apache.org/components/next/rest-openapi-component.html[rest-openapi] component, which serves the operations of an OpenAPI contract, and the `apiContextPath` of the REST configuration, described below, also use the `platform-http` component.
 
@@ -64,14 +66,8 @@ With `camel-openapi-java`, Camel serves the OpenAPI document of the REST service
 
 dependency:org.apache.camel:camel-openapi-java[]
 
-[source,java]
-----
-restConfiguration()
-    .contextPath("/api")
-    .apiContextPath("/api-doc")              // <1>
-    .apiProperty("api.title", "Pet API")
-    .apiProperty("api.version", "1.0.0");
-----
+snippet::io.micronaut.camel.docs.http.PetApiRoutes[tags="api", indent=0, title="Serving the OpenAPI document", languages="java,python"]
+
 <1> The document is served at `/api/api-doc`.
 
 https://micronaut-projects.github.io/micronaut-openapi/latest/guide/[Micronaut OpenAPI] generates the OpenAPI document of the controllers at compile time, and the Swagger UI, Redoc, RapiDoc or Scalar views. The views can show Camel's document instead, with the `spec.url` option of the view. Add the annotation processor of Micronaut OpenAPI, and its annotations, which an `@OpenAPIDefinition` on a class of the application needs:
@@ -108,7 +104,7 @@ Camel routes and Micronaut routes share the server. A request goes to a Camel ro
 
 The requests to Camel routes go through the Micronaut server filters, so filters, such as those of Micronaut Security, apply to Camel routes as they apply to controllers:
 
-snippet::io.micronaut.camel.docs.http.ApiKeyFilter[tags="filter", indent=0, title="A filter in front of REST services", languages="java,kotlin,groovy"]
+snippet::io.micronaut.camel.docs.http.ApiKeyFilter[tags="filter", indent=0, title="A filter in front of REST services"]
 
 <1> The filter applies to the paths of the REST services.
 <2> A request without the API key is rejected before it reaches Camel.
@@ -117,6 +113,8 @@ snippet::io.micronaut.camel.docs.http.ApiKeyFilter[tags="filter", indent=0, titl
 The request body is read without blocking the event loop. Camel then processes the exchange on the executor named `blocking` (`TaskExecutors.BLOCKING`), so routes may block, and the request context is propagated: `ServerRequestContext.currentRequest()` returns the request in the route. When a route completes on a thread of its own, such as the event loop of an asynchronous component, the response is built on the `blocking` executor, with the request context.
 
 A CORS preflight request (an `OPTIONS` request with the `Origin` and `Access-Control-Request-Method` headers) to the path of a Camel route that does not serve `OPTIONS` receives a `200 OK` response whose `Allow` header lists the methods of the path, instead of `405 Method Not Allowed`. The CORS filter of Micronaut answers the preflight requests itself when `micronaut.server.cors` is enabled, from the routes of the Micronaut router, which do not include the Camel routes: it refuses the preflight requests to Camel routes with `403 Forbidden`, while it adds its headers to the other responses of the Camel routes. For Camel routes that cross-origin pages call with preflight requests, leave `micronaut.server.cors` disabled and enable CORS with the REST DSL (`restConfiguration().enableCORS(true)`), whose routes answer the preflight requests.
+
+NOTE: GraalPy does not run Python code on virtual threads, which the `blocking` executor uses when they are available. When routes call Python code, such as a Python processor, configure the executor with platform threads: `micronaut.executors.blocking.virtual: false`.
 
 Routes are registered when they start, and removed when they stop, so a stopped route no longer serves its path. A suspended route responds with `503 Service Unavailable`.
 
@@ -152,14 +150,8 @@ dependency:io.micronaut.servlet:micronaut-http-server-jetty[]
 
 The servlet serves the routes that consume from `servlet:` endpoints, below its mapping, `/camel/*` by default, next to the Micronaut servlet, which serves the controllers and the other paths:
 
-[source,java]
-----
-from("servlet:hello")                     // <1>
-    .setBody(simple("Hello ${header.name}"));
+snippet::io.micronaut.camel.docs.http.ServletRoutes[tags="routes", indent=0, title="Routes on the servlet component", languages="java,python"]
 
-restConfiguration().component("servlet"); // <2>
-rest("/orders").post().to("direct:order");
-----
 <1> The route serves `/camel/hello`.
 <2> The REST DSL uses the `servlet` component, so the REST services are served below `/camel` too. The `servlet` component is the default REST component when it is the only one on the classpath.
 
