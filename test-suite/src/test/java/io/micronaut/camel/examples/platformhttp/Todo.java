@@ -18,8 +18,8 @@ package io.micronaut.camel.examples.platformhttp;
 public class Todo {
     private long id;
     private String title;
-    private boolean completed;
-    private int order;
+    private Boolean completed;
+    private Integer order;
     private String url;
 
     public long getId() {
@@ -38,19 +38,22 @@ public class Todo {
         this.title = title;
     }
 
-    public boolean isCompleted() {
+    /**
+     * @return Whether the todo is completed, or {@code null} if an update does not say
+     */
+    public Boolean getCompleted() {
         return completed;
     }
 
-    public void setCompleted(boolean completed) {
+    public void setCompleted(Boolean completed) {
         this.completed = completed;
     }
 
-    public int getOrder() {
+    public Integer getOrder() {
         return order;
     }
 
-    public void setOrder(int order) {
+    public void setOrder(Integer order) {
         this.order = order;
     }
 

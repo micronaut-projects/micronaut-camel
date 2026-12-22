@@ -66,10 +66,13 @@ class CamelRouterTest {
             .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
         // the status the route advertises for an update, with the updated todo
         assertEquals(HttpStatus.OK, updated.status());
-        assertTrue(updated.body().isCompleted());
+        assertTrue(updated.body().getCompleted());
 
         Todo found = client.retrieve(HttpRequest.GET("/todos/1"), Todo.class);
         assertEquals("Done", found.getTitle());
+        // the fields the PATCH does not have are kept
+        assertEquals(1, found.getOrder());
+        assertEquals("", found.getUrl());
 
         assertEquals("1", client.retrieve(HttpRequest.DELETE("/todos")));
         // the bulk delete only removes the completed todo

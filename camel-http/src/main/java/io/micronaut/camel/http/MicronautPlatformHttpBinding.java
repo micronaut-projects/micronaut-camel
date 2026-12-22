@@ -266,7 +266,7 @@ final class MicronautPlatformHttpBinding {
             cookies.forEach(response::cookie);
         }
         if (body != null) {
-            writeBody(exchange, request, code, body, exception == null, response);
+            writeBody(exchange, request, code, body, exception == null, charset(contentType), response);
         }
         return response;
     }
@@ -301,9 +301,10 @@ final class MicronautPlatformHttpBinding {
      * Sets the body of the response, unless the response has none, such as for a {@code HEAD} request.
      *
      * @param streamable Whether an {@link InputStream} body may be streamed: not the stack trace of a failure
+     * @param charset    The charset of the response content type, if it has one, to encode a text body
      */
     private void writeBody(Exchange exchange, RequestData request, int code, Object body, boolean streamable,
-                           MutableHttpResponse<Object> response) throws IOException, NoTypeConversionAvailableException {
+                           @Nullable String charset, MutableHttpResponse<Object> response) throws IOException, NoTypeConversionAvailableException {
         if (!mayHaveBody(request.method(), code)) {
             if (body instanceof InputStream stream) {
                 IOHelper.close(stream);
@@ -314,7 +315,7 @@ final class MicronautPlatformHttpBinding {
             response.body(stream);
             return;
         }
-        byte[] bytes = toBytes(exchange, body);
+        byte[] bytes = toBytes(exchange, body, charset);
         if (bytes != null) {
             response.body(bytes);
         }
@@ -326,6 +327,21 @@ final class MicronautPlatformHttpBinding {
      * only: a route that returns the request body would otherwise answer with the type the caller
      * chose, such as {@code text/html}.
      */
+    /**
+     * @return The name of the charset of a content type, if it has a charset that Java supports
+     */
+    private static @Nullable String charset(@Nullable String contentType) {
+        if (contentType == null) {
+            return null;
+        }
+        try {
+            return MediaType.of(contentType).getCharset().map(Charset::name).orElse(null);
+        } catch (IllegalArgumentException _) {
+            // not a media type, or an unknown charset
+            return null;
+        }
+    }
+
     private static @Nullable String responseContentType(Message message, RequestData request) {
         Object value = message.getHeader(Exchange.CONTENT_TYPE);
         if (value == null || value == request.contentType()) {
@@ -407,7 +423,7 @@ final class MicronautPlatformHttpBinding {
         return set;
     }
 
-    private static byte @Nullable [] toBytes(Exchange exchange, @Nullable Object body)
+    private static byte @Nullable [] toBytes(Exchange exchange, @Nullable Object body, @Nullable String charset)
         throws IOException, NoTypeConversionAvailableException {
         if (body == null) {
             return null;
@@ -416,7 +432,8 @@ final class MicronautPlatformHttpBinding {
             return bytes;
         }
         if (body instanceof String string) {
-            return string.getBytes(ExchangeHelper.getCharsetName(exchange, true));
+            // the charset the response declares, else that of the exchange
+            return string.getBytes(charset != null ? charset : ExchangeHelper.getCharsetName(exchange, true));
         }
         if (body instanceof ByteBuffer buffer) {
             byte[] bytes = new byte[buffer.remaining()];

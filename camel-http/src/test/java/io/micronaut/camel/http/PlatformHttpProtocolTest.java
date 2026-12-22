@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -132,6 +133,15 @@ class PlatformHttpProtocolTest {
         RawHttp.Response typed = send(
             "POST /json-in HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}");
         assertEquals(200, typed.status());
+    }
+
+    @Test
+    void aTextBodyIsEncodedInTheCharsetOfTheResponse() {
+        // the request is in ISO-8859-1, the response the route sets in UTF-8
+        HttpResponse<byte[]> response = client().exchange(HttpRequest.POST("/charset-out", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain;charset=ISO-8859-1"), byte[].class);
+        assertEquals("text/plain;charset=UTF-8", response.header(HttpHeaders.CONTENT_TYPE));
+        assertArrayEquals("caf\u00e9".getBytes(StandardCharsets.UTF_8), response.body());
     }
 
     @Test
@@ -349,6 +359,10 @@ class PlatformHttpProtocolTest {
 
             from("platform-http:/json-in?httpMethodRestrict=POST&consumes=application/json")
                 .setBody(constant("ok"));
+
+            from("platform-http:/charset-out?httpMethodRestrict=POST")
+                .setHeader(Exchange.CONTENT_TYPE, constant("text/plain;charset=UTF-8"))
+                .setBody(constant("caf\u00e9"));
 
             from("platform-http:/json-or-any?produces=application/json,*/*")
                 .setBody(constant("any"));
