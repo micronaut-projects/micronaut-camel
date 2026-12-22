@@ -67,8 +67,6 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
         Comparator.comparing(MicronautPlatformHttpConsumer::getHttpPath, PlatformHttpPath.SPECIFICITY);
 
     private static final String WILDCARD = "*";
-    // the specificity of the parameters of a range stays below that of naming more of its type
-    private static final int SPECIFICITY_PER_LEVEL = 1000;
 
     private final Object lock = new Object();
     private volatile Routes routes = Routes.EMPTY;
@@ -185,11 +183,11 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      */
     static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
         MediaType closest = null;
-        int closestSpecificity = -1;
+        Specificity closestSpecificity = null;
         for (MediaType requested : accept) {
             if (inRange(produced, requested)) {
-                int specificity = specificity(requested);
-                if (specificity > closestSpecificity) {
+                Specificity specificity = Specificity.of(requested);
+                if (closestSpecificity == null || specificity.compareTo(closestSpecificity) > 0) {
                     closest = requested;
                     closestSpecificity = specificity;
                 }
@@ -209,10 +207,11 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
             return false;
         }
         boolean range = WILDCARD.equals(produced.getType()) || WILDCARD.equals(produced.getSubtype());
+        boolean textPlain = isTextPlain(produced) || isTextPlain(requested);
         Map<String, String> offered = parameters(produced);
         for (Map.Entry<String, String> parameter : parameters(requested).entrySet()) {
             String value = offered.get(parameter.getKey());
-            if (value == null ? !range : !sameValue(parameter.getKey(), value, parameter.getValue())) {
+            if (value == null ? !range : !sameValue(textPlain, parameter.getKey(), value, parameter.getValue())) {
                 return false;
             }
         }
@@ -221,10 +220,16 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
 
     /**
      * @return Whether two values of a parameter are the same: the names of charsets are case-insensitive (RFC 9110,
-     * section 8.3.2), while other values, such as the boundary of a multipart type, may be case-sensitive
+     * section 8.3.2), and so are the {@code format} and {@code delsp} values of {@code text/plain} (RFC 3676,
+     * section 4), while other values, such as the boundary of a multipart type, may be case-sensitive
      */
-    private static boolean sameValue(String name, String value, String other) {
-        return "charset".equals(name) ? value.equalsIgnoreCase(other) : value.equals(other);
+    private static boolean sameValue(boolean textPlain, String name, String value, String other) {
+        boolean caseInsensitive = "charset".equals(name) || textPlain && ("format".equals(name) || "delsp".equals(name));
+        return caseInsensitive ? value.equalsIgnoreCase(other) : value.equals(other);
+    }
+
+    private static boolean isTextPlain(MediaType type) {
+        return "text".equalsIgnoreCase(type.getType()) && "plain".equalsIgnoreCase(type.getSubtype());
     }
 
     /**
@@ -259,24 +264,6 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
             text.append(c);
         }
         return text.toString();
-    }
-
-    /**
-     * How specific a media range is: ranked by how much of the type it names, {@code *}{@code /*}, then a range of
-     * subtypes such as {@code text/*}, then a type, and at each of these by the number of its parameters, so that
-     * {@code text/*;format=fixed} is more specific than {@code text/*}, and {@code text/plain;format=flowed} than
-     * {@code text/plain}.
-     */
-    private static int specificity(MediaType range) {
-        int named;
-        if (WILDCARD.equals(range.getType())) {
-            named = 0;
-        } else if (WILDCARD.equals(range.getSubtype())) {
-            named = 1;
-        } else {
-            named = 2;
-        }
-        return named * SPECIFICITY_PER_LEVEL + Math.min(parameters(range).size(), SPECIFICITY_PER_LEVEL - 1);
     }
 
     /**
@@ -434,5 +421,35 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @param pathParameters The values of the placeholders of the consumer path
      */
     record Dispatch(MicronautPlatformHttpConsumer consumer, Map<String, String> pathParameters) {
+    }
+
+    /**
+     * How specific a media range is: ranked by how much of the type it names, {@code *}{@code /*}, then a range of
+     * subtypes such as {@code text/*}, then a type, and at each of these by the number of its parameters, so that
+     * {@code text/*;format=fixed} is more specific than {@code text/*}, and {@code text/plain;format=flowed} than
+     * {@code text/plain}.
+     *
+     * @param named          {@code 0} for {@code *}{@code /*}, {@code 1} for a range of subtypes, {@code 2} for a type
+     * @param parameterCount The number of parameters of the range
+     */
+    private record Specificity(int named, int parameterCount) implements Comparable<Specificity> {
+
+        static Specificity of(MediaType range) {
+            int named;
+            if (WILDCARD.equals(range.getType())) {
+                named = 0;
+            } else if (WILDCARD.equals(range.getSubtype())) {
+                named = 1;
+            } else {
+                named = 2;
+            }
+            return new Specificity(named, parameters(range).size());
+        }
+
+        @Override
+        public int compareTo(Specificity other) {
+            int byName = Integer.compare(named, other.named);
+            return byName == 0 ? Integer.compare(parameterCount, other.parameterCount) : byName;
+        }
     }
 }

@@ -162,6 +162,9 @@ class PlatformHttpProtocolTest {
         // the route produces text/plain;format=fixed
         assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
             HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=flowed")));
+        // the format of text/plain is case-insensitive (RFC 3676, section 4)
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=FIXED")));
         assertEquals("fixed", client().retrieve(
             HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain")));
         // a range with the parameters is more specific than the type without them
