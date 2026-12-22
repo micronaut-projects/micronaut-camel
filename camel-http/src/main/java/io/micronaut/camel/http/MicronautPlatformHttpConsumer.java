@@ -214,7 +214,7 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
 
     /**
      * @return The media types of an option, or an empty list for any type, also when the option lists
-     * {@code *}{@code /*}
+     * {@code *}{@code /*} without parameters: {@code *}{@code /*;charset=UTF-8} still restricts the charset
      */
     private static List<MediaType> mediaTypes(@Nullable String types) {
         if (types == null || types.isBlank()) {
@@ -225,7 +225,9 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
             .filter(t -> !t.isEmpty())
             .map(MediaType::of)
             .toList();
-        return list.stream().anyMatch(t -> MediaType.ALL_TYPE.getName().equals(t.getName())) ? List.of() : list;
+        return list.stream().anyMatch(t -> MediaType.ALL_TYPE.getName().equals(t.getName()) && t.getParametersMap().isEmpty())
+            ? List.of()
+            : list;
     }
 
     /**

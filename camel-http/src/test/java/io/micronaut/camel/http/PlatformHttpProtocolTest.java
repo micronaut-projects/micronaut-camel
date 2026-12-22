@@ -193,6 +193,26 @@ class PlatformHttpProtocolTest {
     }
 
     @Test
+    void anyTypeWithParametersStillRestrictsThem() {
+        // the route produces */*;charset=UTF-8
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/plain;charset=ISO-8859-1")));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/plain")));
+    }
+
+    @Test
+    void theParametersARouteConsumesMustBeThoseOfTheContent() {
+        // the route consumes text/plain;format=fixed
+        assertStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE, () -> client().retrieve(HttpRequest.POST("/fixed-in", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain;format=flowed")));
+        assertStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE, () -> client().retrieve(HttpRequest.POST("/fixed-in", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain")));
+        assertEquals("in", client().retrieve(HttpRequest.POST("/fixed-in", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain;format=Fixed;charset=UTF-8")));
+    }
+
+    @Test
     void parameterValuesAreComparedAsTheirParameterDefines() {
         // the route produces multipart/mixed;boundary=PartA: a boundary is case-sensitive, quoted or not
         assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
@@ -315,6 +335,12 @@ class PlatformHttpProtocolTest {
 
             from("platform-http:/utf8-text?produces=text/*;charset=UTF-8")
                 .setBody(constant("utf8"));
+
+            from("platform-http:/utf8-any?produces=*/*;charset=UTF-8")
+                .setBody(constant("utf8"));
+
+            from("platform-http:/fixed-in?httpMethodRestrict=POST&consumes=text/plain;format=fixed")
+                .setBody(constant("in"));
 
             from("platform-http:/parts?produces=multipart/mixed;boundary=PartA")
                 .setBody(constant("parts"));

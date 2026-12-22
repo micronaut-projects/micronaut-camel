@@ -344,7 +344,8 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
                 return !hasBody(request);
             }
             for (MediaType type : consumes) {
-                if (type.matches(contentType) || contentType.matches(type)) {
+                // the parameters that the route declares, such as a charset, must be those of the content
+                if (inRange(contentType, type)) {
                     return true;
                 }
             }
