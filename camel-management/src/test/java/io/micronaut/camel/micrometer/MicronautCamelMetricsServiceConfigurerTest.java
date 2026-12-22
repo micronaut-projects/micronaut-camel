@@ -29,6 +29,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MicronautCamelMetricsServiceConfigurerTest {
@@ -73,5 +74,23 @@ class MicronautCamelMetricsServiceConfigurerTest {
         assertEquals(boolean.class, configurer.getOptionType("enable-message-history", true));
         assertEquals(true, configurer.getOptionValue(metrics, "EnableRoutePolicy", true));
         assertEquals("all", configurer.getOptionValue(metrics, "routePolicyLevel", false));
+    }
+
+    @Test
+    void aNameInAnotherCaseOnlyMatchesWhenTheCaseIsIgnored() throws Exception {
+        MicronautCamelMetricsServiceConfigurer configurer = new MicronautCamelMetricsServiceConfigurer();
+        MicronautCamelMetricsService metrics = new MicronautCamelMetricsService(SimpleMeterRegistry::new);
+        String name = "rOuTePoLiCyLeVeL";
+        try (CamelContext context = new DefaultCamelContext()) {
+            assertFalse(configurer.configure(context, metrics, name, "route", false));
+            assertEquals("all", metrics.getRoutePolicyLevel());
+            assertNull(configurer.getOptionType(name, false));
+            assertNull(configurer.getOptionValue(metrics, name, false));
+
+            assertTrue(configurer.configure(context, metrics, name, "route", true));
+            assertEquals("route", metrics.getRoutePolicyLevel());
+            assertEquals(String.class, configurer.getOptionType(name, true));
+            assertEquals("route", configurer.getOptionValue(metrics, name, true));
+        }
     }
 }

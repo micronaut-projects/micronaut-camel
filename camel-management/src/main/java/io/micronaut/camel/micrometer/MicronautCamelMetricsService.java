@@ -47,6 +47,7 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * The Camel metrics service that camel-main enables with {@code camel.metrics.enabled=true}, recording
@@ -280,8 +281,8 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
     /**
      * Sets {@code camel.metrics.clear-on-reload}.
      *
-     * @param clearOnReload Whether to remove the message history meters of the reloaded routes, and of the
-     *                      routes the reload removed, when routes are reloaded
+     * @param clearOnReload Whether to remove the message history meters of the reloaded routes when routes are
+     *                      reloaded, and of the removed routes
      */
     public void setClearOnReload(boolean clearOnReload) {
         this.clearOnReload = clearOnReload;
@@ -478,8 +479,9 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
     }
 
     /**
-     * Removes the message history meters of the reloaded routes, and of the routes the reload removed, when
-     * Camel reloads routes, so that the timers of nodes that no longer exist do not remain. The message history
+     * Removes the message history meters of the reloaded routes when Camel reloads routes, and of a route when it
+     * is removed, also by a reload that removes every route, so that the timers of nodes that no longer exist do
+     * not remain. The message history
      * registers its timers with each exchange, so they are registered again with the nodes of the new routes.
      *
      * <p>The other route meters are left as they are. The route policy removes the meters of a route when the
@@ -506,12 +508,16 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
 
         @Override
         public boolean isEnabled(CamelEvent event) {
-            return event instanceof CamelEvent.RouteReloadedEvent;
+            return event instanceof CamelEvent.RouteReloadedEvent || event instanceof CamelEvent.RouteRemovedEvent;
         }
 
         @Override
         public void notify(CamelEvent event) {
-            if (event instanceof CamelEvent.RouteReloadedEvent reloaded) {
+            if (event instanceof CamelEvent.RouteRemovedEvent removed) {
+                // a reload that removes every route has no reloaded route to notify
+                String routeId = removed.getRoute().getRouteId();
+                remove(id -> routeId.equals(id.getTag(MicrometerConstants.ROUTE_ID_TAG)) && isOfThisContext(id));
+            } else if (event instanceof CamelEvent.RouteReloadedEvent reloaded) {
                 if (reloaded.getRoute() != null) {
                     reloadedRouteIds.add(reloaded.getRoute().getRouteId());
                 }
@@ -519,19 +525,30 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
                     // each reloaded route has its event, and the last one ends the reload
                     Set<String> routeIds = Set.copyOf(reloadedRouteIds);
                     reloadedRouteIds.clear();
-                    List<Meter> meters = registry.getMeters().stream()
-                        .filter(meter -> isClearedMeter(meter.getId(), routeIds))
-                        .toList();
-                    meters.forEach(registry::remove);
+                    remove(id -> isClearedMeter(id, routeIds));
                 }
             }
+        }
+
+        /**
+         * Removes the message history meters of the Camel context that a predicate selects.
+         */
+        private void remove(Predicate<Meter.Id> selected) {
+            List<Meter> meters = registry.getMeters().stream()
+                .filter(meter -> MicrometerMessageHistoryNamingStrategy.MESSAGE_HISTORIES.test(meter.getId()))
+                .filter(meter -> selected.test(meter.getId()))
+                .toList();
+            meters.forEach(registry::remove);
+        }
+
+        private boolean isOfThisContext(Meter.Id id) {
+            return camelContext.getName().equals(id.getTag(MicrometerConstants.CAMEL_CONTEXT_TAG));
         }
 
         private boolean isClearedMeter(Meter.Id id, Set<String> reloadedRoutes) {
             String routeId = id.getTag(MicrometerConstants.ROUTE_ID_TAG);
             return routeId != null
-                && MicrometerMessageHistoryNamingStrategy.MESSAGE_HISTORIES.test(id)
-                && camelContext.getName().equals(id.getTag(MicrometerConstants.CAMEL_CONTEXT_TAG))
+                && isOfThisContext(id)
                 && (reloadedRoutes.contains(routeId) || camelContext.getRoute(routeId) == null);
         }
     }
