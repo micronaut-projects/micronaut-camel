@@ -22,13 +22,17 @@ import jakarta.inject.Singleton;
 import org.apache.camel.component.hashicorp.vault.HashicorpVaultComponent;
 import org.apache.camel.main.BaseMainSupport;
 import org.apache.camel.main.HashicorpVaultConfigurationProperties;
+import org.apache.camel.main.MainConfigurationProperties;
 import org.apache.camel.main.MainListenerSupport;
+import org.apache.camel.main.VaultConfigurationProperties;
 import org.apache.camel.spi.PropertiesComponent;
 import org.apache.camel.vault.HashicorpVaultConfiguration;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -43,14 +47,14 @@ import java.util.Objects;
  * the listener cannot see them in the main configuration. It reads them from the sources that camel-main
  * binds them from instead, the Micronaut environment and Camel's properties: when any option that selects
  * the Vault server ({@code host}, {@code port}, {@code scheme}, {@code cloud} or {@code namespace}) is set,
- * Camel talks to a server of its own and the listener copies nothing, so that the token of the Micronaut
- * Vault client is never sent to another server. It also copies nothing when any of these options is set in
- * code before Camel is configured.</p>
+ * Camel talks to a server of its own and the listener copies nothing. It also copies nothing when any of
+ * these options is set in code before Camel is configured.</p>
  *
- * <p>The listener gives the options to camel-main as initial properties, which it binds with the others once
- * every listener has configured Camel, so that the server and the token stay together whatever the order of
- * the listeners. A listener that selects another server once Camel is configured gets no token: the token is
- * removed before the routes start.</p>
+ * <p>Otherwise it selects the server of the Micronaut Vault client, and Camel reads the token of the client
+ * only while its options still select that server, whenever it reads it: a server that a listener or an
+ * option selects later, in any order and at any stage of the startup, never gets the token, and keeps
+ * the precedence that Camel gives it. A token set for Camel itself takes precedence over the one of the
+ * client.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -74,8 +78,6 @@ final class HashicorpVaultBridge extends MainListenerSupport {
     private static final int HTTP_PORT = 80;
 
     private final Environment environment;
-    // the server that the token of the Micronaut Vault client was given to Camel for, if it was
-    private volatile @Nullable Server bridged;
 
     HashicorpVaultBridge(Environment environment) {
         this.environment = environment;
@@ -104,52 +106,46 @@ final class HashicorpVaultBridge extends MainListenerSupport {
         }
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : null;
         int port = port(uri.getPort(), scheme);
-        String token = hashicorp.getToken() == null && properties.resolveProperty(CAMEL_PREFIX + "token").isEmpty()
-            ? environment.getProperty(TOKEN, String.class).orElse(null)
-            : null;
-        // camel-main binds these with the other camel.vault.hashicorp options, after every listener has configured
-        // Camel, and before any option can resolve a secret: the server that a listener selects in code meanwhile
-        // is replaced together with the token, rather than getting the token
-        main.addInitialProperty(CAMEL_PREFIX + "host", host);
+        String token = environment.getProperty(TOKEN, String.class).orElse(null);
+        Server server = new Server(host, scheme, port != -1 ? String.valueOf(port) : null);
+        HashicorpVaultConfigurationProperties bridged = token != null ? bridge(main.configure(), hashicorp, server, token) : hashicorp;
+        if (bridged == null) {
+            return;
+        }
+        bridged.setHost(host);
         if (scheme != null) {
-            main.addInitialProperty(CAMEL_PREFIX + "scheme", scheme);
+            bridged.setScheme(scheme);
         }
-        if (port != -1) {
-            main.addInitialProperty(CAMEL_PREFIX + "port", String.valueOf(port));
+        if (server.port() != null) {
+            bridged.setPort(server.port());
         }
-        if (token != null) {
-            main.addInitialProperty(CAMEL_PREFIX + "token", token);
-            bridged = new Server(host, scheme, port != -1 ? String.valueOf(port) : null, token);
-        }
-    }
-
-    @Override
-    public void afterConfigure(BaseMainSupport main) {
-        keepTokenWithItsServer(main);
-    }
-
-    @Override
-    public void beforeStart(BaseMainSupport main) {
-        keepTokenWithItsServer(main);
     }
 
     /**
-     * Removes the token of the Micronaut Vault client from Camel's HashiCorp Vault options if a listener has
-     * selected another server since Camel bound them, before the routes start and resolve their secrets.
+     * Replaces the HashiCorp Vault options of camel-main with ones that give Camel the token of the Micronaut
+     * Vault client while they select its server, keeping the options already set.
      *
-     * @param main The Camel main
+     * @param main      The main configuration
+     * @param hashicorp The HashiCorp Vault options of camel-main
+     * @param server    The server of the Micronaut Vault client
+     * @param token     The token of the Micronaut Vault client
+     * @return The options that replace them, or {@code null} if camel-main does not let them be replaced
      */
-    private void keepTokenWithItsServer(BaseMainSupport main) {
-        Server server = bridged;
-        if (server == null) {
-            return;
+    private static @Nullable HashicorpVaultConfigurationProperties bridge(MainConfigurationProperties main,
+                                                                           HashicorpVaultConfigurationProperties hashicorp,
+                                                                           Server server, String token) {
+        VarHandle field = BridgedOptions.FIELD;
+        if (field == null) {
+            LOG.warn("camel-main does not let the HashiCorp Vault options be replaced: Camel's HashiCorp Vault support does not use the Micronaut Vault client configuration");
+            return null;
         }
-        HashicorpVaultConfiguration hashicorp = main.getCamelContext().getVaultConfiguration().hashicorp();
-        if (server.token().equals(hashicorp.getToken()) && !server.isSelectedBy(hashicorp)) {
-            LOG.warn("Another HashiCorp Vault server was selected after Camel was configured: Camel does not get the token of the Micronaut Vault client");
-            hashicorp.setToken(null);
-            bridged = null;
-        }
+        BridgedOptions bridged = new BridgedOptions(main, server, token);
+        bridged.setToken(hashicorp.getToken());
+        bridged.setRefreshEnabled(hashicorp.isRefreshEnabled());
+        bridged.setRefreshPeriod(hashicorp.getRefreshPeriod());
+        bridged.setSecrets(hashicorp.getSecrets());
+        field.set(main.vault(), bridged);
+        return bridged;
     }
 
     /**
@@ -158,7 +154,7 @@ final class HashicorpVaultBridge extends MainListenerSupport {
      * a scheme, port, namespace or HCP Cloud set without a host would otherwise apply to the server of
      * the Micronaut Vault client, which would get its token over a connection it did not configure
      */
-    static boolean selectsServer(HashicorpVaultConfigurationProperties hashicorp) {
+    static boolean selectsServer(HashicorpVaultConfiguration hashicorp) {
         return hashicorp.getHost() != null
             || hashicorp.getPort() != null
             || hashicorp.getScheme() != null
@@ -188,18 +184,17 @@ final class HashicorpVaultBridge extends MainListenerSupport {
     }
 
     /**
-     * A Vault server that Camel got the token of the Micronaut Vault client for.
+     * The server of the Micronaut Vault client.
      *
      * @param host   The host
      * @param scheme The scheme, if any
      * @param port   The port, if any
-     * @param token  The token
      */
-    private record Server(String host, @Nullable String scheme, @Nullable String port, String token) {
+    record Server(String host, @Nullable String scheme, @Nullable String port) {
 
         /**
          * @param hashicorp The HashiCorp Vault options of Camel
-         * @return Whether they still select this server
+         * @return Whether they select this server
          */
         boolean isSelectedBy(HashicorpVaultConfiguration hashicorp) {
             return host.equals(hashicorp.getHost())
@@ -207,6 +202,44 @@ final class HashicorpVaultBridge extends MainListenerSupport {
                 && Objects.equals(port, hashicorp.getPort())
                 && hashicorp.getNamespace() == null
                 && !hashicorp.isCloud();
+        }
+    }
+
+    /**
+     * The HashiCorp Vault options of camel-main, whose token is the one of the Micronaut Vault client while they
+     * select its server, unless a token is set for Camel itself. Camel reads the token whenever it talks to the
+     * server, so the check applies to the options as they are then.
+     */
+    static final class BridgedOptions extends HashicorpVaultConfigurationProperties {
+
+        // the field of camel-main's vault options that holds the HashiCorp Vault options, which it has no setter for
+        static final @Nullable VarHandle FIELD = field();
+
+        private final Server server;
+        private final String clientToken;
+
+        BridgedOptions(MainConfigurationProperties parent, Server server, String clientToken) {
+            super(parent);
+            this.server = server;
+            this.clientToken = clientToken;
+        }
+
+        @Override
+        public @Nullable String getToken() {
+            String token = super.getToken();
+            if (token != null) {
+                return token;
+            }
+            return server.isSelectedBy(this) ? clientToken : null;
+        }
+
+        private static @Nullable VarHandle field() {
+            try {
+                return MethodHandles.privateLookupIn(VaultConfigurationProperties.class, MethodHandles.lookup())
+                    .findVarHandle(VaultConfigurationProperties.class, "hashicorp", HashicorpVaultConfigurationProperties.class);
+            } catch (ReflectiveOperationException | SecurityException e) {
+                return null;
+            }
         }
     }
 }
