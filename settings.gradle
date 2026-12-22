@@ -29,6 +29,7 @@ include 'camel-bom'
 include 'camel-components'
 include 'camel-core'
 include 'camel-http'
+include 'camel-management'
 include 'camel-processor'
 include 'camel-test'
 
@@ -46,4 +47,6 @@ micronautBuild {
     importMicronautCatalog("micronaut-cache")
     importMicronautCatalog("micronaut-serde")
     importMicronautCatalog("micronaut-security")
+    importMicronautCatalog("micronaut-micrometer")
+    importMicronautCatalog("micronaut-tracing")
 }
