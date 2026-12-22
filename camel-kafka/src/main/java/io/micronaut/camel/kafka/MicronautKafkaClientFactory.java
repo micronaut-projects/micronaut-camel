@@ -22,6 +22,7 @@ import org.apache.camel.component.kafka.KafkaConfiguration;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.producer.Producer;
+import org.apache.kafka.common.config.SaslConfigs;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -70,22 +71,33 @@ public final class MicronautKafkaClientFactory extends DefaultKafkaClientFactory
         "sasl.kerberos.principal.to.local.rules", "kerberosPrincipalToLocalRules"
     );
     private static final String ADDITIONAL_PROPERTIES = "additionalProperties.";
+    /**
+     * The client properties that Camel derives from the {@code saslAuthType} option.
+     */
+    private static final Set<String> SASL_AUTH_TYPE_PROPERTIES = Set.of(
+        CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, SaslConfigs.SASL_MECHANISM, SaslConfigs.SASL_JAAS_CONFIG);
+    private static final String SASL_AUTH_TYPE = "saslAuthType";
 
     private final Set<String> bootstrapServers;
     private final Properties clientProperties;
     private final Set<String> setByCamel;
+    private final KafkaConfiguration componentConfiguration;
     private final Properties producerDefaults;
     private final Properties consumerDefaults;
 
     /**
      * @param bootstrapServers The bootstrap servers of Micronaut Kafka
      * @param clientProperties The client properties of Micronaut Kafka
-     * @param setByCamel       The client properties whose Camel option is set
+     * @param setByCamel             The client properties whose Camel option is set
+     * @param componentConfiguration The configuration of the component, whose additional properties and
+     *                               authentication type are read when a client is created, once Camel has set them
      */
-    MicronautKafkaClientFactory(String bootstrapServers, Properties clientProperties, Set<String> setByCamel) {
+    MicronautKafkaClientFactory(String bootstrapServers, Properties clientProperties, Set<String> setByCamel,
+                                KafkaConfiguration componentConfiguration) {
         this.bootstrapServers = servers(bootstrapServers);
         this.clientProperties = clientProperties;
         this.setByCamel = Set.copyOf(setByCamel);
+        this.componentConfiguration = componentConfiguration;
         KafkaConfiguration defaults = new KafkaConfiguration();
         this.producerDefaults = defaults.createProducerProperties();
         this.consumerDefaults = defaults.createConsumerProperties();
@@ -117,13 +129,16 @@ public final class MicronautKafkaClientFactory extends DefaultKafkaClientFactory
     MicronautKafkaClientFactory withEndpointOptions(Collection<String> options) {
         Set<String> normalized = options.stream().map(MicronautKafkaClientFactory::normalize).collect(Collectors.toSet());
         Set<String> set = new HashSet<>(setByCamel);
+        if (normalized.contains(normalize(SASL_AUTH_TYPE))) {
+            set.addAll(SASL_AUTH_TYPE_PROPERTIES);
+        }
         for (String key : clientProperties.stringPropertyNames()) {
             if (options.contains(ADDITIONAL_PROPERTIES + key)
                 || Arrays.stream(camelOptions(key)).map(MicronautKafkaClientFactory::normalize).anyMatch(normalized::contains)) {
                 set.add(key);
             }
         }
-        return set.equals(setByCamel) ? this : new MicronautKafkaClientFactory(String.join(",", bootstrapServers), clientProperties, set);
+        return set.equals(setByCamel) ? this : new MicronautKafkaClientFactory(String.join(",", bootstrapServers), clientProperties, set, componentConfiguration);
     }
 
     /**
@@ -182,8 +197,25 @@ public final class MicronautKafkaClientFactory extends DefaultKafkaClientFactory
 
     private boolean replacesDefault(String key, Object camelValue, Properties camelDefaults) {
         return isSecurityProperty(key)
-            && !setByCamel.contains(key)
+            && !isSetByCamel(key)
             && Objects.equals(String.valueOf(camelValue), String.valueOf(camelDefaults.get(key)));
+    }
+
+    /**
+     * @return Whether a Camel option of the component or of the endpoint sets the client property: an option of
+     * its own, an entry of the additional properties of the component, however they are set, or the
+     * authentication type, from which Camel derives the security protocol, the SASL mechanism and the JAAS
+     * configuration
+     */
+    private boolean isSetByCamel(String key) {
+        if (setByCamel.contains(key)) {
+            return true;
+        }
+        Map<String, Object> additionalProperties = componentConfiguration.getAdditionalProperties();
+        if (additionalProperties != null && additionalProperties.containsKey(key)) {
+            return true;
+        }
+        return componentConfiguration.getSaslAuthType() != null && SASL_AUTH_TYPE_PROPERTIES.contains(key);
     }
 
     private static boolean isSecurityProperty(String key) {

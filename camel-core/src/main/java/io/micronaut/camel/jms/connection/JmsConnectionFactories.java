@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.micronaut.camel.jms;
+package io.micronaut.camel.jms.connection;
 
 import io.micronaut.camel.BeanProviders;
 import io.micronaut.context.BeanContext;
@@ -38,6 +38,9 @@ import org.jspecify.annotations.Nullable;
  * connections and fails when it is exhausted. {@code micronaut.camel.jms.pooled=true} selects the
  * pool instead, and {@code micronaut.camel.jms.connection-factory} selects a broker by name when
  * there are several.</p>
+ *
+ * <p>The JMS, Simple JMS and AMQP integrations share it, so it is part of micronaut-camel-core:
+ * micronaut-camel-sjms then needs neither camel-jms nor Spring JMS.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0

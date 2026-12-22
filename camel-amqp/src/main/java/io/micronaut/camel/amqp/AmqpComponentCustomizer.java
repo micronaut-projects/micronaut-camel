@@ -15,7 +15,7 @@
  */
 package io.micronaut.camel.amqp;
 
-import io.micronaut.camel.jms.JmsConnectionFactories;
+import io.micronaut.camel.jms.connection.JmsConnectionFactories;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelAmqp;
 import io.micronaut.context.annotation.Requires;
@@ -33,7 +33,8 @@ import org.apache.qpid.jms.JmsConnectionFactory;
  * JMS {@link JmsConnectionFactory}, when the application also has the connection factories of
  * Micronaut JMS and so Camel cannot autowire one. It does nothing when
  * {@code camel.component.amqp.connection-factory} or one of the options from which the component
- * creates its own connection factory, such as {@code host} or {@code broker-url}, is set.
+ * creates its own connection factory, such as {@code host} or {@code broker-url}, is set, with
+ * {@code camel.component.amqp.*} or on the component itself.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -63,8 +64,9 @@ final class AmqpComponentCustomizer implements ComponentCustomizer {
 
     @Override
     public void configure(String name, Component target) {
-        JmsConfiguration configuration = ((AMQPComponent) target).getConfiguration();
-        if (configuration.getConnectionFactory() == null
+        AMQPComponent component = (AMQPComponent) target;
+        JmsConfiguration configuration = component.getConfiguration();
+        if (configuration.getConnectionFactory() == null && !hasConnectionOptions(component)
             && !CamelComponentOptions.isSet(environment, name, "connectionFactory", "brokerUrl", "host", "port",
             "username", "password", "useSsl", "useTopicPrefix")) {
             JmsConnectionFactory connectionFactory = connectionFactories.select(JmsConnectionFactory.class);
@@ -72,5 +74,19 @@ final class AmqpComponentCustomizer implements ComponentCustomizer {
                 configuration.setConnectionFactory(connectionFactory);
             }
         }
+    }
+
+    /**
+     * @return Whether the component has the options from which it creates its own connection factory, when
+     * it is initialized, as a component declared with {@code camel.beans.*} or created in code may have
+     */
+    private static boolean hasConnectionOptions(AMQPComponent component) {
+        return component.getBrokerUrl() != null
+            || component.getHost() != null
+            || component.getPort() != null
+            || component.getUsername() != null
+            || component.getPassword() != null
+            || component.getUseSsl() != null
+            || component.getUseTopicPrefix() != null;
     }
 }

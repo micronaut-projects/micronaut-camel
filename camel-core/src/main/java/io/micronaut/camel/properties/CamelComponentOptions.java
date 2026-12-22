@@ -26,7 +26,8 @@ import io.micronaut.core.value.PropertyResolver;
  * <p>Many components keep their options in a configuration object, which camel-main also configures
  * with {@code camel.component.<name>.configuration.<option>}, or replaces as a whole with
  * {@code camel.component.<name>.configuration} (a bean reference such as {@code #bean:name}). Both
- * count as setting the option.</p>
+ * count as setting the option. The entries of a map or {@code Properties} option, such as
+ * {@code camel.component.paho-mqtt5.ssl-client-props.com.ibm.ssl.protocol}, count as setting it too.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -61,7 +62,12 @@ public final class CamelComponentOptions {
     }
 
     private static boolean isSet(PropertyResolver resolver, String prefix, String option) {
-        return resolver.containsProperty(prefix + NameUtils.hyphenate(option)) || resolver.containsProperty(prefix + option);
+        String hyphenated = prefix + NameUtils.hyphenate(option);
+        String camelCase = prefix + option;
+        // the entries of a map or Properties option, such as ssl-client-props.com.ibm.ssl.protocol in a flat
+        // property source, are properties under the option rather than the option itself
+        return resolver.containsProperty(hyphenated) || resolver.containsProperty(camelCase)
+            || resolver.containsProperties(hyphenated) || resolver.containsProperties(camelCase);
     }
 
     private static boolean isConfigurationObjectSet(PropertyResolver resolver, String name) {

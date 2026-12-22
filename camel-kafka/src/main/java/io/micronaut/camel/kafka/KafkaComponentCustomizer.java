@@ -105,7 +105,7 @@ final class KafkaComponentCustomizer implements ComponentCustomizer {
             && !CamelComponentOptions.isSet(environment, name, "kafkaClientFactory")
             && (camelContext == null || camelContext.getRegistry().findByType(KafkaClientFactory.class).isEmpty())) {
             Properties clientProperties = MicronautKafkaClientFactory.clientProperties(kafkaConfiguration);
-            component.setKafkaClientFactory(new MicronautKafkaClientFactory(servers, clientProperties, setByCamel(name, clientProperties)));
+            component.setKafkaClientFactory(new MicronautKafkaClientFactory(servers, clientProperties, setByCamel(name, clientProperties), configuration));
             if (camelContext != null && contexts.add(camelContext)) {
                 camelContext.getCamelContextExtension().registerEndpointCallback(KafkaComponentCustomizer::endpointFactory);
             }
@@ -123,15 +123,13 @@ final class KafkaComponentCustomizer implements ComponentCustomizer {
     /**
      * @param component        The name of the component
      * @param clientProperties The client properties of Micronaut Kafka
-     * @return The client properties whose Camel option is set with {@code camel.component.<name>.*}
+     * @return The client properties whose Camel option is set with {@code camel.component.<name>.*}; the factory
+     * reads the additional properties and the authentication type of the component itself
      */
     private Set<String> setByCamel(String component, Properties clientProperties) {
         Set<String> set = new HashSet<>();
-        String additional = "camel.component." + component + ".additional-properties";
         for (String key : clientProperties.stringPropertyNames()) {
-            if (CamelComponentOptions.isSet(environment, component, MicronautKafkaClientFactory.camelOptions(key))
-                || environment.containsProperty(additional + '.' + key)
-                || environment.containsProperty(additional + '[' + key + ']')) {
+            if (CamelComponentOptions.isSet(environment, component, MicronautKafkaClientFactory.camelOptions(key))) {
                 set.add(key);
             }
         }

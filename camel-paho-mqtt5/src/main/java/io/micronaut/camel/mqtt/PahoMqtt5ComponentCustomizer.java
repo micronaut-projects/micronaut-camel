@@ -32,12 +32,17 @@ import org.apache.camel.component.paho.mqtt5.PahoMqtt5Constants;
 import org.apache.camel.component.paho.mqtt5.PahoMqtt5Endpoint;
 import org.apache.camel.spi.ComponentCustomizer;
 import org.apache.camel.util.URISupport;
+import org.jspecify.annotations.Nullable;
 
 import java.net.URISyntaxException;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Connects the Camel Paho MQTT 5 (camel-paho-mqtt5) components to the server of Micronaut MQTT: a
@@ -60,6 +65,8 @@ import java.util.WeakHashMap;
 @Requires(property = MqttClientSettings.SERVER_URI)
 @Requires(property = MqttClientSettings.ENABLED, notEquals = StringUtils.FALSE)
 final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
+
+    private static final String SSL_CLIENT_PROPS = "sslClientProps";
 
     private final Environment environment;
     private final BeanContext beanContext;
@@ -96,7 +103,8 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
             && MqttClientSettings.apply(environment, "mqtt.client.password", configuration::setPassword);
         MqttSslSettings.Ssl ssl = BeanProviders.findSingle(beanContext, MqttSslSettings.class).map(MqttSslSettings::get).orElse(null);
         boolean socketFactory = false;
-        boolean sslProperties = false;
+        Properties sslProperties = null;
+        Properties sslDefaults = new Properties();
         boolean hostnameVerifier = false;
         if (ssl != null) {
             if (ssl.socketFactory() != null && configuration.getSocketFactory() == null
@@ -105,9 +113,12 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
                 socketFactory = true;
             }
             if (ssl.properties() != null && configuration.getSslClientProps() == null
-                && !CamelComponentOptions.isSet(environment, name, "sslClientProps")) {
-                configuration.setSslClientProps(ssl.properties());
-                sslProperties = true;
+                && !CamelComponentOptions.isSet(environment, name, SSL_CLIENT_PROPS)) {
+                // a copy, as the endpoints share the component's, and Camel adds the entries an endpoint sets to them
+                sslDefaults.putAll(ssl.properties());
+                sslProperties = new Properties();
+                sslProperties.putAll(sslDefaults);
+                configuration.setSslClientProps(sslProperties);
             }
             if (ssl.hostnameVerifier() != null && configuration.getSslHostnameVerifier() == null
                 && !CamelComponentOptions.isSet(environment, name, "sslHostnameVerifier")) {
@@ -115,7 +126,7 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
                 hostnameVerifier = true;
             }
         }
-        applied.put(component, new Applied(serverUri, userName, password, socketFactory, sslProperties, hostnameVerifier));
+        applied.put(component, new Applied(serverUri, userName, password, socketFactory, sslProperties, sslDefaults, hostnameVerifier));
         CamelContext camelContext = component.getCamelContext();
         if (camelContext != null && contexts.add(camelContext)) {
             camelContext.getCamelContextExtension().registerEndpointCallback(this::isolate);
@@ -123,34 +134,73 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
     }
 
     /**
-     * Removes the credentials and SSL settings of Micronaut's server, which an endpoint has from its
-     * component, from an endpoint that connects to another server.
+     * Keeps the SSL properties that the component shares with its endpoints to the settings of Micronaut's
+     * server, and removes the credentials and SSL settings of Micronaut's server, which an endpoint has from
+     * its component, from an endpoint that connects to another server.
      */
     private Endpoint isolate(String uri, Endpoint endpoint) {
         if (endpoint instanceof PahoMqtt5Endpoint mqttEndpoint
             && mqttEndpoint.getComponent() instanceof PahoMqtt5Component component) {
             Applied settings = applied.get(component);
-            PahoMqtt5Configuration configuration = mqttEndpoint.getConfiguration();
-            if (settings != null && connectsElsewhere(component, configuration, mqttEndpoint, settings.brokerUrl())) {
-                Set<String> options = options(uri);
-                if (settings.userName() && !options.contains("userName")) {
-                    configuration.setUserName(null);
+            if (settings != null) {
+                PahoMqtt5Configuration configuration = mqttEndpoint.getConfiguration();
+                Set<String> query = query(uri);
+                boolean elsewhere = connectsElsewhere(component, configuration, mqttEndpoint, settings.brokerUrl());
+                if (settings.sslProperties() != null) {
+                    separateSslEntries(configuration, settings, query, elsewhere);
                 }
-                if (settings.password() && !options.contains("password")) {
-                    configuration.setPassword(null);
-                }
-                if (settings.socketFactory() && !options.contains("socketFactory")) {
-                    configuration.setSocketFactory(null);
-                }
-                if (settings.sslProperties() && !options.contains("sslClientProps")) {
-                    configuration.setSslClientProps(null);
-                }
-                if (settings.hostnameVerifier() && !options.contains("sslHostnameVerifier")) {
-                    configuration.setSslHostnameVerifier(null);
+                if (elsewhere) {
+                    removeServerSettings(configuration, settings, query.stream().map(PahoMqtt5ComponentCustomizer::normalize).collect(Collectors.toSet()));
                 }
             }
         }
         return endpoint;
+    }
+
+    /**
+     * An endpoint shares the SSL properties of its component, and Camel adds the entries that the endpoint
+     * sets, as {@code sslClientProps[<key>]}, to them: the endpoint gets properties of its own, without the
+     * settings of Micronaut's server when it connects to another server, and the component's are restored.
+     */
+    private static void separateSslEntries(PahoMqtt5Configuration configuration, Applied settings, Set<String> query, boolean elsewhere) {
+        Properties shared = settings.sslProperties();
+        Set<String> entries = sslEntries(query);
+        if (shared == null || configuration.getSslClientProps() != shared || entries.isEmpty()) {
+            return;
+        }
+        Properties own = new Properties();
+        synchronized (shared) {
+            if (!elsewhere) {
+                own.putAll(settings.sslDefaults());
+            }
+            for (String entry : entries) {
+                Object value = shared.get(entry);
+                if (value != null) {
+                    own.put(entry, value);
+                }
+            }
+            shared.clear();
+            shared.putAll(settings.sslDefaults());
+        }
+        configuration.setSslClientProps(own);
+    }
+
+    private static void removeServerSettings(PahoMqtt5Configuration configuration, Applied settings, Set<String> options) {
+        if (settings.userName() && !sets(options, "userName")) {
+            configuration.setUserName(null);
+        }
+        if (settings.password() && !sets(options, "password")) {
+            configuration.setPassword(null);
+        }
+        if (settings.socketFactory() && !sets(options, "socketFactory")) {
+            configuration.setSocketFactory(null);
+        }
+        if (settings.sslProperties() != null && !sets(options, SSL_CLIENT_PROPS)) {
+            configuration.setSslClientProps(null);
+        }
+        if (settings.hostnameVerifier() && !sets(options, "sslHostnameVerifier")) {
+            configuration.setSslHostnameVerifier(null);
+        }
     }
 
     private static boolean connectsElsewhere(PahoMqtt5Component component, PahoMqtt5Configuration configuration, String brokerUrl) {
@@ -165,12 +215,52 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
             || connectsElsewhere(component, configuration, brokerUrl);
     }
 
-    private static Set<String> options(String uri) {
+    /**
+     * @return The names of the options of an endpoint URI
+     */
+    private static Set<String> query(String uri) {
         try {
             return URISupport.parseQuery(URISupport.extractQuery(uri)).keySet();
-        } catch (URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return Set.of();
         }
+    }
+
+    /**
+     * @param query The names of the options of an endpoint URI
+     * @return The keys of the SSL properties that the endpoint sets one by one, as {@code sslClientProps.<key>}
+     * or {@code sslClientProps[<key>]}
+     */
+    private static Set<String> sslEntries(Set<String> query) {
+        Set<String> entries = new HashSet<>();
+        for (String name : query) {
+            int separator = indexOfAny(name, '.', '[');
+            if (separator > 0 && normalize(name.substring(0, separator)).equals(normalize(SSL_CLIENT_PROPS))) {
+                String entry = name.substring(separator + 1);
+                entries.add(name.charAt(separator) == '[' && entry.endsWith("]") ? entry.substring(0, entry.length() - 1) : entry);
+            }
+        }
+        return entries;
+    }
+
+    private static int indexOfAny(String name, char first, char second) {
+        int a = name.indexOf(first);
+        int b = name.indexOf(second);
+        return a < 0 || (b >= 0 && b < a) ? b : a;
+    }
+
+    /**
+     * @param options The options of an endpoint URI, in lower case and without dashes, as Camel matches them
+     * @param option  An option, in camel case
+     * @return Whether the endpoint sets the option, or an entry of it, as {@code sslClientProps.<key>} or {@code sslClientProps[<key>]}
+     */
+    private static boolean sets(Set<String> options, String option) {
+        String normalized = normalize(option);
+        return options.stream().anyMatch(name -> name.equals(normalized) || name.startsWith(normalized + '.') || name.startsWith(normalized + '['));
+    }
+
+    private static String normalize(String option) {
+        return option.replace("-", "").toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -180,10 +270,12 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
      * @param userName         Whether it set the user name
      * @param password         Whether it set the password
      * @param socketFactory    Whether it set the socket factory
-     * @param sslProperties    Whether it set the SSL properties
+     * @param sslProperties    The SSL properties it set, which the endpoints share
+     * @param sslDefaults      The SSL properties of Micronaut MQTT
      * @param hostnameVerifier Whether it set the host name verifier
      */
     private record Applied(String brokerUrl, boolean userName, boolean password,
-                           boolean socketFactory, boolean sslProperties, boolean hostnameVerifier) {
+                           boolean socketFactory, @Nullable Properties sslProperties, Properties sslDefaults,
+                           boolean hostnameVerifier) {
     }
 }
