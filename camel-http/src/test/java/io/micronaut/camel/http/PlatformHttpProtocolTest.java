@@ -158,6 +158,22 @@ class PlatformHttpProtocolTest {
     }
 
     @Test
+    void theParametersOfARangeMustMatchTheProducedType() {
+        // the route produces text/plain;format=fixed
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=flowed")));
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=FIXED")));
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain")));
+        // a range with the parameters is more specific than the type without them
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;q=0, text/plain;format=fixed")));
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain, text/plain;format=fixed;q=0")));
+    }
+
+    @Test
     void aRouteThatConsumesTheRequestButProducesNoAcceptableTypeAnswers406() {
         // one route consumes JSON and produces JSON, the other consumes XML
         assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(HttpRequest.POST("/negotiated", "{}")
@@ -263,6 +279,9 @@ class PlatformHttpProtocolTest {
 
             from("platform-http:/json-or-any?produces=application/json,*/*")
                 .setBody(constant("any"));
+
+            from("platform-http:/fixed?produces=text/plain;format=fixed")
+                .setBody(constant("fixed"));
 
             from("platform-http:/json-out?produces=application/json")
                 .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))

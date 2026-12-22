@@ -42,6 +42,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -177,13 +178,14 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     /**
      * Whether a produced type is acceptable: the most specific media range of the {@code Accept} header
      * that matches it has a quality above zero (RFC 9110, section 12.5.1), so {@code application/*;q=0}
-     * refuses JSON even when {@code *}{@code /*} accepts everything else.
+     * refuses JSON even when {@code *}{@code /*} accepts everything else, and {@code text/plain;format=flowed}
+     * refuses a route that produces {@code text/plain;format=fixed}.
      */
     static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
         MediaType closest = null;
         int closestSpecificity = -1;
         for (MediaType requested : accept) {
-            if (produced.matches(requested) || requested.matches(produced)) {
+            if (inRange(produced, requested)) {
                 int specificity = specificity(requested);
                 if (specificity > closestSpecificity) {
                     closest = requested;
@@ -195,14 +197,52 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     }
 
     /**
-     * @return {@code 2} for a type, {@code 1} for a range of subtypes such as {@code application/*},
+     * Whether a produced type is in a media range of the {@code Accept} header: their types and subtypes match, and a
+     * range with parameters only holds the types with the same parameters (RFC 9110, section 12.5.1). A route that
+     * produces a range, such as {@code *}{@code /*}, can produce a type with any parameters.
+     */
+    private static boolean inRange(MediaType produced, MediaType requested) {
+        if (!produced.matches(requested) && !requested.matches(produced)) {
+            return false;
+        }
+        Map<String, String> wanted = parameters(requested);
+        if (wanted.isEmpty() || WILDCARD.equals(produced.getType()) || WILDCARD.equals(produced.getSubtype())) {
+            return true;
+        }
+        Map<String, String> offered = parameters(produced);
+        for (Map.Entry<String, String> parameter : wanted.entrySet()) {
+            String value = offered.get(parameter.getKey());
+            if (value == null || !value.equalsIgnoreCase(parameter.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return The parameters of a media type, with their names in lower case, without its quality
+     */
+    private static Map<String, String> parameters(MediaType type) {
+        Map<String, String> parameters = new HashMap<>();
+        type.getParametersMap().forEach((name, value) -> {
+            String key = name.toString().toLowerCase(Locale.ROOT);
+            if (!"q".equals(key)) {
+                parameters.put(key, value);
+            }
+        });
+        return parameters;
+    }
+
+    /**
+     * @return {@code 2} and the number of its parameters for a type, so that {@code text/plain;format=flowed} is more
+     * specific than {@code text/plain}, {@code 1} for a range of subtypes such as {@code application/*},
      * {@code 0} for {@code *}{@code /*}
      */
     private static int specificity(MediaType range) {
         if (WILDCARD.equals(range.getType())) {
             return 0;
         }
-        return WILDCARD.equals(range.getSubtype()) ? 1 : 2;
+        return WILDCARD.equals(range.getSubtype()) ? 1 : 2 + parameters(range).size();
     }
 
     /**

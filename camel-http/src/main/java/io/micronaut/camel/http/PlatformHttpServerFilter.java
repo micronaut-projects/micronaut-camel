@@ -108,8 +108,14 @@ final class PlatformHttpServerFilter implements Ordered {
             dispatch = engine.resolve(request, path);
         } catch (NotAllowedException e) {
             // the methods of the path are those of the Camel routes and of the Micronaut routes
+            Set<String> micronaut = new TreeSet<>();
+            router.findAny(request).forEach(match -> micronaut.add(match.getRouteInfo().getHttpMethodName()));
+            if (micronaut.contains(request.getMethodName())) {
+                // a Micronaut route serves the method, but not this request, such as for its Accept header: Micronaut answers
+                return null;
+            }
             Set<String> allowed = new TreeSet<>(e.getAllowedMethods());
-            router.findAny(request).forEach(match -> allowed.add(match.getRouteInfo().getHttpMethodName()));
+            allowed.addAll(micronaut);
             if (isPreflight(request)) {
                 // a CORS preflight request is answered with the methods of the path, as Micronaut does for its routes
                 allowed.add(HttpMethod.OPTIONS.name());
