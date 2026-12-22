@@ -903,6 +903,96 @@ queue-size = 500</code></pre>
 <p>Camel logs a summary of the options it applied when the application starts.</p>
 </div>
 <div class="sect2">
+<h3 id="_several_instances_of_a_component">Several instances of a component</h3>
+<div class="paragraph">
+<p><code>camel.component.&lt;name&gt;.<strong></code> configures the component of that name. To use the same component with two configurations, for example two Kafka clusters, declare a second instance with camel-main&#8217;s <code>camel.beans.</strong></code> options: the bean name becomes the scheme of its endpoints.</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.component.kafka.brokers=orders.example.com:9092
+camel.beans.audit=#class:org.apache.camel.component.kafka.KafkaComponent
+camel.beans.audit.brokers=audit.example.com:9092</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  component:
+    kafka:
+      brokers: orders.example.com:9092
+  beans:
+    audit: "#class:org.apache.camel.component.kafka.KafkaComponent"
+    audit.brokers: audit.example.com:9092</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.component.kafka]
+brokers = "orders.example.com:9092"
+
+[camel.beans]
+audit = "#class:org.apache.camel.component.kafka.KafkaComponent"
+"audit.brokers" = "audit.example.com:9092"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  component {
+    kafka {
+      brokers = "orders.example.com:9092"
+    }
+  }
+  beans {
+    audit = "#class:org.apache.camel.component.kafka.KafkaComponent"
+    audit.brokers = "audit.example.com:9092"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    component {
+      kafka {
+        brokers = "orders.example.com:9092"
+      }
+    }
+    beans {
+      audit = "#class:org.apache.camel.component.kafka.KafkaComponent"
+      "audit.brokers" = "audit.example.com:9092"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "component": {
+      "kafka": {
+        "brokers": "orders.example.com:9092"
+      }
+    },
+    "beans": {
+      "audit": "#class:org.apache.camel.component.kafka.KafkaComponent",
+      "audit.brokers": "audit.example.com:9092"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Routes then use <code>kafka:orders</code> for the first cluster and <code>audit:events</code> for the second. camel-main normalizes the names of these beans, so use letters and digits only.</p>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_ide_support_and_the_configuration_reference">IDE support and the configuration reference</h3>
 <div class="paragraph">
 <p>The <code>micronaut-camel-components</code> module documents the <code>camel.main.*</code> options, Camel&#8217;s other configuration groups, and the options of every Camel component, data format and language as <code>@ConfigurationProperties</code>, so IDEs complete them and they appear in the configuration reference:</p>
