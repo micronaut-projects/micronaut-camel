@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -206,13 +207,14 @@ class HashicorpVaultBridgeTest {
             CountDownLatch go = new CountDownLatch(1);
             AtomicInteger changes = new AtomicInteger();
             AtomicReference<IllegalStateException> rejected = new AtomicReference<>();
+            AtomicBoolean stop = new AtomicBoolean();
             Thread writer = new Thread(() -> {
                 hashicorp.setHost("other-vault.example.com");
                 selected.countDown();
                 try {
                     assertTrue(go.await(10, TimeUnit.SECONDS));
                     // until the options refuse to select another server, which they do once Camel has the token
-                    while (true) {
+                    while (!stop.get()) {
                         hashicorp.setHost("vault.example.com");
                         hashicorp.setHost("other-vault.example.com");
                         changes.incrementAndGet();
@@ -224,19 +226,26 @@ class HashicorpVaultBridgeTest {
                 }
             }, "writer");
             writer.start();
-            assertTrue(selected.await(10, TimeUnit.SECONDS));
-            assertNull(hashicorp.getToken(), "the server the writer selected gets no token");
-            go.countDown();
+            try {
+                assertTrue(selected.await(10, TimeUnit.SECONDS));
+                assertNull(hashicorp.getToken(), "the server the writer selected gets no token");
+                go.countDown();
 
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (rejected.get() == null && writer.isAlive()) {
-                assertTrue(System.nanoTime() < deadline, "Camel never got the token while the writer changed the server");
-                // as Camel does: the token, then the server it connects to with it
-                String token = hashicorp.getToken();
-                String host = hashicorp.getHost();
-                assertFalse("s3cret".equals(token) && !"vault.example.com".equals(host), host + " got the token");
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (rejected.get() == null && writer.isAlive()) {
+                    assertTrue(System.nanoTime() < deadline, "Camel never got the token while the writer changed the server");
+                    // as Camel does: the token, then the server it connects to with it
+                    String token = hashicorp.getToken();
+                    String host = hashicorp.getHost();
+                    assertFalse("s3cret".equals(token) && !"vault.example.com".equals(host), host + " got the token");
+                }
+            } finally {
+                // the writer stops however the reader ends
+                stop.set(true);
+                go.countDown();
+                writer.join(TimeUnit.SECONDS.toMillis(10));
             }
-            writer.join(TimeUnit.SECONDS.toMillis(10));
+            assertFalse(writer.isAlive(), "the writer did not stop");
 
             // the writer changed the server while Camel read the options, until Camel got the token
             assertNotNull(rejected.get(), "the writer was never refused a change of the server");
