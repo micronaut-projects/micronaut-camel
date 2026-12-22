@@ -8,6 +8,10 @@ name: GraalVM Latest CI
 # fail. The caller's triggers, draft check and concurrency group cover this workflow, so it
 # declares no concurrency of its own; reusing the caller's group expression here would make
 # the called jobs wait on, or cancel, their own run.
+# Pushes use the writer key GRADLE_ENTERPRISE_ACCESS_KEY; pull requests use DEVELOCITY_PULL_REQUEST_ACCESS_KEY,
+# whose Develocity user cannot write to the build cache, as in gradle.yml. These steps receive the key itself,
+# not a short-lived token, so pull requests never fall back to the writer key: without that secret they run
+# without a Develocity key.
 on:
   workflow_call:
 jobs:
@@ -24,7 +28,7 @@ jobs:
         uses: micronaut-projects/github-actions/graalvm/build-matrix@900cb794221efe2b99525efe0055bcac8dcc3d58 # master
         id: build-matrix
         env:
-          DEVELOCITY_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
+          DEVELOCITY_ACCESS_KEY: ${{ (github.event_name == 'push' && secrets.GRADLE_ENTERPRISE_ACCESS_KEY) || (github.event_name != 'push' && secrets.DEVELOCITY_PULL_REQUEST_ACCESS_KEY) || '' }}
         with:
           java-version: '25'
   build:
@@ -49,7 +53,7 @@ jobs:
         uses: micronaut-projects/github-actions/graalvm/pre-build@900cb794221efe2b99525efe0055bcac8dcc3d58 # master
         id: pre-build
         env:
-          DEVELOCITY_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
+          DEVELOCITY_ACCESS_KEY: ${{ (github.event_name == 'push' && secrets.GRADLE_ENTERPRISE_ACCESS_KEY) || (github.event_name != 'push' && secrets.DEVELOCITY_PULL_REQUEST_ACCESS_KEY) || '' }}
         with:
           distribution: 'graalvm'
           gradle-java: '25'
@@ -59,7 +63,7 @@ jobs:
         uses: micronaut-projects/github-actions/graalvm/build@900cb794221efe2b99525efe0055bcac8dcc3d58 # master
         id: build
         env:
-          DEVELOCITY_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
+          DEVELOCITY_ACCESS_KEY: ${{ (github.event_name == 'push' && secrets.GRADLE_ENTERPRISE_ACCESS_KEY) || (github.event_name != 'push' && secrets.DEVELOCITY_PULL_REQUEST_ACCESS_KEY) || '' }}
           GH_TOKEN_PUBLIC_REPOS_READONLY: ${{ secrets.GH_TOKEN_PUBLIC_REPOS_READONLY }}
           GH_USERNAME: ${{ secrets.GH_USERNAME }}
           GRAALVM_QUICK_BUILD: true
@@ -70,6 +74,6 @@ jobs:
         uses: micronaut-projects/github-actions/graalvm/post-build@900cb794221efe2b99525efe0055bcac8dcc3d58 # master
         id: post-build
         env:
-          DEVELOCITY_ACCESS_KEY: ${{ secrets.GRADLE_ENTERPRISE_ACCESS_KEY }}
+          DEVELOCITY_ACCESS_KEY: ${{ (github.event_name == 'push' && secrets.GRADLE_ENTERPRISE_ACCESS_KEY) || (github.event_name != 'push' && secrets.DEVELOCITY_PULL_REQUEST_ACCESS_KEY) || '' }}
         with:
           java: ${{ matrix.java }}
