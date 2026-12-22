@@ -35,6 +35,8 @@ import org.apache.camel.TypeConverter;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.spi.PackageScanResourceResolver;
 
+import java.util.List;
+
 /**
  * Creates the {@link CamelContext} and the Camel templates as beans.
  *
@@ -52,12 +54,14 @@ final class CamelContextFactory {
      * @param beanContext       The bean context
      * @param environment       The environment
      * @param conversionService The conversion service
+     * @param initializers      The initializers of the bootstrap, applied before it is returned
      * @return The camel-main bootstrap
      */
     @Singleton
     @CamelInternal
     @Bean(preDestroy = "shutdownCamel")
-    MicronautCamelMain camelMain(BeanContext beanContext, Environment environment, ConversionService conversionService) {
+    MicronautCamelMain camelMain(BeanContext beanContext, Environment environment, ConversionService conversionService,
+                                 List<CamelMainInitializer> initializers) {
         DefaultCamelContext camelContext = new DefaultCamelContext(false);
         // camel-main sets the name once the context is built, too late for the names of Camel's threads
         environment.getProperty("camel.main.name", String.class).ifPresent(camelContext.getCamelContextExtension()::setName);
@@ -69,7 +73,11 @@ final class CamelContextFactory {
         if (NativePackageScanResourceResolver.inNativeImage()) {
             camelContext.getCamelContextExtension().addContextPlugin(PackageScanResourceResolver.class, new NativePackageScanResourceResolver());
         }
-        return new MicronautCamelMain(camelContext);
+        MicronautCamelMain main = new MicronautCamelMain(camelContext);
+        for (CamelMainInitializer initializer : initializers) {
+            initializer.initialize(main);
+        }
+        return main;
     }
 
     /**

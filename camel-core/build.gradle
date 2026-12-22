@@ -47,3 +47,9 @@ tasks.named('test', Test) {
     // a CAMEL_* variable of the process environment, which camel-main does not read as an option
     environment('CAMEL_MICRONAUT_TEST_GREETING', 'from-process')
 }
+
+tasks.named('prepareJavadocAggregation') {
+    // the @RequiresCamel* annotations that the processor generates are public API, used by the other modules
+    dependsOn('compileJava')
+    sources.from(tasks.named('compileJava', JavaCompile).flatMap { it.options.generatedSourceOutputDirectory })
+}

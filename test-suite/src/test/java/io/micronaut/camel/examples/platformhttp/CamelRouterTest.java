@@ -48,25 +48,37 @@ class CamelRouterTest {
     void managesTodos() {
         BlockingHttpClient client = httpClient.toBlocking();
 
-        Todo created = client.retrieve(HttpRequest.POST("/todos",
+        HttpResponse<Todo> created = client.exchange(HttpRequest.POST("/todos",
                 "{\"title\":\"Todo title\", \"completed\":\"false\", \"order\": 1, \"url\":\"\"}")
             .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
-        assertEquals(1, created.getId());
-        assertEquals("Todo title", created.getTitle());
+        // the status the route advertises for a creation, with the created todo
+        assertEquals(HttpStatus.OK, created.status());
+        assertEquals(1, created.body().getId());
+        assertEquals("Todo title", created.body().getTitle());
+        // a second todo, which stays incomplete
+        Todo other = client.retrieve(HttpRequest.POST("/todos", "{\"title\":\"Other\", \"completed\":false, \"order\": 2, \"url\":\"\"}")
+            .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
 
         Todo[] all = client.retrieve(HttpRequest.GET("/todos"), Todo[].class);
-        assertEquals(1, all.length);
+        assertEquals(2, all.length);
 
-        Todo updated = client.retrieve(HttpRequest.PATCH("/todos/1", "{\"title\":\"Done\", \"completed\":true}")
+        HttpResponse<Todo> updated = client.exchange(HttpRequest.PATCH("/todos/1", "{\"title\":\"Done\", \"completed\":true}")
             .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
-        assertTrue(updated.isCompleted());
+        // the status the route advertises for an update, with the updated todo
+        assertEquals(HttpStatus.OK, updated.status());
+        assertTrue(updated.body().getCompleted());
 
         Todo found = client.retrieve(HttpRequest.GET("/todos/1"), Todo.class);
         assertEquals("Done", found.getTitle());
+        // the fields the PATCH does not have are kept
+        assertEquals(1, found.getOrder());
+        assertEquals("", found.getUrl());
 
         assertEquals("1", client.retrieve(HttpRequest.DELETE("/todos")));
+        // the bulk delete only removes the completed todo
+        assertEquals(1, client.retrieve(HttpRequest.GET("/todos"), Todo[].class).length);
 
-        HttpResponse<String> deleted = client.exchange(HttpRequest.DELETE("/todos/1"), String.class);
+        HttpResponse<String> deleted = client.exchange(HttpRequest.DELETE("/todos/" + other.getId()), String.class);
         // deleteOne returns nothing
         assertEquals(HttpStatus.NO_CONTENT, deleted.status());
         assertEquals(0, client.retrieve(HttpRequest.GET("/todos"), Todo[].class).length);

@@ -42,12 +42,14 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.io.InputStream;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /**
  * Dispatches the requests that no Micronaut route matches to the platform-http consumers.
@@ -107,15 +109,7 @@ final class PlatformHttpServerFilter implements Ordered {
         try {
             dispatch = engine.resolve(request, path);
         } catch (NotAllowedException e) {
-            // the methods of the path are those of the Camel routes and of the Micronaut routes
-            Set<String> allowed = new TreeSet<>(e.getAllowedMethods());
-            router.findAny(request).forEach(match -> allowed.add(match.getRouteInfo().getHttpMethodName()));
-            if (isPreflight(request)) {
-                // a CORS preflight request is answered with the methods of the path, as Micronaut does for its routes
-                allowed.add(HttpMethod.OPTIONS.name());
-                return CompletableFuture.completedFuture(HttpResponse.ok().header(HttpHeaders.ALLOW, String.join(",", allowed)));
-            }
-            return CompletableFuture.failedFuture(new NotAllowedException(e.getRequestMethod(), e.getUri(), allowed));
+            return notAllowed(request, e);
         } catch (HttpStatusException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -133,21 +127,10 @@ final class PlatformHttpServerFilter implements Ordered {
                 return;
             }
             try {
-                executor.execute(() -> {
-                    try (PropagatedContext.Scope ignored = propagatedContext.propagate()) {
-                        consumer.handle(request, path, dispatch.pathParameters(), read, executor, start)
-                            .whenComplete((result, failure) -> {
-                                if (failure != null) {
-                                    response.completeExceptionally(failure);
-                                } else if (!response.complete(result)) {
-                                    // timed out meanwhile: release a streamed response body
-                                    discard(result);
-                                }
-                            });
-                    } catch (RuntimeException | Error e) {
-                        response.completeExceptionally(e);
-                    }
-                });
+                // the future of the task also completes when the route fails with an error
+                CompletableFuture.supplyAsync(() -> handle(dispatch, request, path, read, propagatedContext, start), executor)
+                    .thenCompose(Function.identity())
+                    .whenComplete((result, failure) -> complete(response, result, failure));
             } catch (RejectedExecutionException e) {
                 if (read instanceof InputStream stream) {
                     IOHelper.close(stream);
@@ -161,6 +144,52 @@ final class PlatformHttpServerFilter implements Ordered {
             return response.completeOnTimeout(HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE), timeout, TimeUnit.MILLISECONDS);
         }
         return response;
+    }
+
+    /**
+     * Answers a request to the path of Camel routes that do not serve its method.
+     *
+     * @param request  The request
+     * @param rejected Why the Camel routes refuse it
+     * @return The response, or {@code null} to let Micronaut answer, as one of its routes serves the method
+     */
+    private @Nullable CompletableFuture<@Nullable MutableHttpResponse<?>> notAllowed(HttpRequest<?> request, NotAllowedException rejected) {
+        // the methods of the path are those of the Camel routes and of the Micronaut routes
+        Set<String> micronaut = new TreeSet<>();
+        router.findAny(request).forEach(match -> micronaut.add(match.getRouteInfo().getHttpMethodName()));
+        if (micronaut.contains(request.getMethodName())) {
+            // a Micronaut route serves the method, but not this request, such as for its Accept header: Micronaut answers
+            return null;
+        }
+        Set<String> allowed = new TreeSet<>(rejected.getAllowedMethods());
+        allowed.addAll(micronaut);
+        if (isPreflight(request)) {
+            // a CORS preflight request is answered with the methods of the path, as Micronaut does for its routes
+            allowed.add(HttpMethod.OPTIONS.name());
+            return CompletableFuture.completedFuture(HttpResponse.ok().header(HttpHeaders.ALLOW, String.join(",", allowed)));
+        }
+        return CompletableFuture.failedFuture(new NotAllowedException(rejected.getRequestMethod(), rejected.getUri(), allowed));
+    }
+
+    private CompletableFuture<MutableHttpResponse<?>> handle(MicronautPlatformHttpEngine.Dispatch dispatch, HttpRequest<?> request,
+                                                             String path, @Nullable Object body,
+                                                             PropagatedContext propagatedContext, long start) {
+        try (var _ = propagatedContext.propagate()) {
+            return dispatch.consumer().handle(request, path, dispatch.pathParameters(), body, executor, start);
+        }
+    }
+
+    private static void complete(CompletableFuture<@Nullable MutableHttpResponse<?>> response,
+                                 @Nullable MutableHttpResponse<?> result, @Nullable Throwable failure) {
+        if (failure != null) {
+            // the failure of the route, not the wrapper of the futures that ran it
+            response.completeExceptionally(failure instanceof CompletionException wrapped && wrapped.getCause() != null
+                ? wrapped.getCause()
+                : failure);
+        } else if (!response.complete(result) && result != null) {
+            // timed out meanwhile: release a streamed response body
+            discard(result);
+        }
     }
 
     private static void discard(MutableHttpResponse<?> response) {

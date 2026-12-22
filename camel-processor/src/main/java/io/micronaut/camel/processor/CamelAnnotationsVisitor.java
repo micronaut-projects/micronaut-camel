@@ -42,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -100,35 +101,12 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
 
     @Override
     public void visitClass(ClassElement element, VisitorContext context) {
-        boolean groovy = context.getLanguage() == VisitorContext.Language.GROOVY;
         if (element.hasDeclaredAnnotation(BIND_TO_REGISTRY)) {
-            String name = element.stringValue(BIND_TO_REGISTRY).orElse("");
-            if (!element.hasDeclaredStereotype("jakarta.inject.Scope") && !element.hasDeclaredStereotype("io.micronaut.context.annotation.Bean")) {
-                element.annotate(SINGLETON);
-            }
-            if (!name.isEmpty()) {
-                element.annotate(NAMED, builder -> builder.value(name));
-            }
+            bindToRegistry(element);
         }
-        if (groovy) {
+        if (context.getLanguage() == VisitorContext.Language.GROOVY) {
             // Groovy compilations cannot add generated sources: Camel handles the annotations at runtime
-            Set<String> lines = new LinkedHashSet<>();
-            if (element.hasDeclaredAnnotation(CONVERTER)) {
-                if (!element.hasDeclaredStereotype("jakarta.inject.Scope")) {
-                    element.annotate(SINGLETON);
-                }
-                element.annotate(CAMEL_CONVERTERS);
-                // Camel creates and invokes the converter by reflection
-                lines.add("reflect=" + element.getName());
-            }
-            // a converter class can also use Camel's other annotations
-            if (hasCamelMembers(element)) {
-                element.annotate(CAMEL_POST_PROCESS);
-                // Camel's post-processor reads the class by reflection, and proxies the interfaces of @Produce
-                lines.addAll(proxies(injectedTypes(element, context)));
-                lines.add("reflect=" + element.getName());
-            }
-            writeNativeMetadata(element, List.copyOf(lines), context);
+            writeNativeMetadata(element, markForCamel(element, context), context);
             return;
         }
         if (element.hasDeclaredAnnotation(CONVERTER)) {
@@ -291,6 +269,48 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
     }
 
     /**
+     * Makes a class annotated with {@code @BindToRegistry} a bean, named as the annotation names it.
+     *
+     * @param element The class
+     */
+    private static void bindToRegistry(ClassElement element) {
+        String name = element.stringValue(BIND_TO_REGISTRY).orElse("");
+        if (!element.hasDeclaredStereotype("jakarta.inject.Scope") && !element.hasDeclaredStereotype("io.micronaut.context.annotation.Bean")) {
+            element.annotate(SINGLETON);
+        }
+        if (!name.isEmpty()) {
+            element.annotate(NAMED, builder -> builder.value(name));
+        }
+    }
+
+    /**
+     * Marks a Groovy class for Camel to handle its annotations at runtime: a converter class for its converters to be
+     * registered, and a class with Camel members for Camel's bean post-processor, which a converter class can also be.
+     *
+     * @param element The Groovy class
+     * @param context The visitor context
+     * @return The native image metadata of the class, as Camel reads it by reflection
+     */
+    private static List<String> markForCamel(ClassElement element, VisitorContext context) {
+        Set<String> lines = new LinkedHashSet<>();
+        if (element.hasDeclaredAnnotation(CONVERTER)) {
+            if (!element.hasDeclaredStereotype("jakarta.inject.Scope")) {
+                element.annotate(SINGLETON);
+            }
+            element.annotate(CAMEL_CONVERTERS);
+            // Camel creates and invokes the converter by reflection
+            lines.add("reflect=" + element.getName());
+        }
+        if (hasCamelMembers(element)) {
+            element.annotate(CAMEL_POST_PROCESS);
+            // Camel's post-processor reads the class by reflection, and proxies the interfaces of @Produce
+            lines.addAll(proxies(injectedTypes(element, context)));
+            lines.add("reflect=" + element.getName());
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
      * @param element A Groovy class
      * @return Whether it has members with Camel annotations, which Camel's bean post-processor applies
      */
@@ -356,14 +376,12 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         }
         String name = method.getName();
         int parameters = method.getParameters().length;
-        String property;
-        if (name.startsWith("set") && name.length() > 3 && parameters == 1) {
-            property = NameUtils.decapitalize(name.substring(3));
-        } else if (name.startsWith("get") && name.length() > 3 && parameters == 0) {
-            property = NameUtils.decapitalize(name.substring(3));
-        } else {
+        boolean setter = name.startsWith("set") && parameters == 1;
+        boolean getter = name.startsWith("get") && parameters == 0;
+        if (name.length() <= 3 || !setter && !getter) {
             return false;
         }
+        String property = Objects.requireNonNull(NameUtils.decapitalize(name.substring(3)));
         return method.getOwningType().getEnclosedElements(ElementQuery.ALL_FIELDS.onlyDeclared().named(property)).stream()
             .anyMatch(field -> (isEndpointInjection(field) || field.hasDeclaredAnnotation(BEAN_INJECT)
                 || field.hasDeclaredAnnotation(PROPERTY_INJECT)) && sameCamelAnnotations(method, field));
@@ -406,9 +424,6 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         boolean produce = source.hasDeclaredAnnotation(PRODUCE);
         String annotation = produce ? PRODUCE : ENDPOINT_INJECT;
         String uri = source.stringValue(annotation).orElse("");
-        if (uri.isEmpty()) {
-            uri = source.stringValue(annotation, "uri").orElse("");
-        }
         if (uri.isEmpty()) {
             context.fail("Set the endpoint URI of @" + (produce ? "Produce" : "EndpointInject")
                 + ": Micronaut does not support resolving it from a property of the bean", source);
