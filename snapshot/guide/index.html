@@ -62,11 +62,13 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>8</strong><span>Lifecycle</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>9</strong><span>Testing</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#http"><strong>9</strong><span>HTTP and REST</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>10</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>10</strong><span>Testing</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>11</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>11</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>12</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -113,11 +115,13 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>8</strong><span>Lifecycle</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>9</strong><span>Testing</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-http"><a href="#http"><strong>9</strong><span>HTTP and REST</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>10</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>10</strong><span>Testing</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>11</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>11</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>12</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -2080,7 +2084,631 @@ public class IntegrationRoutes extends RouteBuilder {
 <p>An application that runs Camel without an HTTP server is kept running until it is stopped, as an HTTP server would be.</p>
 </div>
 
-<h1 id="testing"><a class="anchor" href="#testing"></a>9 Testing</h1>
+<h1 id="http"><a class="anchor" href="#http"></a>9 HTTP and REST</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/http.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>The <code>micronaut-camel-http</code> module serves Camel&#8217;s <a href="https://camel.apache.org/components/next/platform-http-component.html">platform-http</a> component with the Micronaut HTTP server. Camel routes that consume from <code>platform-http:</code> endpoints, and the services of the <a href="https://camel.apache.org/manual/rest-dsl.html">REST DSL</a>, are served on the port of the application, next to its controllers.</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-http")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-http&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-http"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The application also needs a Micronaut HTTP server, such as the default Netty server:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut:micronaut-http-server-netty")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-http-server-netty&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut:micronaut-http-server-netty"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The routes are served by any Micronaut HTTP server, including the servlet containers of <a href="https://micronaut-projects.github.io/micronaut-servlet/latest/guide/">Micronaut Servlet</a>, such as Jetty, Tomcat and Undertow.</p>
+</div>
+<div class="sect2">
+<h3 id="_http_endpoints">HTTP endpoints</h3>
+<div class="paragraph">
+<p>A route consumes the requests to a path with a <code>platform-http:</code> endpoint:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A platform-http route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class HelloRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("platform-http:/hello/{name}?httpMethodRestrict=GET") // <b class="conum">(1)</b>
+            .setHeader(Exchange.CONTENT_TYPE, constant("text/plain"))
+            .setBody(simple("Hello ${header.name}")); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A platform-http route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.Exchange
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class HelloRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("platform-http:/hello/{name}?httpMethodRestrict=GET") // <b class="conum">(1)</b>
+            .setHeader(Exchange.CONTENT_TYPE, constant("text/plain"))
+            .setBody(simple("Hello \${header.name}")) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A platform-http route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.Exchange
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class HelloRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('platform-http:/hello/{name}?httpMethodRestrict=GET') // <b class="conum">(1)</b>
+            .setHeader(Exchange.CONTENT_TYPE, constant('text/plain'))
+            .setBody(simple('Hello ${header.name}')) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The route serves <code>GET</code> requests to <code>/hello/{name}</code>. Without <code>httpMethodRestrict</code>, it serves every method.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The <code>{name}</code> path parameter is a message header.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The Camel message of a request has:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the request body, as a <code>byte[]</code>, or no body if the request has none. A form (<code>application/x-www-form-urlencoded</code>) becomes a <code>Map</code> body, unless <code>populateBodyWithForm=false</code>, and its fields are also headers.</p>
+</li>
+<li>
+<p>the request headers, the query parameters and the path parameters as headers, filtered by the endpoint&#8217;s <code>headerFilterStrategy</code>. A path parameter replaces a query parameter or request header of the same name, so <code>/books/{isbn}</code> called as <code>/books/123?isbn=999</code> has the <code>isbn</code> header <code>123</code>.</p>
+</li>
+<li>
+<p>the <code>CamelHttpMethod</code>, <code>CamelHttpPath</code> (the request path without the server context path), <code>CamelHttpUri</code>, <code>CamelHttpUrl</code>, <code>CamelHttpQuery</code> and <code>CamelHttpRawQuery</code> headers, and <code>CamelHttpCharacterEncoding</code> when the request declares a charset</p>
+</li>
+<li>
+<p>the Micronaut <code>HttpRequest</code> in the <code>CamelMicronautHttpRequest</code> header, and the client and server addresses in the <code>CamelMicronautHttpRemoteAddress</code> and <code>CamelMicronautHttpLocalAddress</code> headers. The names are constants of <code>MicronautPlatformHttpConstants</code>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The response is built from the message once the route has processed the exchange:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the status is the <code>CamelHttpResponseCode</code> header, otherwise <code>200</code>, <code>204</code> when there is no body, or <code>500</code> when the exchange failed</p>
+</li>
+<li>
+<p>the message headers are response headers, except the <code>Camel*</code> headers and the path parameters. The headers that came from the request are not written back while the route leaves them as they are: the query and form parameters never, the request headers only with <code>returnHttpRequestHeaders=true</code> (it is <code>false</code> by default, as for the other platform-http engines). The <code>Cookie</code>, <code>Authorization</code>, <code>Proxy-Authorization</code>, <code>Host</code>, <code>Origin</code> and <code>Referer</code> headers are never written. A header the route sets, even with the name of a request header or parameter, is written.</p>
+</li>
+<li>
+<p>a header whose name is not a valid HTTP token, or whose value contains a control character such as CR or LF, is not written, so a value taken from the request cannot split the response or fail it</p>
+</li>
+<li>
+<p>the body is written as bytes: a <code>String</code> in the charset of the response <code>Content-Type</code>, or in the charset of the exchange if it has none, a <code>byte[]</code>, a <code>ByteBuffer</code>, an <code>InputStream</code>, or any body Camel converts to bytes. Its type is the <code>Content-Type</code> header the route sets, otherwise <code>text/plain</code> for a <code>String</code> and <code>application/octet-stream</code> for other bodies. The <code>Content-Type</code> of the request is not returned, so a route that returns the request body as it is answers with one of these types, not with the type the caller chose. With <code>useStreaming=true</code>, an <code>InputStream</code> body is streamed to the client instead of being read into memory first, and the exchange is completed once the stream has been written.</p>
+</li>
+<li>
+<p>the response to a <code>HEAD</code> request, and a <code>1xx</code>, <code>204</code>, <code>205</code> or <code>304</code> response, has no body</p>
+</li>
+<li>
+<p>when the exchange failed, the body is empty, or the stack trace of the exception with <code>muteException=false</code></p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The <code>consumes</code>, <code>produces</code> and <code>httpMethodRestrict</code> options of the endpoint are checked before Camel processes a request, as for controllers: a request to the path of a route with another method receives a <code>405 Method Not Allowed</code> response, whose <code>Allow</code> header lists the methods of the Camel routes and of the controllers on that path, a request whose <code>Content-Type</code> the route does not consume, or with a body but no <code>Content-Type</code>, a <code>415 Unsupported Media Type</code>, and a request that does not accept what the route produces a <code>406 Not Acceptable</code>. When the request has a body that is neither described by <code>Content-Length</code> nor by <code>Transfer-Encoding</code>, as HTTP/2 allows, the length the server reads decides whether it has one. The most specific range of the <code>Accept</code> header that matches a type decides whether it is accepted, so <code>application/<strong>;q=0</code> refuses <code>application/json</code> even with <code></strong>/<strong></code>, and <code></strong>/<strong></code> in <code>consumes</code> or <code>produces</code> accepts any type, but for a request that refuses every type, as <code></strong>/<strong>;q=0</code> does, while <code></strong>/<strong>;charset=UTF-8</code> still restricts the charset. A range with parameters only matches a type with the same parameters, and is more specific than the same range without them: <code>text/plain;format=flowed</code> refuses a route that produces <code>text/plain;format=fixed</code>, and <code>text/</strong>;format=fixed;q=0</code> refuses it even with <code>text/<strong></code>. A route that produces a range, such as <code>text/</strong>;charset=UTF-8</code>, can produce any parameter it does not declare, but not another value of one it declares. It is acceptable if one of the types it can produce is: with <code><strong>/</strong>;charset=UTF-8</code>, <code>text/*, application/json;q=0</code> refuses JSON but accepts the text. Only the first 16 ranges of the <code>Accept</code> header that the request wants, and that hold types of the range, are checked this way. A route only consumes a <code>Content-Type</code> that has the parameters the route declares in <code>consumes</code>, such as <code>text/plain;format=fixed</code>, and may have others. Charset names, and the <code>format</code> and <code>delsp</code> values of <code>text/plain</code>, are compared without regard to case, and other values, such as a multipart boundary, exactly. Set <code>camel.component.platform-http.server-request-validation</code> to <code>false</code> to let the routes see every request. A request whose path, query or form parameters are not validly percent-encoded receives a <code>400 Bad Request</code> response.</p>
+</div>
+<div class="paragraph">
+<p>With <code>matchOnUriPrefix=true</code>, or a path that ends with <code><strong></code>, a route also serves the paths below its path. When the paths of several routes match a request, the most specific path serves it: the paths are compared segment by segment from the left, and at the first segment where they differ a literal segment wins over a segment with a <code>{placeholder}</code>, which wins over the end of a path without <code></strong></code>, which wins over the paths below a path with <code><strong></code>. So <code>/api/v1/users/{id}/</strong></code> serves <code>/api/v1/users/7/orders</code> even with a route on <code>/*</code>.</p>
+</div>
+<div class="paragraph">
+<p>One trailing slash of the request path is ignored, as the <code>intercept-url-map</code> rules of Micronaut Security ignore it: a route on <code>/admin/stats</code> serves <code>/admin/stats/</code>, which the rules of the pattern <code>/admin/stats</code> protect, but not <code>/admin/stats//</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_rest_services">REST services</h3>
+<div class="paragraph">
+<p>The REST DSL uses the <code>platform-http</code> component when it is the only REST component of the application. Add <code>camel-rest</code>, and a JSON data format such as <code>camel-jackson</code> or <code>camel-jackson3</code> to bind JSON bodies to objects:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-rest")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-rest&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-rest"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-jackson")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-jackson&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-jackson"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type exchanged as JSON</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">public record Book(String isbn, String title) {
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type exchanged as JSON</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">data class Book(var isbn: String = "", var title: String = "")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type exchanged as JSON</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">@EqualsAndHashCode
+class Book {
+    String isbn
+    String title
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">REST services</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.model.rest.RestBindingMode;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Singleton
+public class BookRoutes extends RouteBuilder {
+
+    private final Map&lt;String, Book&gt; books = new ConcurrentHashMap&lt;&gt;();
+
+    @Override
+    public void configure() {
+        restConfiguration().bindingMode(RestBindingMode.json); // <b class="conum">(1)</b>
+
+        rest("/books")
+            .post().type(Book.class).outType(Book.class).to("direct:saveBook") // <b class="conum">(2)</b>
+            .get("/{isbn}").outType(Book.class).to("direct:findBook"); // <b class="conum">(3)</b>
+
+        from("direct:saveBook")
+            .process(exchange -&gt; {
+                Book book = exchange.getMessage().getBody(Book.class);
+                books.put(book.isbn(), book);
+            })
+            .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(201)); // <b class="conum">(4)</b>
+
+        from("direct:findBook")
+            .process(exchange -&gt; {
+                String isbn = exchange.getMessage().getHeader("isbn", String.class);
+                exchange.getMessage().setBody(books.get(isbn));
+            });
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">REST services</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.Exchange
+import org.apache.camel.builder.RouteBuilder
+import org.apache.camel.model.rest.RestBindingMode
+import java.util.concurrent.ConcurrentHashMap
+
+@Singleton
+class BookRoutes : RouteBuilder() {
+
+    private val books = ConcurrentHashMap&lt;String, Book&gt;()
+
+    override fun configure() {
+        restConfiguration().bindingMode(RestBindingMode.json) // <b class="conum">(1)</b>
+
+        rest("/books")
+            .post().type(Book::class.java).outType(Book::class.java).to("direct:saveBook") // <b class="conum">(2)</b>
+            .get("/{isbn}").outType(Book::class.java).to("direct:findBook") // <b class="conum">(3)</b>
+
+        from("direct:saveBook")
+            .process { exchange -&gt;
+                val book = exchange.message.getMandatoryBody(Book::class.java)
+                books[book.isbn] = book
+            }
+            .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(201)) // <b class="conum">(4)</b>
+
+        from("direct:findBook")
+            .process { exchange -&gt;
+                val isbn = exchange.message.getHeader("isbn", String::class.java)
+                exchange.message.body = books[isbn]
+            }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">REST services</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.Exchange
+import org.apache.camel.builder.RouteBuilder
+import org.apache.camel.model.rest.RestBindingMode
+
+import java.util.concurrent.ConcurrentHashMap
+
+@Singleton
+class BookRoutes extends RouteBuilder {
+
+    private final Map&lt;String, Book&gt; books = new ConcurrentHashMap&lt;&gt;()
+
+    @Override
+    void configure() {
+        restConfiguration().bindingMode(RestBindingMode.json) // <b class="conum">(1)</b>
+
+        rest('/books')
+            .post().type(Book).outType(Book).to('direct:saveBook') // <b class="conum">(2)</b>
+            .get('/{isbn}').outType(Book).to('direct:findBook') // <b class="conum">(3)</b>
+
+        from('direct:saveBook')
+            .process { exchange -&gt;
+                Book book = exchange.message.getBody(Book)
+                books[book.isbn] = book
+            }
+            .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(201)) // <b class="conum">(4)</b>
+
+        from('direct:findBook')
+            .process { exchange -&gt;
+                String isbn = exchange.message.getHeader('isbn', String)
+                exchange.message.body = books[isbn]
+            }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Bodies are bound to and from JSON.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>A <code>POST</code> to <code>/books</code> receives a <code>Book</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>A <code>GET</code> to <code>/books/{isbn}</code> returns a <code>Book</code>. The <code>isbn</code> path parameter is a header.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="4"></i><b>4</b></td>
+<td>The response status is <code>201 Created</code>.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The REST configuration is set with <code>restConfiguration()</code> in a route builder, or with the <code>camel.rest.*</code> options, for example <code>camel.rest.context-path</code> to serve every REST service below a path. Camel&#8217;s <a href="https://camel.apache.org/components/next/rest-openapi-component.html">rest-openapi</a> component, which serves the operations of an OpenAPI contract, and the <code>apiContextPath</code> of the REST configuration, which serves the OpenAPI document of the REST services with <code>camel-openapi-java</code>, also use the <code>platform-http</code> component.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_micronaut_routes_and_filters">Micronaut routes and filters</h3>
+<div class="paragraph">
+<p>Camel routes and Micronaut routes share the server. A request goes to a Camel route when no Micronaut route, such as a controller method, matches it: a controller takes precedence over a Camel route with the same path and method. When a controller serves the method of a request that it refuses, such as for its <code>Accept</code> header, Micronaut answers the request, with a <code>406 Not Acceptable</code> response for example, rather than a Camel route with another method. A request that matches neither receives Micronaut&#8217;s <code>404 Not Found</code> response, and the status responses of Camel routes, such as <code>405 Method Not Allowed</code>, are produced by Micronaut&#8217;s error handling, so <code>@Error</code> handlers and <code>ExceptionHandler</code> beans apply to them.</p>
+</div>
+<div class="paragraph">
+<p>The requests to Camel routes go through the Micronaut server filters, so filters, such as those of Micronaut Security, apply to Camel routes as they apply to controllers:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A filter in front of REST services</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.annotation.RequestFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import org.jspecify.annotations.Nullable;
+
+@ServerFilter("/books/**") // <b class="conum">(1)</b>
+public class ApiKeyFilter {
+
+    @RequestFilter
+    public @Nullable HttpResponse&lt;?&gt; checkApiKey(HttpRequest&lt;?&gt; request) {
+        if (request.getMethod() == HttpMethod.POST &amp;&amp; !"s3cr3t".equals(request.getHeaders().get("X-API-Key"))) {
+            return HttpResponse.unauthorized(); // <b class="conum">(2)</b>
+        }
+        return null; // <b class="conum">(3)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A filter in front of REST services</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.http.HttpMethod
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.HttpResponse
+import io.micronaut.http.annotation.RequestFilter
+import io.micronaut.http.annotation.ServerFilter
+
+@ServerFilter("/books/**") // <b class="conum">(1)</b>
+class ApiKeyFilter {
+
+    @RequestFilter
+    fun checkApiKey(request: HttpRequest&lt;*&gt;): HttpResponse&lt;*&gt;? {
+        if (request.method == HttpMethod.POST &amp;&amp; request.headers["X-API-Key"] != "s3cr3t") {
+            return HttpResponse.unauthorized&lt;Any&gt;() // <b class="conum">(2)</b>
+        }
+        return null // <b class="conum">(3)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A filter in front of REST services</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.core.annotation.Nullable
+import io.micronaut.http.HttpMethod
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.HttpResponse
+import io.micronaut.http.annotation.RequestFilter
+import io.micronaut.http.annotation.ServerFilter
+
+@ServerFilter('/books/**') // <b class="conum">(1)</b>
+class ApiKeyFilter {
+
+    @RequestFilter
+    @Nullable
+    HttpResponse&lt;?&gt; checkApiKey(HttpRequest&lt;?&gt; request) {
+        if (request.method == HttpMethod.POST &amp;&amp; request.headers.get('X-API-Key') != 's3cr3t') {
+            return HttpResponse.unauthorized() // <b class="conum">(2)</b>
+        }
+        return null // <b class="conum">(3)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The filter applies to the paths of the REST services.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>A request without the API key is rejected before it reaches Camel.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>Other requests continue to Camel.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The request body is read without blocking the event loop. Camel then processes the exchange on the executor named <code>blocking</code> (<code>TaskExecutors.BLOCKING</code>), so routes may block, and the request context is propagated: <code>ServerRequestContext.currentRequest()</code> returns the request in the route. When a route completes on a thread of its own, such as the event loop of an asynchronous component, the response is built on the <code>blocking</code> executor, with the request context.</p>
+</div>
+<div class="paragraph">
+<p>A CORS preflight request (an <code>OPTIONS</code> request with the <code>Origin</code> and <code>Access-Control-Request-Method</code> headers) to the path of a Camel route that does not serve <code>OPTIONS</code> receives a <code>200 OK</code> response whose <code>Allow</code> header lists the methods of the path, instead of <code>405 Method Not Allowed</code>. The CORS filter of Micronaut answers the preflight requests itself when <code>micronaut.server.cors</code> is enabled, from the routes of the Micronaut router, which do not include the Camel routes: it refuses the preflight requests to Camel routes with <code>403 Forbidden</code>, while it adds its headers to the other responses of the Camel routes. For Camel routes that cross-origin pages call with preflight requests, leave <code>micronaut.server.cors</code> disabled and enable CORS with the REST DSL (<code>restConfiguration().enableCORS(true)</code>), whose routes answer the preflight requests.</p>
+</div>
+<div class="paragraph">
+<p>Routes are registered when they start, and removed when they stop, so a stopped route no longer serves its path. A suspended route responds with <code>503 Service Unavailable</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_configuration">Configuration</h3>
+<div class="paragraph">
+<p>The options of the <code>platform-http</code> component are set with <code>camel.component.platform-http.*</code>, and those of an endpoint in its URI:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.component.platform-http.server-request-validation=false
+camel.component.platform-http.request-timeout=30000
+camel.rest.context-path=/api</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  component:
+    platform-http:
+      server-request-validation: false
+      request-timeout: 30000
+  rest:
+    context-path: /api</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.component.platform-http]
+server-request-validation = false
+request-timeout = 30000
+
+[camel.rest]
+context-path = "/api"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  component {
+    platformHttp {
+      serverRequestValidation = false
+      requestTimeout = 30000
+    }
+  }
+  rest {
+    contextPath = "/api"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    component {
+      platform-http {
+        server-request-validation = false
+        request-timeout = 30000
+      }
+    }
+    rest {
+      context-path = "/api"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "component": {
+      "platform-http": {
+        "server-request-validation": false,
+        "request-timeout": 30000
+      }
+    },
+    "rest": {
+      "context-path": "/api"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The paths of Camel routes are relative to the context path of the server, <code>micronaut.server.context-path</code>.</p>
+</div>
+<div class="paragraph">
+<p>The engine supports the options <code>matchOnUriPrefix</code>, <code>httpMethodRestrict</code>, <code>consumes</code>, <code>produces</code>, <code>muteException</code>, <code>headerFilterStrategy</code>, <code>returnHttpRequestHeaders</code>, <code>populateBodyWithForm</code>, <code>useStreaming</code> (the route receives the request body as an <code>InputStream</code>, and an <code>InputStream</code> response body is streamed), <code>useCookieHandler</code>, <code>cookie*</code>, <code>requestTimeout</code> and <code>handleWriteResponseError</code>. When a request takes longer than <code>requestTimeout</code> milliseconds, counted from when it was received, so including the time to read its body, the response is <code>503 Service Unavailable</code>, the route stops routing the exchange after the step that is running, and a streamed request body is closed. It does not support:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>multipart requests: the body of a <code>multipart/form-data</code> request is not split into attachments</p>
+</li>
+<li>
+<p>the <code>platform-http:proxy</code> forward proxy of the Vert.x engine</p>
+</li>
+</ul>
+</div>
+</div>
+
+<h1 id="testing"><a class="anchor" href="#testing"></a>10 Testing</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/testing.adoc"'>
@@ -2274,7 +2902,7 @@ class MockGreetingsTest extends Specification {
 </tbody>
 </table>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>10 Repository</h1>
+<h1 id="repository"><a class="anchor" href="#repository"></a>11 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -2290,7 +2918,7 @@ class MockGreetingsTest extends Specification {
 <p><a href="https://github.com/micronaut-projects/micronaut-camel">https://github.com/micronaut-projects/micronaut-camel</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>11 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>12 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/releaseHistory.adoc"'>

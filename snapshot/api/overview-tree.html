@@ -56,6 +56,7 @@ loadScripts(document, 'script');</script>
 <li><a href="io/micronaut/camel/cache/package-tree.html">io.micronaut.camel.cache</a>, </li>
 <li><a href="io/micronaut/camel/convert/package-tree.html">io.micronaut.camel.convert</a>, </li>
 <li><a href="io/micronaut/camel/event/package-tree.html">io.micronaut.camel.event</a>, </li>
+<li><a href="io/micronaut/camel/http/package-tree.html">io.micronaut.camel.http</a>, </li>
 <li><a href="io/micronaut/camel/info/package-tree.html">io.micronaut.camel.info</a>, </li>
 <li><a href="io/micronaut/camel/inject/package-tree.html">io.micronaut.camel.inject</a>, </li>
 <li><a href="io/micronaut/camel/json/package-tree.html">io.micronaut.camel.json</a>, </li>
@@ -75,6 +76,7 @@ loadScripts(document, 'script');</script>
 <ul>
 <li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelComponentsModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelComponentsModuleInfo</a></li>
 <li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></li>
+<li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelHttpModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelHttpModuleInfo</a></li>
 <li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelProcessorModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelProcessorModuleInfo</a></li>
 <li class="circle">io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a></li>
 </ul>
@@ -86,6 +88,11 @@ loadScripts(document, 'script');</script>
 <li class="circle">org.apache.camel.support.DefaultComponent (implements org.apache.camel.Component)
 <ul>
 <li class="circle">io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventComponent.html" class="type-name-link" title="class in io.micronaut.camel.event">MicronautEventComponent</a></li>
+</ul>
+</li>
+<li class="circle">org.apache.camel.support.DefaultConsumer (implements org.apache.camel.Consumer, org.apache.camel.health.HealthCheckAware, org.apache.camel.spi.HostedService, org.apache.camel.RouteAware, org.apache.camel.spi.RouteIdAware, org.apache.camel.spi.StepIdAware)
+<ul>
+<li class="circle">io.micronaut.camel.http.<a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html" class="type-name-link" title="class in io.micronaut.camel.http">MicronautPlatformHttpConsumer</a> (implements org.apache.camel.component.platform.http.spi.PlatformHttpConsumer, org.apache.camel.Suspendable)</li>
 </ul>
 </li>
 <li class="circle">org.apache.camel.support.DefaultEndpoint (implements org.apache.camel.CamelContextAware, org.apache.camel.Endpoint, org.apache.camel.spi.HasId)
@@ -112,6 +119,8 @@ loadScripts(document, 'script');</script>
 <li class="circle">io.micronaut.camel.inject.<a href="io/micronaut/camel/inject/CamelInjections.html" class="type-name-link" title="class in io.micronaut.camel.inject">CamelInjections</a></li>
 <li class="circle">io.micronaut.camel.convert.<a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html" class="type-name-link" title="class in io.micronaut.camel.convert">GeneratedTypeConverterLoader</a> (implements org.apache.camel.spi.TypeConverterLoader)</li>
 <li class="circle">io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/MicronautBeanRepository.html" class="type-name-link" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a> (implements org.apache.camel.spi.BeanRepository)</li>
+<li class="circle">io.micronaut.camel.http.<a href="io/micronaut/camel/http/MicronautPlatformHttpConstants.html" class="type-name-link" title="class in io.micronaut.camel.http">MicronautPlatformHttpConstants</a></li>
+<li class="circle">io.micronaut.camel.http.<a href="io/micronaut/camel/http/MicronautPlatformHttpEngine.html" class="type-name-link" title="class in io.micronaut.camel.http">MicronautPlatformHttpEngine</a> (implements org.apache.camel.component.platform.http.spi.PlatformHttpEngine)</li>
 <li class="circle">io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" class="type-name-link" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a> (implements org.apache.camel.spi.LoadablePropertiesSource, org.apache.camel.component.properties.LocationPropertiesSource, org.apache.camel.Ordered)</li>
 </ul>
 </li>

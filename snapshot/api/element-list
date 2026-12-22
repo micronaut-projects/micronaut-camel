@@ -3,6 +3,7 @@ io.micronaut.camel.annotation
 io.micronaut.camel.cache
 io.micronaut.camel.convert
 io.micronaut.camel.event
+io.micronaut.camel.http
 io.micronaut.camel.info
 io.micronaut.camel.inject
 io.micronaut.camel.json
