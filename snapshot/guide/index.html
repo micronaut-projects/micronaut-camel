@@ -66,9 +66,13 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>10</strong><span>Testing</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>11</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#native"><strong>11</strong><span>GraalVM Native Image</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>12</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#operations"><strong>12</strong><span>Health, Management and Observability</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>13</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>14</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -119,9 +123,13 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>10</strong><span>Testing</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>11</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-native"><a href="#native"><strong>11</strong><span>GraalVM Native Image</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>12</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-operations"><a href="#operations"><strong>12</strong><span>Health, Management and Observability</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>13</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>14</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -897,7 +905,7 @@ queue-size = 500</code></pre>
 <div class="sect2">
 <h3 id="_ide_support_and_the_configuration_reference">IDE support and the configuration reference</h3>
 <div class="paragraph">
-<p>The <code>micronaut-camel-core</code> module documents the <code>camel.main.*</code> options and Camel&#8217;s other configuration groups as <code>@ConfigurationProperties</code>, so IDEs complete them and they appear in the configuration reference. The <code>micronaut-camel-components</code> module does the same for the options of every Camel component, data format and language:</p>
+<p>The <code>micronaut-camel-components</code> module documents the <code>camel.main.*</code> options, Camel&#8217;s other configuration groups, and the options of every Camel component, data format and language as <code>@ConfigurationProperties</code>, so IDEs complete them and they appear in the configuration reference:</p>
 </div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
@@ -926,7 +934,7 @@ runtime = [
 </p>
 </div>
 <div class="paragraph">
-<p>Both are generated from the Camel catalog at build time. <code>micronaut-camel-components</code> leaves out the extensions that need Spring Boot, <code>spring-batch</code>, <code>spring-ws</code> and the <code>spring-ai-*</code> components, so it doesn&#8217;t complete their options. Camel itself still applies the options, so <code>micronaut-camel-components</code> is optional: the options work without it. It adds a configuration bean per component, data format and language, each only active when one of its options is set.</p>
+<p>The classes are generated from the Camel catalog at build time. <code>micronaut-camel-components</code> leaves out the extensions that need Spring Boot, <code>spring-batch</code>, <code>spring-ws</code> and the <code>spring-ai-*</code> components, so it doesn&#8217;t complete their options. Camel itself still applies the options, so <code>micronaut-camel-components</code> is optional: the options work without it. It adds a configuration bean per component, data format and language, each only active when one of its options is set.</p>
 </div>
 </div>
 <div class="sect2">
@@ -2902,7 +2910,831 @@ class MockGreetingsTest extends Specification {
 </tbody>
 </table>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>11 Repository</h1>
+<h1 id="native"><a class="anchor" href="#native"></a>11 GraalVM Native Image</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/native.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Micronaut Camel applications can be compiled to a GraalVM native image. Camel resolves its components, data formats, languages and configurers by name from service files and instantiates them by reflection; when the image is built, a GraalVM feature of <code>micronaut-camel-core</code> registers every class those service files name, so no reachability metadata needs to be written by hand. The classes Camel only instantiates, such as type converter loaders, fallback type converters, configurers and URI factories, are registered for their constructors only. The feature also registers the route builders, which Camel inspects, and the exception types that <code>onException</code> and <code>doCatch</code> refer to. It reads the service files of the class path and of the module path of the image.</p>
+</div>
+<div class="paragraph">
+<p>Everything else is initialized at runtime, as on the JVM: the <code>CamelContext</code> is created and configured when the application starts, from the same configuration.</p>
+</div>
+<div class="paragraph">
+<p>With the annotation processor:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the <code>@EndpointInject</code> and <code>@Produce</code> injection points, the <code>@Converter</code> loaders and the camel-main configuration are generated code, which needs no reflection</p>
+</li>
+<li>
+<p>the interfaces that <code>@Produce</code> proxies and the beans whose <code>@Consume</code> methods Camel invokes are registered for the image</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The <code>micronaut-json</code> data format with <a href="https://micronaut-projects.github.io/micronaut-serialization/latest/guide/">Micronaut Serialization</a> reads and writes JSON without reflection, including for the REST DSL. YAML routes are found on the classpath of the image, with <code>classpath:camel/<strong></code> or <code>classpath:/camel/</strong></code> patterns, and <code>platform-http</code> routes are served by the Micronaut HTTP server.</p>
+</div>
+<div class="paragraph">
+<p>The YAML DSL&#8217;s parser detects UTF-32 encoded routes: when <code>camel-yaml-dsl</code> is on the classpath of the image, the feature adds the UTF-32 charsets it needs, rather than all charsets (<code>-H:+AddAllCharsets</code>), which would make every image larger.</p>
+</div>
+<div class="sect2">
+<h3 id="_beans_called_from_routes">Beans called from routes</h3>
+<div class="paragraph">
+<p>Camel invokes the methods of a bean called from a route, with <code>bean(&#8230;&#8203;)</code>, a <code>bean:</code> endpoint or the <code>method</code> language, by reflection. Annotate such beans with <code>@ReflectiveAccess</code>:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">@Singleton
+@ReflectiveAccess
+public class PriceService {
+    public int priceOf(String item) {
+        return item.length() * 10;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The same applies to the types of message bodies that Camel converts or serializes by reflection, such as POJOs bound by Jackson rather than Micronaut Serialization.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_unsupported_in_a_native_image">Unsupported in a native image</h3>
+<div class="ulist">
+<ul>
+<li>
+<p>Routes written in the Java DSL and compiled at runtime (jOOR), Groovy routes and other languages compiled at runtime, and route reloading</p>
+</li>
+<li>
+<p>Package scanning for <code>@Converter</code> classes: use the generated loaders</p>
+</li>
+<li>
+<p>JMX management (<code>camel-management</code>)</p>
+</li>
+<li>
+<p>Java serialization of message bodies of unregistered types, used by some aggregation repositories and by JMS <code>ObjectMessage</code></p>
+</li>
+<li>
+<p>Simple language OGNL calls, <code>${type:&#8230;&#8203;}</code> and <code>#class:</code> references to classes that are not registered for reflection</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Camel components whose third-party libraries need reachability metadata get it from the <a href="https://github.com/oracle/graalvm-reachability-metadata">GraalVM Reachability Metadata Repository</a>, which the Micronaut and GraalVM Gradle and Maven plugins enable.</p>
+</div>
+</div>
+
+<h1 id="operations"><a class="anchor" href="#operations"></a>12 Health, Management and Observability</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/operations.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Camel&#8217;s health checks, route management, metrics and tracing are integrated with Micronaut&#8217;s management endpoints, Micrometer and OpenTelemetry by the <code>micronaut-camel-management</code> module:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-management")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-management&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-management"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The module depends on Micronaut&#8217;s management endpoints (<code>micronaut-management</code>). The health checks, metrics and tracing integrations are each only active when the application also has the Micronaut module and the Camel artifact of the integration on its classpath.</p>
+</div>
+<div class="sect2">
+<h3 id="_health_checks">Health checks</h3>
+<div class="paragraph">
+<p>With Camel&#8217;s health checks on the classpath, Camel&#8217;s health is part of the Micronaut <code>health</code> endpoint:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-health")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-health&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-health"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Two health indicators report the results of Camel&#8217;s health checks:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>camel</code> runs Camel&#8217;s readiness checks. It is part of <code>/health</code> and <code>/health/readiness</code>.</p>
+</li>
+<li>
+<p><code>camelLiveness</code> runs Camel&#8217;s liveness checks. It is part of <code>/health</code> and <code>/health/liveness</code>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The <code>camel</code> indicator is UP only when every readiness check is UP, as Camel&#8217;s own readiness: a check that is DOWN, or in the UNKNOWN state, for example a route that the supervising route controller is restarting, makes it DOWN, so the HTTP status of <code>/health/readiness</code> is 503. The <code>camelLiveness</code> indicator is DOWN when one of its checks is DOWN, and a check in the UNKNOWN state does not make it DOWN. A check that throws an exception is reported as DOWN.</p>
+</div>
+<div class="paragraph">
+<p>Camel&#8217;s checks of the context, the routes, the consumers and the health check beans are registered by default, and the producer checks are disabled, as with Camel Main. The <code>camel.health.*</code> options configure them:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.health.exposure-level=full
+camel.health.producers-enabled=true
+camel.health.exclude-pattern=audit*
+endpoints.health.details-visible=ANONYMOUS</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  health:
+    exposure-level: full
+    producers-enabled: true
+    exclude-pattern: audit*
+endpoints:
+  health:
+    details-visible: ANONYMOUS</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.health]
+exposure-level = "full"
+producers-enabled = true
+exclude-pattern = "audit*"
+
+[endpoints.health]
+details-visible = "ANONYMOUS"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  health {
+    exposureLevel = "full"
+    producersEnabled = true
+    excludePattern = "audit*"
+  }
+}
+endpoints {
+  health {
+    detailsVisible = "ANONYMOUS"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    health {
+      exposure-level = "full"
+      producers-enabled = true
+      exclude-pattern = "audit*"
+    }
+  }
+  endpoints {
+    health {
+      details-visible = "ANONYMOUS"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "health": {
+      "exposure-level": "full",
+      "producers-enabled": true,
+      "exclude-pattern": "audit*"
+    }
+  },
+  "endpoints": {
+    "health": {
+      "details-visible": "ANONYMOUS"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The exposure level (<code>camel.health.exposure-level</code>) sets the details of the checks, and every check is run whatever the level: with <code>default</code>, only the checks that are not UP are reported, or a single check when every check is UP, and the error of a check is reported by its type only, since the message of a driver exception may disclose hosts, users or queries; with <code>full</code>, every check is reported with its details and the message of its error; with <code>oneline</code>, only the state of the reported checks is shown. The details of a check cannot replace its <code>status</code>, <code>message</code> or <code>error</code>. Micronaut only shows the details to authenticated users unless <code>endpoints.health.details-visible</code> is <code>ANONYMOUS</code>.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">{
+  "status": "UP",
+  "details": {
+    "camel": {
+      "status": "UP",
+      "details": {
+        "context": {"status": "UP", "context.name": "shop", "context.status": "Started"},
+        "route:submit-order": {"status": "UP", "route.id": "submit-order", "route.status": "Started"},
+        "inventory": {"status": "UP", "warehouse": "main"}
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>camel.health.enabled=false</code> disables Camel&#8217;s health checks and both health indicators.</p>
+</div>
+<div class="sect3">
+<h4 id="_custom_health_checks">Custom health checks</h4>
+<div class="paragraph">
+<p>A bean that implements Camel&#8217;s <code>HealthCheck</code> interface, usually by extending <code>AbstractHealthCheck</code>, is found by Camel in the registry and runs with the other checks:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A custom health check</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.health.HealthCheckResultBuilder;
+import org.apache.camel.impl.health.AbstractHealthCheck;
+
+import java.util.Map;
+
+@Singleton // <b class="conum">(1)</b>
+public class InventoryHealthCheck extends AbstractHealthCheck {
+
+    public InventoryHealthCheck() {
+        super("shop", "inventory"); // <b class="conum">(2)</b>
+    }
+
+    @Override
+    protected void doCall(HealthCheckResultBuilder builder, Map&lt;String, Object&gt; options) {
+        builder.detail("warehouse", "main"); // <b class="conum">(3)</b>
+        builder.up();
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A custom health check</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.health.HealthCheckResultBuilder
+import org.apache.camel.impl.health.AbstractHealthCheck
+
+@Singleton // <b class="conum">(1)</b>
+class InventoryHealthCheck : AbstractHealthCheck("shop", "inventory") { // <b class="conum">(2)</b>
+
+    override fun doCall(builder: HealthCheckResultBuilder, options: Map&lt;String, Any&gt;) {
+        builder.detail("warehouse", "main") // <b class="conum">(3)</b>
+        builder.up()
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A custom health check</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.health.HealthCheckResultBuilder
+import org.apache.camel.impl.health.AbstractHealthCheck
+
+@Singleton // <b class="conum">(1)</b>
+class InventoryHealthCheck extends AbstractHealthCheck {
+
+    InventoryHealthCheck() {
+        super('shop', 'inventory') // <b class="conum">(2)</b>
+    }
+
+    @Override
+    protected void doCall(HealthCheckResultBuilder builder, Map&lt;String, Object&gt; options) {
+        builder.detail('warehouse', 'main') // <b class="conum">(3)</b>
+        builder.up()
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Any bean of type <code>HealthCheck</code> is a Camel health check.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The group and id of the check. The id is the key of the check in the health details.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>Details are reported with the state of the check.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Health checks are readiness checks unless they override <code>isLiveness()</code> and <code>isReadiness()</code>.</p>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_the_camelroutes_endpoint">The camelroutes endpoint</h3>
+<div class="paragraph">
+<p>The <code>camelroutes</code> management endpoint, at <code>/camelroutes</code>, lists the routes of the <code>CamelContext</code> and controls them, like the <code>camelroutes</code> and <code>camelroutecontroller</code> actuator endpoints of Camel Spring Boot:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Request</th>
+<th class="tableblock halign-left valign-top">Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GET /camelroutes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The name, version, status and uptime of the context, and its routes</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GET /camelroutes/{routeId}</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A route: its id, group, description, endpoint URI, status and uptime</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>POST /camelroutes/{routeId}/{action}</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Controls a route with Camel&#8217;s route controller, and returns the route. The action is <code>start</code>, <code>stop</code>, <code>suspend</code>, <code>resume</code>, or <code>reset</code> to reset the route&#8217;s statistics. The request must have the content type <code>application/json</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>DELETE /camelroutes/{routeId}</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Stops and removes a route</p></td>
+</tr>
+</tbody>
+</table>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">{
+  "name": "shop",
+  "version": "4.22.1",
+  "status": "Started",
+  "uptime": "2m10s",
+  "uptimeMillis": 130412,
+  "routes": [
+    {
+      "id": "submit-order",
+      "uri": "direct://submit-order",
+      "status": "Started",
+      "uptime": "2m10s",
+      "uptimeMillis": 130398,
+      "statistics": {
+        "exchangesTotal": 42,
+        "exchangesCompleted": 41,
+        "exchangesFailed": 1,
+        "exchangesInflight": 0,
+        "meanProcessingTime": 3
+      }
+    }
+  ]
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The <code>statistics</code> of the context and of the routes are included when Camel&#8217;s JMX management is available, which needs the <code>camel-management</code> dependency.</p>
+</div>
+<div class="paragraph">
+<p>Like Micronaut&#8217;s other management endpoints the <code>camelroutes</code> endpoint can be disabled with <code>endpoints.camelroutes.enabled=false</code>. It is sensitive, so it requires an authenticated user unless <code>endpoints.camelroutes.sensitive</code> is <code>false</code>. The requests that change routes stay sensitive unless <code>endpoints.camelroutes.write-sensitive</code> is also <code>false</code>:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">endpoints.camelroutes.sensitive=false
+endpoints.camelroutes.write-sensitive=true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">endpoints:
+  camelroutes:
+    sensitive: false
+    write-sensitive: true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[endpoints.camelroutes]
+sensitive = false
+write-sensitive = true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">endpoints {
+  camelroutes {
+    sensitive = false
+    writeSensitive = true
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  endpoints {
+    camelroutes {
+      sensitive = false
+      write-sensitive = true
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "endpoints": {
+    "camelroutes": {
+      "sensitive": false,
+      "write-sensitive": true
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The <code>POST</code> requests that change routes must have the content type <code>application/json</code>, so a browser cannot send them from another origin without a CORS preflight request. A <code>DELETE</code> request removes a route without a body or a content type. The requests that change routes run on the blocking executor, since stopping or removing a route waits for its inflight exchanges, up to the shutdown timeout of the route.</p>
+</div>
+<div class="paragraph">
+<p>The <code>info</code> endpoint includes the name, status and uptime of the <code>CamelContext</code> under <code>camel</code>, unless <code>endpoints.info.camel.enabled</code> is <code>false</code>. The <code>info</code> endpoint is not sensitive, so the Camel version is only included with <code>endpoints.info.camel.include-version=true</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_metrics">Metrics</h3>
+<div class="paragraph">
+<p>With Micronaut Micrometer and Camel&#8217;s Micrometer component on the classpath, Camel records its metrics in the Micronaut <code>MeterRegistry</code>, so they are exported by the registries the application configures and exposed by the <code>metrics</code> and <code>prometheus</code> endpoints:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.micrometer:micronaut-micrometer-core")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.micrometer&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-micrometer-core&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.micrometer:micronaut-micrometer-core"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-micrometer")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-micrometer&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-micrometer"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>As with Camel Main, route and exchange metrics are enabled with <code>camel.metrics.enabled</code>, and configured with the other <code>camel.metrics.*</code> options:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.metrics.enabled=true
+camel.metrics.enable-message-history=true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  metrics:
+    enabled: true
+    enable-message-history: true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.metrics]
+enabled = true
+enable-message-history = true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  metrics {
+    enabled = true
+    enableMessageHistory = true
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    metrics {
+      enabled = true
+      enable-message-history = true
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "metrics": {
+      "enabled": true,
+      "enable-message-history": true
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The metrics are recorded by Camel&#8217;s route policy (<code>camel.route.policy</code> and <code>camel.exchanges.*</code>), exchange event notifier (<code>camel.exchange.event.notifier</code>), route event notifier (<code>camel.routes.added</code> and <code>camel.routes.running</code>) and, when <code>enable-message-history</code> is set, message history (<code>camel.message.history</code>). <code>naming-strategy: legacy</code> switches to Camel&#8217;s earlier meter names.</p>
+</div>
+<div class="paragraph">
+<p>Camel Main&#8217;s <code>camel.metrics.path</code> and <code>camel.metrics.text-format-version</code> options configure Camel&#8217;s own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut&#8217;s <code>micronaut.metrics.binders.*</code> options rather than <code>camel.metrics.binders</code>. When routes are reloaded, <code>camel.metrics.clear-on-reload</code> (enabled by default) removes the message history meters of the reloaded routes, and those of a route when it is removed, also by a reload that removes every route, so that the timers of nodes that no longer exist do not remain. Only the meters of the Camel context are removed, since the registry is shared with the application. The route policy resets the meters of a reloaded route itself, and the meters of the other routes are kept. A <code>CamelMetricsService</code> bean of the application replaces the one of Micronaut Camel.</p>
+</div>
+<div class="paragraph">
+<p>The <code>micrometer</code> component also uses the Micronaut registry, whether or not <code>camel.metrics.enabled</code> is set:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Counting messages with the micrometer component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class OrderRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:submit-order").routeId("submit-order")
+            .to("micrometer:counter:orders.placed") // <b class="conum">(1)</b>
+            .setBody(simple("Order ${body} placed"));
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Counting messages with the micrometer component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class OrderRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:submit-order").routeId("submit-order")
+            .to("micrometer:counter:orders.placed") // <b class="conum">(1)</b>
+            .setBody(simple("Order \${body} placed"))
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Counting messages with the micrometer component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class OrderRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:submit-order').routeId('submit-order')
+            .to('micrometer:counter:orders.placed') // <b class="conum">(1)</b>
+            .setBody(simple('Order ${body} placed'))
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Increments the <code>orders.placed</code> counter of the Micronaut meter registry.</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_tracing">Tracing</h3>
+<div class="paragraph">
+<p>With Micronaut&#8217;s OpenTelemetry tracing and Camel&#8217;s OpenTelemetry 2 integration on the classpath, Camel&#8217;s spans are created by the Micronaut <code>OpenTelemetry</code> instance:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.tracing:micronaut-tracing-opentelemetry")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.tracing&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-tracing-opentelemetry&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.tracing:micronaut-tracing-opentelemetry"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-opentelemetry2")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-opentelemetry2&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-opentelemetry2"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>As with Camel Main, Camel&#8217;s tracing is enabled with <code>camel.opentelemetry2.enabled</code>, and configured with the other <code>camel.opentelemetry2.*</code> options:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.opentelemetry2.enabled=true
+camel.opentelemetry2.exclude-patterns=log*</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  opentelemetry2:
+    enabled: true
+    exclude-patterns: log*</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.opentelemetry2]
+enabled = true
+exclude-patterns = "log*"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  opentelemetry2 {
+    enabled = true
+    excludePatterns = "log*"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    opentelemetry2 {
+      enabled = true
+      exclude-patterns = "log*"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "opentelemetry2": {
+      "enabled": true,
+      "exclude-patterns": "log*"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Camel uses the <code>Tracer</code> and the context propagators of the Micronaut <code>OpenTelemetry</code> bean, so its spans are exported with Micronaut&#8217;s, and a route called while a Micronaut span is current, for example by a controller, joins its trace. Spans are exported as configured by the <code>otel.*</code> options of Micronaut Tracing, such as <code>otel.traces.exporter</code>.</p>
+</div>
+<div class="paragraph">
+<p>When Micronaut also traces its HTTP server, with <code>micronaut-tracing-opentelemetry-http</code>, a request to a <code>platform-http</code> route would get two server spans, Micronaut&#8217;s and the one of Camel&#8217;s consumer. Camel&#8217;s tracer therefore excludes the <code>platform-http</code> endpoints, unless <code>camel.opentelemetry2.exclude-patterns</code> is set, and the spans of the route are children of Micronaut&#8217;s server span. Patterns of the application replace this default, so add <code>platform-http:*</code> to them to keep it.</p>
+</div>
+<div class="paragraph">
+<p><code>micronaut.camel.tracing.enabled=false</code> turns this integration off: Camel&#8217;s tracer then finds the propagators and decides what to exclude on its own.</p>
+</div>
+</div>
+
+<h1 id="repository"><a class="anchor" href="#repository"></a>13 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -2918,7 +3750,7 @@ class MockGreetingsTest extends Specification {
 <p><a href="https://github.com/micronaut-projects/micronaut-camel">https://github.com/micronaut-projects/micronaut-camel</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>12 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>14 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/releaseHistory.adoc"'>
