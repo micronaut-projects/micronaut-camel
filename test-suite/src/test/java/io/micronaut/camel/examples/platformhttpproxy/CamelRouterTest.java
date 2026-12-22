@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -77,9 +78,13 @@ class CamelRouterTest implements TestPropertyProvider {
     }
 
     @Test
-    void doesNotLogCredentials() {
-        Map<String, Object> logged = CamelRouter.redacted(Map.of(
-            "Authorization", "Basic dXNlcjpwYXNz", "cookie", "SESSION=1", "Set-Cookie", "SESSION=2", "Accept", "application/json"));
-        assertEquals(Map.of("Authorization", "***", "cookie", "***", "Set-Cookie", "***", "Accept", "application/json"), logged);
+    void logsTheNamesOfTheHeadersButNotTheirValues() {
+        Map<String, Object> headers = Map.of(
+            "Authorization", "Basic dXNlcjpwYXNz", "cookie", "SESSION=1", "Set-Cookie", "SESSION=2",
+            "Accept", "application/json", "X-Api-Key", "k3y");
+        Set<String> logged = CamelRouter.headerNames(headers);
+        assertEquals(Set.of("Accept", "Authorization", "cookie", "Set-Cookie", "X-Api-Key"), logged);
+        // no value is logged
+        assertTrue(headers.values().stream().noneMatch(value -> logged.toString().contains(value.toString())));
     }
 }

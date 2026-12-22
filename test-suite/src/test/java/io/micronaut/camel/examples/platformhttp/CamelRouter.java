@@ -58,7 +58,7 @@ public class CamelRouter extends RouteBuilder {
 
             .post().description("Create a todo").type(Todo.class)
                 .param().name("body").type(body).endParam()
-                .responseMessage().code(201).message("Todo successfully created").endResponseMessage()
+                .responseMessage().code(200).message("Todo successfully created").endResponseMessage()
                 .to("bean:todoService?method=create")
 
             .delete().description("Delete completed todos")
@@ -67,7 +67,7 @@ public class CamelRouter extends RouteBuilder {
 
             .delete("/{id}").description("Delete by id")
                 .param().name("id").type(path).description("The ID of the todo to delete").dataType("long").endParam()
-                .responseMessage().code(200).message("Todo deleted").endResponseMessage()
+                .responseMessage().code(204).message("Todo deleted").endResponseMessage()
                 .to("bean:todoService?method=deleteOne(${header.id})");
         // @formatter:on
     }

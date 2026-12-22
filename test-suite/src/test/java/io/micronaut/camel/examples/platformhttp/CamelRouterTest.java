@@ -48,11 +48,13 @@ class CamelRouterTest {
     void managesTodos() {
         BlockingHttpClient client = httpClient.toBlocking();
 
-        Todo created = client.retrieve(HttpRequest.POST("/todos",
+        HttpResponse<Todo> created = client.exchange(HttpRequest.POST("/todos",
                 "{\"title\":\"Todo title\", \"completed\":\"false\", \"order\": 1, \"url\":\"\"}")
             .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
-        assertEquals(1, created.getId());
-        assertEquals("Todo title", created.getTitle());
+        // the status the route advertises for a creation, with the created todo
+        assertEquals(HttpStatus.OK, created.status());
+        assertEquals(1, created.body().getId());
+        assertEquals("Todo title", created.body().getTitle());
 
         Todo[] all = client.retrieve(HttpRequest.GET("/todos"), Todo[].class);
         assertEquals(1, all.length);

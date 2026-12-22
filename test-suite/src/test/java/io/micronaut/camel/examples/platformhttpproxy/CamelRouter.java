@@ -22,14 +22,14 @@ import org.apache.camel.builder.RouteBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Reverse proxy route that logs headers around the backend call.
- * The values of the headers that carry credentials or cookies are not logged.
+ * Only the names of the headers are logged: their values may carry credentials, cookies or other data of the
+ * application.
  *
  * Requests are accepted under the {@code /reverse-proxy} path and forwarded to the fixed backend
  * configured via {@code reverse-proxy.target-base-uri}. The {@code CamelHttpPath} header is made relative
@@ -47,7 +47,6 @@ public class CamelRouter extends RouteBuilder {
 
     private static final String PREFIX = "/reverse-proxy";
     private static final Logger LOG = LoggerFactory.getLogger(CamelRouter.class);
-    private static final Set<String> SECRET_HEADERS = Set.of("authorization", "proxy-authorization", "cookie", "set-cookie");
 
     @Override
     public void configure() throws Exception {
@@ -67,20 +66,20 @@ public class CamelRouter extends RouteBuilder {
 
         from("direct:request")
                 .routeId("header-request")
-                .process(exchange -> LOG.info("{}", redacted(exchange.getMessage().getHeaders())));
+                .process(exchange -> LOG.info("{}", headerNames(exchange.getMessage().getHeaders())));
         from("direct:response")
                 .routeId("header-response")
-                .process(exchange -> LOG.info("{}", redacted(exchange.getMessage().getHeaders())));
+                .process(exchange -> LOG.info("{}", headerNames(exchange.getMessage().getHeaders())));
         // @formatter:on
     }
 
     /**
      * @param headers The headers of a message
-     * @return The headers to log, with the values of those that carry credentials or cookies masked
+     * @return The names of the headers, sorted, to log without their values
      */
-    static Map<String, Object> redacted(Map<String, Object> headers) {
-        Map<String, Object> logged = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        headers.forEach((name, value) -> logged.put(name, SECRET_HEADERS.contains(name.toLowerCase(Locale.ROOT)) ? "***" : value));
-        return logged;
+    static Set<String> headerNames(Map<String, Object> headers) {
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(headers.keySet());
+        return names;
     }
 }
