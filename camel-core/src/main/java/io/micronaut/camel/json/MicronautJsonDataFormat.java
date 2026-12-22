@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A Camel JSON data format on the Micronaut {@link JsonMapper}: Micronaut Serialization, or Jackson
@@ -49,9 +50,9 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
 
     private static final String CONTENT_TYPE = "application/json";
 
-    private volatile @Nullable CamelContext camelContext;
-    private volatile @Nullable JsonMapper jsonMapper;
-    private volatile @Nullable Class<?> unmarshalType;
+    private final AtomicReference<@Nullable CamelContext> camelContext = new AtomicReference<>();
+    private final AtomicReference<@Nullable JsonMapper> jsonMapper = new AtomicReference<>();
+    private final AtomicReference<@Nullable Class<?>> unmarshalType = new AtomicReference<>();
     private volatile boolean useList;
     private volatile boolean contentTypeHeader = true;
 
@@ -65,7 +66,7 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
      * @param jsonMapper The JSON mapper
      */
     public MicronautJsonDataFormat(JsonMapper jsonMapper) {
-        this.jsonMapper = jsonMapper;
+        this.jsonMapper.set(jsonMapper);
     }
 
     @Override
@@ -77,14 +78,14 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
      * @return The type to unmarshal to
      */
     public @Nullable Class<?> getUnmarshalType() {
-        return unmarshalType;
+        return unmarshalType.get();
     }
 
     /**
      * @param unmarshalType The type to unmarshal to, a map when not set
      */
     public void setUnmarshalType(@Nullable Class<?> unmarshalType) {
-        this.unmarshalType = unmarshalType;
+        this.unmarshalType.set(unmarshalType);
     }
 
     /**
@@ -124,9 +125,12 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
         }
     }
 
+    // a JSON null is unmarshalled to null, which Camel's unmarshal processor sets as the body, as with
+    // Camel's other JSON data formats, although DataFormat declares a result that is not null
+    @SuppressWarnings("java:S2638")
     @Override
     public @Nullable Object unmarshal(Exchange exchange, InputStream stream) throws Exception {
-        Class<?> unmarshalTo = unmarshalType;
+        Class<?> unmarshalTo = unmarshalType.get();
         Class<?> type = unmarshalTo != null ? unmarshalTo : Object.class;
         Argument<?> argument = useList ? Argument.listOf(type) : Argument.of(type);
         return mapper().readValue(stream, argument);
@@ -134,12 +138,12 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
 
     @Override
     public @Nullable CamelContext getCamelContext() {
-        return camelContext;
+        return camelContext.get();
     }
 
     @Override
     public void setCamelContext(CamelContext camelContext) {
-        this.camelContext = camelContext;
+        this.camelContext.set(camelContext);
     }
 
     @Override
@@ -148,9 +152,9 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
     }
 
     private JsonMapper mapper() {
-        JsonMapper mapper = jsonMapper;
+        JsonMapper mapper = jsonMapper.get();
         if (mapper == null) {
-            CamelContext context = camelContext;
+            CamelContext context = camelContext.get();
             if (context == null) {
                 throw new IllegalStateException("The Camel context is not set");
             }
@@ -158,7 +162,7 @@ public class MicronautJsonDataFormat extends ServiceSupport implements DataForma
             if (mapper == null) {
                 throw new IllegalStateException("No JsonMapper bean: add micronaut-serde-jackson or micronaut-jackson-databind");
             }
-            jsonMapper = mapper;
+            jsonMapper.set(mapper);
         }
         return mapper;
     }

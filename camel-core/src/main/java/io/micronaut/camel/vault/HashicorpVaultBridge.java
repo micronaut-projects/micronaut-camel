@@ -144,9 +144,9 @@ final class HashicorpVaultBridge extends MainListenerSupport implements CamelMai
             LOG.warn("{} has no host: Camel's HashiCorp Vault support does not use the Micronaut Vault client configuration", URI);
             return;
         }
-        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : null;
+        String scheme = uri.getScheme() == null ? null : uri.getScheme().toLowerCase(Locale.ROOT);
         int port = port(uri.getPort(), scheme);
-        Server server = new Server(host, scheme, port != -1 ? String.valueOf(port) : null);
+        Server server = new Server(host, scheme, port == -1 ? null : String.valueOf(port));
         hashicorp.setHost(host);
         if (scheme != null) {
             hashicorp.setScheme(scheme);
@@ -348,7 +348,7 @@ final class HashicorpVaultBridge extends MainListenerSupport implements CamelMai
             try {
                 return MethodHandles.privateLookupIn(VaultConfigurationProperties.class, MethodHandles.lookup())
                     .findVarHandle(VaultConfigurationProperties.class, "hashicorp", HashicorpVaultConfigurationProperties.class);
-            } catch (ReflectiveOperationException | SecurityException e) {
+            } catch (ReflectiveOperationException | SecurityException _) {
                 return null;
             }
         }
