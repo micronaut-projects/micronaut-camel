@@ -57,9 +57,11 @@ class CamelRouterTest {
         Todo[] all = client.retrieve(HttpRequest.GET("/todos"), Todo[].class);
         assertEquals(1, all.length);
 
-        Todo updated = client.retrieve(HttpRequest.PATCH("/todos/1", "{\"title\":\"Done\", \"completed\":true}")
+        HttpResponse<Todo> updated = client.exchange(HttpRequest.PATCH("/todos/1", "{\"title\":\"Done\", \"completed\":true}")
             .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
-        assertTrue(updated.isCompleted());
+        // the status the route advertises for an update, with the updated todo
+        assertEquals(HttpStatus.OK, updated.status());
+        assertTrue(updated.body().isCompleted());
 
         Todo found = client.retrieve(HttpRequest.GET("/todos/1"), Todo.class);
         assertEquals("Done", found.getTitle());

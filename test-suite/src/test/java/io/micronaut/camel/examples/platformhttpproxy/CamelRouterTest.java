@@ -75,4 +75,11 @@ class CamelRouterTest implements TestPropertyProvider {
         assertTrue(response.getContentType().orElseThrow().matches(MediaType.APPLICATION_JSON_TYPE));
         assertTrue(notify.matches(5, TimeUnit.SECONDS));
     }
+
+    @Test
+    void doesNotLogCredentials() {
+        Map<String, Object> logged = CamelRouter.redacted(Map.of(
+            "Authorization", "Basic dXNlcjpwYXNz", "cookie", "SESSION=1", "Set-Cookie", "SESSION=2", "Accept", "application/json"));
+        assertEquals(Map.of("Authorization", "***", "cookie", "***", "Set-Cookie", "***", "Accept", "application/json"), logged);
+    }
 }
