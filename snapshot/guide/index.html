@@ -58,13 +58,15 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#annotations"><strong>6</strong><span>Camel Annotations</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>7</strong><span>Lifecycle</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#integrations"><strong>7</strong><span>Micronaut Integrations</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>8</strong><span>Testing</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>8</strong><span>Lifecycle</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>9</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>9</strong><span>Testing</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>10</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>10</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>11</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -107,13 +109,15 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-annotations"><a href="#annotations"><strong>6</strong><span>Camel Annotations</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>7</strong><span>Lifecycle</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-integrations"><a href="#integrations"><strong>7</strong><span>Micronaut Integrations</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>8</strong><span>Testing</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>8</strong><span>Lifecycle</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>9</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>9</strong><span>Testing</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>10</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>10</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>11</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -1818,7 +1822,209 @@ In Groovy, the annotation processor cannot generate code, so Camel applies its a
 </table>
 </div>
 
-<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>7 Lifecycle</h1>
+<h1 id="integrations"><a class="anchor" href="#integrations"></a>7 Micronaut Integrations</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/integrations.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Besides the beans that Camel autowires from the Micronaut application context, Micronaut Camel adds the following integrations with Micronaut features. Each applies only when the Micronaut feature it uses is on the classpath.</p>
+</div>
+<div class="sect2">
+<h3 id="_application_events">Application events</h3>
+<div class="paragraph">
+<p>The <code>micronaut-event</code> component connects routes to Micronaut application events. A producer publishes the message body as an event, converted to the type in the URI; a consumer receives the events of that type, or every event with <code>micronaut-event:all</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Publishing and consuming application events</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class OrderEventRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:place-order")
+            .to("micronaut-event:io.micronaut.camel.docs.integrations.OrderPlaced"); // <b class="conum">(1)</b>
+
+        from("micronaut-event:io.micronaut.camel.docs.integrations.OrderPlaced") // <b class="conum">(2)</b>
+            .setBody(simple("placed ${body.item}"))
+            .to("mock:placed");
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Publishing and consuming application events</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class OrderEventRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:place-order")
+            .to("micronaut-event:io.micronaut.camel.docs.integrations.OrderPlaced") // <b class="conum">(1)</b>
+
+        from("micronaut-event:io.micronaut.camel.docs.integrations.OrderPlaced") // <b class="conum">(2)</b>
+            .setBody(simple("placed \${body.item}"))
+            .to("mock:placed")
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Publishing and consuming application events</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class OrderEventRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:place-order')
+            .to('micronaut-event:io.micronaut.camel.docs.integrations.OrderPlaced') // <b class="conum">(1)</b>
+
+        from('micronaut-event:io.micronaut.camel.docs.integrations.OrderPlaced') // <b class="conum">(2)</b>
+            .setBody(simple('placed ${body.item}'))
+            .to('mock:placed')
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Publishes the body as an <code>OrderPlaced</code> event, which <code>@EventListener</code> methods receive.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>Receives the <code>OrderPlaced</code> events, published by any bean with <code>ApplicationEventPublisher</code>.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Consumers receive the events on the thread that publishes them. A route that is suspended receives no events until it is resumed.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_scheduling_polling_consumers">Scheduling polling consumers</h3>
+<div class="paragraph">
+<p>Camel&#8217;s polling consumers, such as the <code>file</code>, <code>ftp</code> and <code>sql</code> consumers, can run on the Micronaut task scheduler with <code>scheduler=micronaut</code>, which replaces the <code>spring</code> scheduler of Spring Boot. With <code>scheduler.cron</code>, the consumer polls on a cron expression (with <code>+</code> for the spaces in a URI, and an optional <code>scheduler.zoneId</code>); otherwise it polls with the consumer&#8217;s <code>initialDelay</code> and <code>delay</code>. As with Camel&#8217;s default scheduler, a negative <code>initialDelay</code> polls after one second and a <code>delay</code> that is not positive polls every 500 milliseconds. The Micronaut task scheduler counts in milliseconds, so a delay of a fraction of a millisecond (with <code>timeUnit=MICROSECONDS</code> or <code>NANOSECONDS</code>) is rounded up to one millisecond. Without <code>scheduler.zoneId</code>, or with a blank one, the cron expression uses the system time zone.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_idempotent_repositories_on_micronaut_caches">Idempotent repositories on Micronaut caches</h3>
+<div class="paragraph">
+<p><code>MicronautCacheIdempotentRepository</code> stores the keys of the idempotent consumer EIP, or of the <code>file</code> consumer&#8217;s <code>idempotentRepository</code> option, in a Micronaut cache: Caffeine, Redis, Hazelcast, Infinispan or any other <a href="https://micronaut-projects.github.io/micronaut-cache/latest/guide/">Micronaut Cache</a> implementation.</p>
+</div>
+<div class="paragraph">
+<p>A Micronaut cache cannot remove a key only if it still has the value that was read, so the repository locks each key while it adds or removes it. The locks belong to one application: they protect the repositories that use the same cache in it. With a distributed cache that several applications share, such as Redis, Hazelcast or Infinispan, one application can remove a key that another has just added, such as when Camel rolls back an exchange while another instance processes the same message, and the message can then be processed twice. Where that matters, use an idempotent repository that the store itself makes atomic, such as the repositories of Camel&#8217;s <code>camel-hazelcast</code> or <code>camel-infinispan</code> components.</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent repository on a cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.cache.SyncCache;
+import io.micronaut.camel.cache.MicronautCacheIdempotentRepository;
+import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.camel.spi.IdempotentRepository;
+
+@Factory
+public class ImportRepositories {
+
+    @Singleton
+    @Named("imports")
+    IdempotentRepository imports(@Named("imports") SyncCache&lt;?&gt; cache) { // <b class="conum">(1)</b>
+        return new MicronautCacheIdempotentRepository(cache);
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The cache configured under <code>micronaut.caches.imports</code>.</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_json_with_micronaut_serialization">JSON with Micronaut Serialization</h3>
+<div class="paragraph">
+<p>The <code>micronaut-json</code> data format reads and writes JSON with the Micronaut <code>JsonMapper</code>: <a href="https://micronaut-projects.github.io/micronaut-serialization/latest/guide/">Micronaut Serialization</a>, whose <code>@Serdeable</code> types are introspected at compile time instead of by reflection, or Jackson with <code>micronaut-jackson-databind</code>. Use it in routes with <code>marshal().custom("micronaut-json")</code> and <code>unmarshal().custom("micronaut-json")</code>, or in the REST DSL with <code>camel.rest.json-data-format=micronaut-json</code>. To unmarshal to a type, configure a <code>MicronautJsonDataFormat</code> with <code>setUnmarshalType</code>. Marshalling sets the <code>Content-Type</code> header to <code>application/json</code>, unless <code>setContentTypeHeader(false)</code> turns it off.</p>
+</div>
+<div class="paragraph">
+<p>The routes below use the three integrations above:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Micronaut features</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class IntegrationRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("file:{{shop.inbox:build/tmp/docs-inbox}}?scheduler=micronaut&amp;scheduler.cron=0/1+*+*+*+*+*") // <b class="conum">(1)</b>
+            .convertBodyTo(String.class)
+            .to("direct:import");
+
+        from("direct:import")
+            .idempotentConsumer(body()).idempotentRepository("imports") // <b class="conum">(2)</b>
+            .to("mock:imported");
+
+        from("direct:order-json")
+            .marshal().custom("micronaut-json"); // <b class="conum">(3)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The <code>file</code> consumer polls every second on the Micronaut scheduler.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The idempotent consumer uses the <code>imports</code> repository.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>The body is written as JSON with the Micronaut JSON mapper.</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_secrets_and_hashicorp_vault">Secrets and HashiCorp Vault</h3>
+<div class="paragraph">
+<p>Micronaut&#8217;s distributed configuration loads secrets into the environment at startup, from AWS Secrets Manager and Parameter Store, Google Cloud Secret Manager, Azure Key Vault, Oracle Cloud Vault, HashiCorp Vault and Kubernetes. Camel&#8217;s <code>{{&#8230;&#8203;}}</code> placeholders resolve against the environment, so routes can use these secrets without Camel&#8217;s own vault support.</p>
+</div>
+<div class="paragraph">
+<p>When the Micronaut Vault client is configured, with <code>vault.client.uri</code> and <code>vault.client.token</code>, and <code>camel-hashicorp-vault</code> is on the classpath, Camel&#8217;s global HashiCorp Vault options select the same server, so <code>{{hashicorp:&#8230;&#8203;}}</code> placeholders, and the refresh of their secrets, work without <code>camel.vault.hashicorp.*</code> options. The <code>hashicorp-vault</code> component does not use these options: configure its endpoints with their own <code>host</code>, <code>port</code>, <code>scheme</code> and <code>token</code>. A <code>vault.client.uri</code> without a port uses port 443 for <code>https</code> and 80 for <code>http</code>. A <code>camel.vault.hashicorp.token</code> takes precedence over <code>vault.client.token</code>.</p>
+</div>
+<div class="paragraph">
+<p>When any of <code>camel.vault.hashicorp.host</code>, <code>port</code>, <code>scheme</code>, <code>cloud</code> or <code>namespace</code> is set, Camel uses a Vault server of its own and nothing is taken from the Micronaut Vault client configuration, so its token is never sent to another server: set <code>camel.vault.hashicorp.token</code> too. The same holds for a server selected in code, such as by a <code>MainListener</code>, before Camel has read the token: Camel keeps that server, and gets the token of the Micronaut Vault client only while its options select the server of the client. Camel reads the token, then the server, when it starts the Vault client of the <code>{{hashicorp:&#8230;&#8203;}}</code> placeholders, and keeps that client: changing the options afterwards does not reconnect it. Once Camel has the token of the Micronaut Vault client, the options can therefore no longer select another server: changing it fails with an <code>IllegalStateException</code>.</p>
+</div>
+</div>
+
+<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>8 Lifecycle</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/lifecycle.adoc"'>
@@ -1874,7 +2080,7 @@ In Groovy, the annotation processor cannot generate code, so Camel applies its a
 <p>An application that runs Camel without an HTTP server is kept running until it is stopped, as an HTTP server would be.</p>
 </div>
 
-<h1 id="testing"><a class="anchor" href="#testing"></a>8 Testing</h1>
+<h1 id="testing"><a class="anchor" href="#testing"></a>9 Testing</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/testing.adoc"'>
@@ -2068,7 +2274,7 @@ class MockGreetingsTest extends Specification {
 </tbody>
 </table>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>9 Repository</h1>
+<h1 id="repository"><a class="anchor" href="#repository"></a>10 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -2084,7 +2290,7 @@ class MockGreetingsTest extends Specification {
 <p><a href="https://github.com/micronaut-projects/micronaut-camel">https://github.com/micronaut-projects/micronaut-camel</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>10 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>11 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/releaseHistory.adoc"'>

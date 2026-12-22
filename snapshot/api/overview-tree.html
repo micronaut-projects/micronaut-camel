@@ -51,14 +51,19 @@ loadScripts(document, 'script');</script>
 </div>
 <span class="package-hierarchy-label">Package Hierarchies:</span>
 <ul class="horizontal contents-list">
+<li><a href="io/micronaut/camel/package-tree.html">io.micronaut.camel</a>, </li>
 <li><a href="io/micronaut/camel/annotation/package-tree.html">io.micronaut.camel.annotation</a>, </li>
+<li><a href="io/micronaut/camel/cache/package-tree.html">io.micronaut.camel.cache</a>, </li>
 <li><a href="io/micronaut/camel/convert/package-tree.html">io.micronaut.camel.convert</a>, </li>
+<li><a href="io/micronaut/camel/event/package-tree.html">io.micronaut.camel.event</a>, </li>
 <li><a href="io/micronaut/camel/info/package-tree.html">io.micronaut.camel.info</a>, </li>
 <li><a href="io/micronaut/camel/inject/package-tree.html">io.micronaut.camel.inject</a>, </li>
+<li><a href="io/micronaut/camel/json/package-tree.html">io.micronaut.camel.json</a>, </li>
 <li><a href="io/micronaut/camel/processor/package-tree.html">io.micronaut.camel.processor</a>, </li>
 <li><a href="io/micronaut/camel/properties/package-tree.html">io.micronaut.camel.properties</a>, </li>
 <li><a href="io/micronaut/camel/registry/package-tree.html">io.micronaut.camel.registry</a>, </li>
 <li><a href="io/micronaut/camel/requires/package-tree.html">io.micronaut.camel.requires</a>, </li>
+<li><a href="io/micronaut/camel/scheduling/package-tree.html">io.micronaut.camel.scheduling</a>, </li>
 <li><a href="io/micronaut/camel/test/package-tree.html">io.micronaut.camel.test</a></li>
 </ul>
 <section class="hierarchy">
@@ -78,11 +83,24 @@ loadScripts(document, 'script');</script>
 <ul>
 <li class="circle">org.apache.camel.support.service.ServiceSupport (implements org.apache.camel.StatefulService)
 <ul>
+<li class="circle">org.apache.camel.support.DefaultComponent (implements org.apache.camel.Component)
+<ul>
+<li class="circle">io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventComponent.html" class="type-name-link" title="class in io.micronaut.camel.event">MicronautEventComponent</a></li>
+</ul>
+</li>
+<li class="circle">org.apache.camel.support.DefaultEndpoint (implements org.apache.camel.CamelContextAware, org.apache.camel.Endpoint, org.apache.camel.spi.HasId)
+<ul>
+<li class="circle">io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventEndpoint.html" class="type-name-link" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></li>
+</ul>
+</li>
 <li class="circle">org.apache.camel.support.DefaultRegistry (implements org.apache.camel.CamelContextAware, org.apache.camel.spi.LocalBeanRepositoryAware, org.apache.camel.spi.Registry)
 <ul>
 <li class="circle">io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/MicronautRegistry.html" class="type-name-link" title="class in io.micronaut.camel.registry">MicronautRegistry</a></li>
 </ul>
 </li>
+<li class="circle">io.micronaut.camel.cache.<a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html" class="type-name-link" title="class in io.micronaut.camel.cache">MicronautCacheIdempotentRepository</a> (implements org.apache.camel.spi.IdempotentRepository)</li>
+<li class="circle">io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" class="type-name-link" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a> (implements org.apache.camel.CamelContextAware, org.apache.camel.spi.DataFormat, org.apache.camel.spi.DataFormatContentTypeHeader, org.apache.camel.spi.DataFormatName)</li>
+<li class="circle">io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" class="type-name-link" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a> (implements org.apache.camel.spi.ScheduledPollConsumerScheduler)</li>
 </ul>
 </li>
 </ul>
@@ -97,6 +115,12 @@ loadScripts(document, 'script');</script>
 <li class="circle">io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" class="type-name-link" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a> (implements org.apache.camel.spi.LoadablePropertiesSource, org.apache.camel.component.properties.LocationPropertiesSource, org.apache.camel.Ordered)</li>
 </ul>
 </li>
+</ul>
+</section>
+<section class="hierarchy">
+<h2 title="Interface Hierarchy">Interface Hierarchy</h2>
+<ul>
+<li class="circle">io.micronaut.camel.<a href="io/micronaut/camel/CamelMainInitializer.html" class="type-name-link" title="interface in io.micronaut.camel">CamelMainInitializer</a></li>
 </ul>
 </section>
 <section class="hierarchy">
