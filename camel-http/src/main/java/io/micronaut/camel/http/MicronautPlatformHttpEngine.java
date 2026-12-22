@@ -69,6 +69,12 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
 
     private static final String WILDCARD = "*";
 
+    /**
+     * The most media ranges of a request whose types in a range a route produces are checked on their own, so that the
+     * cost of a request stays linear in the length of its {@code Accept} header.
+     */
+    private static final int MAX_RANGE_CANDIDATES = 16;
+
     private final Object lock = new Object();
     private final AtomicReference<Routes> routes = new AtomicReference<>(Routes.EMPTY);
     private volatile int port;
@@ -183,17 +189,24 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * refuses a route that produces {@code text/plain;format=fixed}.
      *
      * <p>A route that produces a range, such as {@code *}{@code /*;charset=UTF-8}, can return any type in it, so it is
-     * acceptable if one of them is: {@code text/*, application/json;q=0} refuses JSON, but accepts the text.</p>
+     * acceptable if one of them is: {@code text/*, application/json;q=0} refuses JSON, but accepts the text. Only the
+     * types of the first {@value #MAX_RANGE_CANDIDATES} media ranges the request wants in the range are checked.</p>
      */
     static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
         if (!isRange(produced)) {
             return isAcceptableRepresentation(produced, accept);
         }
+        int candidates = 0;
         for (MediaType requested : accept) {
             // the types of the route in a range the request wants
-            if (isWanted(requested) && inRange(produced, requested)
-                && isAcceptableRepresentation(intersection(produced, requested), accept)) {
-                return true;
+            if (isWanted(requested) && inRange(produced, requested)) {
+                if (isAcceptableRepresentation(intersection(produced, requested), accept)) {
+                    return true;
+                }
+                candidates++;
+                if (candidates == MAX_RANGE_CANDIDATES) {
+                    return false;
+                }
             }
         }
         return false;

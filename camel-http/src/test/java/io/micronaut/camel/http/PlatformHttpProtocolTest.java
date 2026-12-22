@@ -45,6 +45,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -135,6 +137,21 @@ class PlatformHttpProtocolTest {
     @Test
     void anyTypeInProducesAcceptsEveryType() {
         assertEquals("any", client().retrieve(HttpRequest.GET("/json-or-any").accept(MediaType.TEXT_XML_TYPE)));
+        // but a request may refuse every type
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/json-or-any").header(HttpHeaders.ACCEPT, "*/*;q=0")));
+    }
+
+    @Test
+    void onlyTheFirstRangesOfALongAcceptHeaderAreCheckedAgainstAProducedRange() {
+        // the route produces */*;charset=UTF-8: each type is wanted, but not in UTF-8
+        String refused = IntStream.range(0, 16)
+            .mapToObj(i -> "x/t" + i + ", x/t" + i + ";charset=utf-8;q=0")
+            .collect(Collectors.joining(", "));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, refused.substring(refused.indexOf("x/t1,")) + ", text/plain")));
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, refused + ", text/plain")));
     }
 
     @Test
