@@ -430,9 +430,7 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
             managementStrategy.addEventNotifier(notifier);
         }
         if (enableMessageHistory) {
-            if (!context.isMessageHistory()) {
-                context.setMessageHistory(true);
-            }
+            context.setMessageHistory(true);
             MicrometerMessageHistoryFactory factory = new MicrometerMessageHistoryFactory();
             if (legacy) {
                 factory.setNamingStrategy(MicrometerMessageHistoryNamingStrategy.LEGACY);
@@ -518,9 +516,7 @@ public final class MicronautCamelMetricsService extends ServiceSupport implement
                 String routeId = removed.getRoute().getRouteId();
                 remove(id -> routeId.equals(id.getTag(MicrometerConstants.ROUTE_ID_TAG)) && isOfThisContext(id));
             } else if (event instanceof CamelEvent.RouteReloadedEvent reloaded) {
-                if (reloaded.getRoute() != null) {
-                    reloadedRouteIds.add(reloaded.getRoute().getRouteId());
-                }
+                reloadedRouteIds.add(reloaded.getRoute().getRouteId());
                 if (reloaded.getIndex() >= reloaded.getTotal()) {
                     // each reloaded route has its event, and the last one ends the reload
                     Set<String> routeIds = Set.copyOf(reloadedRouteIds);
