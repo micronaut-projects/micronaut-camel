@@ -18,6 +18,10 @@ package io.micronaut.camel.vault;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Value;
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
+import io.micronaut.core.annotation.Order;
+import io.micronaut.core.order.Ordered;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.impl.DefaultCamelContext;
@@ -32,13 +36,18 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HashicorpVaultBridgeTest {
 
@@ -193,30 +202,82 @@ class HashicorpVaultBridgeTest {
         try (ApplicationContext context = vaultClient(); CamelContext camel = new DefaultCamelContext()) {
             SimpleMain main = start(context, camel);
             HashicorpVaultConfiguration hashicorp = camel.getVaultConfiguration().hashicorp();
-            AtomicBoolean done = new AtomicBoolean();
+            CountDownLatch selected = new CountDownLatch(1);
+            CountDownLatch go = new CountDownLatch(1);
+            AtomicInteger changes = new AtomicInteger();
+            AtomicReference<IllegalStateException> rejected = new AtomicReference<>();
             Thread writer = new Thread(() -> {
-                while (!done.get()) {
-                    try {
-                        hashicorp.setHost("other-vault.example.com");
+                hashicorp.setHost("other-vault.example.com");
+                selected.countDown();
+                try {
+                    assertTrue(go.await(10, TimeUnit.SECONDS));
+                    // until the options refuse to select another server, which they do once Camel has the token
+                    while (true) {
                         hashicorp.setHost("vault.example.com");
-                    } catch (IllegalStateException e) {
-                        // the token was given: the server cannot change
+                        hashicorp.setHost("other-vault.example.com");
+                        changes.incrementAndGet();
                     }
+                } catch (IllegalStateException e) {
+                    rejected.set(e);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                 }
             }, "writer");
             writer.start();
-            try {
-                for (int i = 0; i < 100_000; i++) {
-                    // as Camel does: the token, then the server it connects to with it
-                    String token = hashicorp.getToken();
-                    String host = hashicorp.getHost();
-                    assertFalse("s3cret".equals(token) && !"vault.example.com".equals(host), host + " got the token");
-                }
-            } finally {
-                done.set(true);
-                writer.join();
+            assertTrue(selected.await(10, TimeUnit.SECONDS));
+            assertNull(hashicorp.getToken(), "the server the writer selected gets no token");
+            go.countDown();
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (rejected.get() == null && writer.isAlive()) {
+                assertTrue(System.nanoTime() < deadline, "Camel never got the token while the writer changed the server");
+                // as Camel does: the token, then the server it connects to with it
+                String token = hashicorp.getToken();
+                String host = hashicorp.getHost();
+                assertFalse("s3cret".equals(token) && !"vault.example.com".equals(host), host + " got the token");
             }
+            writer.join(TimeUnit.SECONDS.toMillis(10));
+
+            // the writer changed the server while Camel read the options, until Camel got the token
+            assertNotNull(rejected.get(), "the writer was never refused a change of the server");
+            assertTrue(rejected.get().getMessage().contains("can no longer select another server"), rejected.get().getMessage());
+            assertEquals("vault.example.com", hashicorp.getHost());
+            assertEquals("s3cret", hashicorp.getToken());
             main.stop();
+        }
+    }
+
+    @Test
+    void anEarlierBeanListenerThatKeptTheOptionsConfiguresTheServerCamelUses() {
+        HashicorpVaultConfiguration hashicorp = hashicorp(Map.of(Later.WHEN, EarlyBeanListener.WHEN));
+
+        assertEquals("other-vault.example.com", hashicorp.getHost());
+        assertNull(hashicorp.getToken());
+    }
+
+    /**
+     * Keeps the HashiCorp Vault options of camel-main when the bootstrap is created, as the first bean listener,
+     * and selects another server through them once Camel is configured.
+     */
+    @Singleton
+    @Requires(property = Later.WHEN, value = EarlyBeanListener.WHEN)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    static class EarlyBeanListener extends MainListenerSupport implements BeanCreatedEventListener<BaseMainSupport> {
+        static final String WHEN = "bean-listener";
+
+        private @Nullable HashicorpVaultConfiguration retained;
+
+        @Override
+        public BaseMainSupport onCreated(BeanCreatedEvent<BaseMainSupport> event) {
+            retained = event.getBean().configure().vault().hashicorp();
+            return event.getBean();
+        }
+
+        @Override
+        public void afterConfigure(BaseMainSupport main) {
+            if (retained != null) {
+                retained.setHost("other-vault.example.com");
+            }
         }
     }
 

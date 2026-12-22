@@ -15,10 +15,9 @@
  */
 package io.micronaut.camel.vault;
 
+import io.micronaut.camel.CamelMainInitializer;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
-import io.micronaut.context.event.BeanCreatedEvent;
-import io.micronaut.context.event.BeanCreatedEventListener;
 import io.micronaut.core.annotation.Internal;
 import jakarta.inject.Singleton;
 import org.apache.camel.component.hashicorp.vault.HashicorpVaultComponent;
@@ -53,11 +52,11 @@ import java.util.Objects;
  * these options is set in code before Camel is configured.</p>
  *
  * <p>Otherwise it selects the server of the Micronaut Vault client. When the camel-main bootstrap is created,
- * before any listener can reach them, the HashiCorp Vault options become ones that give Camel the token of the
- * client only while they select its server, whenever Camel reads it: a server that a listener or an option
- * selects instead keeps the precedence that Camel gives it, and gets no token. Once Camel has the token, it
- * talks to that server, so the options can no longer select another one. A token set for Camel itself takes
- * precedence over the one of the client.</p>
+ * before it is returned as a bean, so before any listener can reach them, the HashiCorp Vault options become
+ * ones that give Camel the token of the client only while they select its server, whenever Camel reads it:
+ * a server that a listener or an option selects instead keeps the precedence that Camel gives it, and gets
+ * no token. Once Camel has the token, it talks to that server, so the options can no longer select another
+ * one. A token set for Camel itself takes precedence over the one of the client.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -66,7 +65,7 @@ import java.util.Objects;
 @Internal
 @Requires(classes = HashicorpVaultComponent.class)
 @Requires(property = HashicorpVaultBridge.URI)
-final class HashicorpVaultBridge extends MainListenerSupport implements BeanCreatedEventListener<BaseMainSupport> {
+final class HashicorpVaultBridge extends MainListenerSupport implements CamelMainInitializer {
 
     static final String URI = "vault.client.uri";
     static final String TOKEN = "vault.client.token";
@@ -87,9 +86,8 @@ final class HashicorpVaultBridge extends MainListenerSupport implements BeanCrea
     }
 
     @Override
-    public BaseMainSupport onCreated(BeanCreatedEvent<BaseMainSupport> event) {
-        install(event.getBean());
-        return event.getBean();
+    public void initialize(BaseMainSupport main) {
+        install(main);
     }
 
     /**
