@@ -86,6 +86,8 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
     private static final String VALUE = "io.micronaut.context.annotation.Value";
     private static final String PROPERTY = "io.micronaut.context.annotation.Property";
     private static final String BINDABLE = "io.micronaut.core.bind.annotation.Bindable";
+    // the key of a class that Camel uses by reflection, in the native metadata of a class
+    private static final String REFLECT = "reflect=";
     // the characters that a Micronaut placeholder reads
     private static final Pattern PLACEHOLDER_SYNTAX = Pattern.compile("[${}:]");
 
@@ -158,7 +160,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         boolean consumes = !element.getEnclosedElements(ElementQuery.ALL_METHODS.onlyDeclared()
             .annotated(metadata -> metadata.hasDeclaredAnnotation(CONSUME))).isEmpty();
         if (consumes) {
-            lines.add("reflect=" + element.getName());
+            lines.add(REFLECT + element.getName());
         }
         return lines;
     }
@@ -299,13 +301,13 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             }
             element.annotate(CAMEL_CONVERTERS);
             // Camel creates and invokes the converter by reflection
-            lines.add("reflect=" + element.getName());
+            lines.add(REFLECT + element.getName());
         }
         if (hasCamelMembers(element)) {
             element.annotate(CAMEL_POST_PROCESS);
             // Camel's post-processor reads the class by reflection, and proxies the interfaces of @Produce
             lines.addAll(proxies(injectedTypes(element, context)));
-            lines.add("reflect=" + element.getName());
+            lines.add(REFLECT + element.getName());
         }
         return List.copyOf(lines);
     }

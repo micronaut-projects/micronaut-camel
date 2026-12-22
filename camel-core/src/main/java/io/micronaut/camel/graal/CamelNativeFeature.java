@@ -41,6 +41,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -104,34 +105,57 @@ public final class CamelNativeFeature implements Feature {
 
     @Override
     public void beforeAnalysis(BeforeAnalysisAccess access) {
+        Registrar registrar = new RuntimeReflectionRegistrar();
+        register(scanAll(applicationEntries(access)), access::findClassByName, registrar);
+        Class<?> routesBuilder = access.findClassByName("org.apache.camel.RoutesBuilder");
+        if (routesBuilder != null) {
+            access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerAll(type, registrar), routesBuilder);
+        }
+        access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerType(type, registrar), Throwable.class);
+    }
+
+    /**
+     * Reads the Camel service files and the native metadata files of the entries of the application.
+     *
+     * @param entries The directories and JAR files of the class path and module path
+     * @return What they name
+     */
+    static Registrations scanAll(Collection<Path> entries) {
         Registrations registrations = new Registrations();
-        for (Path entry : applicationEntries(access)) {
+        for (Path entry : entries) {
             try {
                 scan(entry, registrations);
             } catch (IOException e) {
                 throw new IllegalStateException("Failed to scan " + entry + " for Camel services", e);
             }
         }
-        Registrar registrar = new RuntimeReflectionRegistrar();
+        return registrations;
+    }
+
+    /**
+     * Registers the classes that the service files and the native metadata files name: all the members of the
+     * reflective classes, the constructors of the classes Camel only instantiates, and the proxies of the
+     * interfaces.
+     *
+     * @param registrations What the files name
+     * @param classes       Finds a class of the image by its name, or {@code null} if it is not on its class path
+     * @param registrar     The registrar
+     */
+    static void register(Registrations registrations, Function<String, @Nullable Class<?>> classes, Registrar registrar) {
         for (String className : registrations.reflective) {
-            registerAll(access.findClassByName(className), registrar);
+            registerAll(classes.apply(className), registrar);
         }
         for (String className : registrations.instantiated) {
             if (!registrations.reflective.contains(className)) {
-                registerConstructors(access.findClassByName(className), registrar);
+                registerConstructors(classes.apply(className), registrar);
             }
         }
         for (String className : registrations.proxies) {
-            Class<?> type = access.findClassByName(className);
+            Class<?> type = classes.apply(className);
             if (type != null && type.isInterface()) {
-                RuntimeProxyCreation.register(type);
+                registrar.registerProxy(type);
             }
         }
-        Class<?> routesBuilder = access.findClassByName("org.apache.camel.RoutesBuilder");
-        if (routesBuilder != null) {
-            access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerAll(type, registrar), routesBuilder);
-        }
-        access.registerSubtypeReachabilityHandler((duringAnalysis, type) -> registerType(type, registrar), Throwable.class);
     }
 
     /**
@@ -338,6 +362,18 @@ public final class CamelNativeFeature implements Feature {
      * own, so that a type whose methods cannot be listed does not prevent the registration of the others.
      */
     private static void registerInheritedPublicMethods(Class<?> type, Registrar registrar) {
+        for (Class<?> ancestor : ancestors(type)) {
+            Executable[] methods = isolated(ancestor::getDeclaredMethods);
+            if (methods != null) {
+                registerPublic(methods, registrar);
+            }
+        }
+    }
+
+    /**
+     * @return The superclasses and interfaces of a class, but those that cannot be listed
+     */
+    private static Set<Class<?>> ancestors(Class<?> type) {
         Set<Class<?>> ancestors = new LinkedHashSet<>();
         Deque<Class<?>> pending = new ArrayDeque<>();
         pending.add(type);
@@ -356,17 +392,16 @@ public final class CamelNativeFeature implements Feature {
                 }
             }
         }
-        for (Class<?> ancestor : ancestors) {
-            Executable[] methods = isolated(ancestor::getDeclaredMethods);
-            if (methods != null) {
-                for (Executable method : methods) {
-                    if (Modifier.isPublic(method.getModifiers())) {
-                        isolated(() -> {
-                            registrar.register(method);
-                            return null;
-                        });
-                    }
-                }
+        return ancestors;
+    }
+
+    private static void registerPublic(Executable[] methods, Registrar registrar) {
+        for (Executable method : methods) {
+            if (Modifier.isPublic(method.getModifiers())) {
+                isolated(() -> {
+                    registrar.register(method);
+                    return null;
+                });
             }
         }
     }
@@ -374,7 +409,7 @@ public final class CamelNativeFeature implements Feature {
     private static <T> @Nullable T isolated(Supplier<T> action) {
         try {
             return action.get();
-        } catch (LinkageError e) {
+        } catch (LinkageError _) {
             // a class of an optional dependency that is not on the class path
             return null;
         }
@@ -417,6 +452,11 @@ public final class CamelNativeFeature implements Feature {
          * @param field A field to register
          */
         void register(Field field);
+
+        /**
+         * @param type An interface to register for proxies
+         */
+        void registerProxy(Class<?> type);
     }
 
     /**
@@ -437,6 +477,11 @@ public final class CamelNativeFeature implements Feature {
         @Override
         public void register(Field field) {
             RuntimeReflection.register(field);
+        }
+
+        @Override
+        public void registerProxy(Class<?> type) {
+            RuntimeProxyCreation.register(type);
         }
     }
 }
