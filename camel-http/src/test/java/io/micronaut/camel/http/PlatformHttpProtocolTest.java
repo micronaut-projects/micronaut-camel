@@ -163,14 +163,41 @@ class PlatformHttpProtocolTest {
         assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
             HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=flowed")));
         assertEquals("fixed", client().retrieve(
-            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=FIXED")));
-        assertEquals("fixed", client().retrieve(
             HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain")));
         // a range with the parameters is more specific than the type without them
         assertEquals("fixed", client().retrieve(
             HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;q=0, text/plain;format=fixed")));
         assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
             HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain, text/plain;format=fixed;q=0")));
+        // at each level of a range, whatever the order of the header
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/*, text/*;format=fixed;q=0")));
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/*;format=fixed;q=0, text/*")));
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/*;q=0, text/*;format=fixed")));
+    }
+
+    @Test
+    void aRouteThatProducesARangeKeepsTheParametersItDeclares() {
+        // the route produces text/*;charset=UTF-8
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/plain;charset=ISO-8859-1")));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/plain;charset=utf-8")));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/html;level=1")));
+    }
+
+    @Test
+    void parameterValuesAreComparedAsTheirParameterDefines() {
+        // the route produces multipart/mixed;boundary=PartA: a boundary is case-sensitive, quoted or not
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/parts").header(HttpHeaders.ACCEPT, "multipart/mixed;boundary=parta")));
+        assertEquals("parts", client().retrieve(
+            HttpRequest.GET("/parts").header(HttpHeaders.ACCEPT, "multipart/mixed;boundary=PartA")));
+        assertEquals("parts", client().retrieve(
+            HttpRequest.GET("/parts").header(HttpHeaders.ACCEPT, "multipart/mixed;boundary=\"PartA\"")));
     }
 
     @Test
@@ -282,6 +309,12 @@ class PlatformHttpProtocolTest {
 
             from("platform-http:/fixed?produces=text/plain;format=fixed")
                 .setBody(constant("fixed"));
+
+            from("platform-http:/utf8-text?produces=text/*;charset=UTF-8")
+                .setBody(constant("utf8"));
+
+            from("platform-http:/parts?produces=multipart/mixed;boundary=PartA")
+                .setBody(constant("parts"));
 
             from("platform-http:/json-out?produces=application/json")
                 .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))

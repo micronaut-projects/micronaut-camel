@@ -67,6 +67,8 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
         Comparator.comparing(MicronautPlatformHttpConsumer::getHttpPath, PlatformHttpPath.SPECIFICITY);
 
     private static final String WILDCARD = "*";
+    // the specificity of the parameters of a range stays below that of naming more of its type
+    private static final int SPECIFICITY_PER_LEVEL = 1000;
 
     private final Object lock = new Object();
     private volatile Routes routes = Routes.EMPTY;
@@ -199,20 +201,18 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     /**
      * Whether a produced type is in a media range of the {@code Accept} header: their types and subtypes match, and a
      * range with parameters only holds the types with the same parameters (RFC 9110, section 12.5.1). A route that
-     * produces a range, such as {@code *}{@code /*}, can produce a type with any parameters.
+     * produces a range, such as {@code text/*}, can produce a type with any parameter it does not declare, but not
+     * with another value of one it declares, such as another charset.
      */
     private static boolean inRange(MediaType produced, MediaType requested) {
         if (!produced.matches(requested) && !requested.matches(produced)) {
             return false;
         }
-        Map<String, String> wanted = parameters(requested);
-        if (wanted.isEmpty() || WILDCARD.equals(produced.getType()) || WILDCARD.equals(produced.getSubtype())) {
-            return true;
-        }
+        boolean range = WILDCARD.equals(produced.getType()) || WILDCARD.equals(produced.getSubtype());
         Map<String, String> offered = parameters(produced);
-        for (Map.Entry<String, String> parameter : wanted.entrySet()) {
+        for (Map.Entry<String, String> parameter : parameters(requested).entrySet()) {
             String value = offered.get(parameter.getKey());
-            if (value == null || !value.equalsIgnoreCase(parameter.getValue())) {
+            if (value == null ? !range : !sameValue(parameter.getKey(), value, parameter.getValue())) {
                 return false;
             }
         }
@@ -220,29 +220,63 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     }
 
     /**
-     * @return The parameters of a media type, with their names in lower case, without its quality
+     * @return Whether two values of a parameter are the same: the names of charsets are case-insensitive (RFC 9110,
+     * section 8.3.2), while other values, such as the boundary of a multipart type, may be case-sensitive
+     */
+    private static boolean sameValue(String name, String value, String other) {
+        return "charset".equals(name) ? value.equalsIgnoreCase(other) : value.equals(other);
+    }
+
+    /**
+     * @return The parameters of a media type, with their names in lower case and their values unquoted, without its
+     * quality
      */
     private static Map<String, String> parameters(MediaType type) {
         Map<String, String> parameters = new HashMap<>();
         type.getParametersMap().forEach((name, value) -> {
             String key = name.toString().toLowerCase(Locale.ROOT);
             if (!"q".equals(key)) {
-                parameters.put(key, value);
+                parameters.put(key, unquote(value));
             }
         });
         return parameters;
     }
 
     /**
-     * @return {@code 2} and the number of its parameters for a type, so that {@code text/plain;format=flowed} is more
-     * specific than {@code text/plain}, {@code 1} for a range of subtypes such as {@code application/*},
-     * {@code 0} for {@code *}{@code /*}
+     * @return The value of a parameter, a quoted string and a token with the same text being the same value
+     * (RFC 9110, section 5.6.6)
+     */
+    private static String unquote(String value) {
+        if (value.length() < 2 || value.charAt(0) != '"' || value.charAt(value.length() - 1) != '"') {
+            return value;
+        }
+        StringBuilder text = new StringBuilder(value.length() - 2);
+        for (int i = 1; i < value.length() - 1; i++) {
+            char c = value.charAt(i);
+            if (c == '\\' && i + 1 < value.length() - 1) {
+                c = value.charAt(++i);
+            }
+            text.append(c);
+        }
+        return text.toString();
+    }
+
+    /**
+     * How specific a media range is: ranked by how much of the type it names, {@code *}{@code /*}, then a range of
+     * subtypes such as {@code text/*}, then a type, and at each of these by the number of its parameters, so that
+     * {@code text/*;format=fixed} is more specific than {@code text/*}, and {@code text/plain;format=flowed} than
+     * {@code text/plain}.
      */
     private static int specificity(MediaType range) {
+        int named;
         if (WILDCARD.equals(range.getType())) {
-            return 0;
+            named = 0;
+        } else if (WILDCARD.equals(range.getSubtype())) {
+            named = 1;
+        } else {
+            named = 2;
         }
-        return WILDCARD.equals(range.getSubtype()) ? 1 : 2 + parameters(range).size();
+        return named * SPECIFICITY_PER_LEVEL + Math.min(parameters(range).size(), SPECIFICITY_PER_LEVEL - 1);
     }
 
     /**
