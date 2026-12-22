@@ -322,12 +322,6 @@ final class MicronautPlatformHttpBinding {
     }
 
     /**
-     * @return The content type the route set, if it is a valid media type. The content type of the
-     * request, which the message has as long as the route does not change it, describes the request
-     * only: a route that returns the request body would otherwise answer with the type the caller
-     * chose, such as {@code text/html}.
-     */
-    /**
      * @return The name of the charset of a content type, if it has a charset that Java supports
      */
     private static @Nullable String charset(@Nullable String contentType) {
@@ -342,6 +336,12 @@ final class MicronautPlatformHttpBinding {
         }
     }
 
+    /**
+     * @return The content type the route set, if it is a valid media type. The content type of the
+     * request, which the message has as long as the route does not change it, describes the request
+     * only: a route that returns the request body would otherwise answer with the type the caller
+     * chose, such as {@code text/html}.
+     */
     private static @Nullable String responseContentType(Message message, RequestData request) {
         Object value = message.getHeader(Exchange.CONTENT_TYPE);
         if (value == null || value == request.contentType()) {
