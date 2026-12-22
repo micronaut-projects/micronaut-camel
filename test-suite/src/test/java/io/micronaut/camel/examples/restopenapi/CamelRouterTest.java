@@ -59,11 +59,13 @@ class CamelRouterTest {
     @Test
     void updatesAUser() {
         HttpResponse<String> response = httpClient.toBlocking().exchange(
-            HttpRequest.PUT("/api/users/3", "{\"id\": 3, \"name\": \"Charlie Parker\"}")
+            HttpRequest.PUT("/api/users/3", "{\"id\": 1, \"name\": \"Charlie Parker\"}")
                 .contentType(MediaType.APPLICATION_JSON_TYPE), String.class);
 
         assertEquals(HttpStatus.NO_CONTENT, response.status());
         assertEquals("Charlie Parker", httpClient.toBlocking().retrieve(HttpRequest.GET("/api/users/3"), User.class).getName());
+        // the ID of the body does not choose the user to update
+        assertEquals("John Coltrane", httpClient.toBlocking().retrieve(HttpRequest.GET("/api/users/1"), User.class).getName());
     }
 
     @Test

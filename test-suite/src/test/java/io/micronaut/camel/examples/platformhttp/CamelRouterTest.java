@@ -55,9 +55,12 @@ class CamelRouterTest {
         assertEquals(HttpStatus.OK, created.status());
         assertEquals(1, created.body().getId());
         assertEquals("Todo title", created.body().getTitle());
+        // a second todo, which stays incomplete
+        Todo other = client.retrieve(HttpRequest.POST("/todos", "{\"title\":\"Other\", \"completed\":false, \"order\": 2, \"url\":\"\"}")
+            .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
 
         Todo[] all = client.retrieve(HttpRequest.GET("/todos"), Todo[].class);
-        assertEquals(1, all.length);
+        assertEquals(2, all.length);
 
         HttpResponse<Todo> updated = client.exchange(HttpRequest.PATCH("/todos/1", "{\"title\":\"Done\", \"completed\":true}")
             .contentType(MediaType.APPLICATION_JSON_TYPE), Todo.class);
@@ -69,8 +72,10 @@ class CamelRouterTest {
         assertEquals("Done", found.getTitle());
 
         assertEquals("1", client.retrieve(HttpRequest.DELETE("/todos")));
+        // the bulk delete only removes the completed todo
+        assertEquals(1, client.retrieve(HttpRequest.GET("/todos"), Todo[].class).length);
 
-        HttpResponse<String> deleted = client.exchange(HttpRequest.DELETE("/todos/1"), String.class);
+        HttpResponse<String> deleted = client.exchange(HttpRequest.DELETE("/todos/" + other.getId()), String.class);
         // deleteOne returns nothing
         assertEquals(HttpStatus.NO_CONTENT, deleted.status());
         assertEquals(0, client.retrieve(HttpRequest.GET("/todos"), Todo[].class).length);

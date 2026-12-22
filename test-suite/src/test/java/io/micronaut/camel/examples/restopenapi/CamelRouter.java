@@ -73,6 +73,9 @@ public class CamelRouter extends RouteBuilder {
                 .to("direct:update-user");
 
         from("direct:update-user")
+            // the user of the URI is updated, whatever ID the body has
+            .process(exchange -> exchange.getMessage().getBody(User.class)
+                .setId(exchange.getMessage().getHeader("id", Integer.class)))
             .to("bean:userService?method=updateUser")
             .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(204))
             .setBody(constant(""));
