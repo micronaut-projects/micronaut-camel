@@ -26,15 +26,19 @@ import org.apache.camel.main.HashicorpVaultConfigurationProperties;
 import org.apache.camel.main.MainListenerSupport;
 import org.apache.camel.main.SimpleMain;
 import org.apache.camel.vault.HashicorpVaultConfiguration;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HashicorpVaultBridgeTest {
 
@@ -147,24 +151,89 @@ class HashicorpVaultBridgeTest {
     }
 
     @Test
-    void theTokenIsUsedWhileTheServerIsTheOneOfTheMicronautVaultClient() throws Exception {
+    void theTokenIsGivenOnlyWhileTheServerIsTheOneOfTheMicronautVaultClient() throws Exception {
         try (ApplicationContext context = vaultClient(); CamelContext camel = new DefaultCamelContext()) {
-            SimpleMain main = new SimpleMain(camel);
-            main.addMainListener(new HashicorpVaultBridge(context.getEnvironment()));
-            main.start();
+            SimpleMain main = start(context, camel);
             HashicorpVaultConfiguration hashicorp = camel.getVaultConfiguration().hashicorp();
 
-            assertEquals("s3cret", hashicorp.getToken());
             hashicorp.setPort("8201");
             assertNull(hashicorp.getToken());
             hashicorp.setPort("8200");
             assertEquals("s3cret", hashicorp.getToken());
-            // a token set for Camel itself takes precedence, for any server
+            main.stop();
+        }
+    }
+
+    @Test
+    void theServerCannotChangeOnceCamelHasTheToken() throws Exception {
+        try (ApplicationContext context = vaultClient(); CamelContext camel = new DefaultCamelContext()) {
+            SimpleMain main = start(context, camel);
+            HashicorpVaultConfiguration hashicorp = camel.getVaultConfiguration().hashicorp();
+
+            // as Camel does: the token, then the server it connects to with it
+            assertEquals("s3cret", hashicorp.getToken());
+            assertThrows(IllegalStateException.class, () -> hashicorp.setHost("other-vault.example.com"));
+            assertThrows(IllegalStateException.class, () -> hashicorp.setPort("8201"));
+            assertThrows(IllegalStateException.class, () -> hashicorp.setScheme("http"));
+            assertThrows(IllegalStateException.class, () -> hashicorp.setNamespace("other"));
+            assertThrows(IllegalStateException.class, () -> hashicorp.setCloud(true));
+            hashicorp.setHost("vault.example.com");
+            assertEquals("vault.example.com", hashicorp.getHost());
+            assertEquals("8200", hashicorp.getPort());
+            assertEquals("https", hashicorp.getScheme());
+            // a token set for Camel itself takes precedence
             hashicorp.setToken("camel-token");
-            hashicorp.setPort("8201");
             assertEquals("camel-token", hashicorp.getToken());
             main.stop();
         }
+    }
+
+    @Test
+    void aConcurrentChangeOfTheServerNeverComesBetweenTheTokenAndItsServer() throws Exception {
+        try (ApplicationContext context = vaultClient(); CamelContext camel = new DefaultCamelContext()) {
+            SimpleMain main = start(context, camel);
+            HashicorpVaultConfiguration hashicorp = camel.getVaultConfiguration().hashicorp();
+            AtomicBoolean done = new AtomicBoolean();
+            Thread writer = new Thread(() -> {
+                while (!done.get()) {
+                    try {
+                        hashicorp.setHost("other-vault.example.com");
+                        hashicorp.setHost("vault.example.com");
+                    } catch (IllegalStateException e) {
+                        // the token was given: the server cannot change
+                    }
+                }
+            }, "writer");
+            writer.start();
+            try {
+                for (int i = 0; i < 100_000; i++) {
+                    // as Camel does: the token, then the server it connects to with it
+                    String token = hashicorp.getToken();
+                    String host = hashicorp.getHost();
+                    assertFalse("s3cret".equals(token) && !"vault.example.com".equals(host), host + " got the token");
+                }
+            } finally {
+                done.set(true);
+                writer.join();
+            }
+            main.stop();
+        }
+    }
+
+    @Test
+    void aListenerThatKeptTheOptionsFromBeforeTheBridgeConfiguresTheServerCamelUses() {
+        HashicorpVaultConfiguration hashicorp = hashicorp(Map.of(Later.WHEN, "retained"));
+
+        assertEquals("other-vault.example.com", hashicorp.getHost());
+        assertNull(hashicorp.getToken());
+    }
+
+    private static SimpleMain start(ApplicationContext context, CamelContext camel) throws Exception {
+        SimpleMain main = new SimpleMain(camel);
+        HashicorpVaultBridge.install(main);
+        main.addMainListener(new HashicorpVaultBridge(context.getEnvironment()));
+        main.start();
+        return main;
     }
 
     /**
@@ -177,6 +246,7 @@ class HashicorpVaultBridgeTest {
     private static HashicorpVaultConfiguration selectAnotherServer(Stage stage, boolean bridgeFirst) throws Exception {
         try (ApplicationContext context = vaultClient(); CamelContext camel = new DefaultCamelContext()) {
             SimpleMain main = new SimpleMain(camel);
+            HashicorpVaultBridge.install(main);
             MainListenerSupport selector = new MainListenerSupport() {
                 @Override
                 public void beforeConfigure(BaseMainSupport main) {
@@ -228,7 +298,7 @@ class HashicorpVaultBridgeTest {
     }
 
     /**
-     * Selects another Vault server in Camel's own properties.
+     * Selects another Vault server in Camel's own properties, or through the options it kept before the bridge ran.
      */
     @Singleton
     @Requires(property = Later.WHEN)
@@ -236,6 +306,7 @@ class HashicorpVaultBridgeTest {
         static final String WHEN = "test.vault.later";
 
         private final String when;
+        private @Nullable HashicorpVaultConfiguration retained;
 
         Later(@Value("${" + WHEN + "}") String when) {
             this.when = when;
@@ -245,6 +316,15 @@ class HashicorpVaultBridgeTest {
         public void beforeInitialize(BaseMainSupport main) {
             if (when.equals("camel-property")) {
                 main.getCamelContext().getPropertiesComponent().addInitialProperty("camel.vault.hashicorp.host", "other-vault.example.com");
+            } else if (when.equals("retained")) {
+                retained = main.configure().vault().hashicorp();
+            }
+        }
+
+        @Override
+        public void afterConfigure(BaseMainSupport main) {
+            if (retained != null) {
+                retained.setHost("other-vault.example.com");
             }
         }
     }
