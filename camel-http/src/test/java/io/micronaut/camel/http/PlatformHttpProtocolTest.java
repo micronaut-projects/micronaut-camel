@@ -190,6 +190,9 @@ class PlatformHttpProtocolTest {
             HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/plain;charset=utf-8")));
         assertEquals("utf8", client().retrieve(
             HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/html;level=1")));
+        // every type the route produces is text
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "*/*, text/*;q=0")));
     }
 
     @Test
@@ -199,6 +202,9 @@ class PlatformHttpProtocolTest {
             HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/plain;charset=ISO-8859-1")));
         assertEquals("utf8", client().retrieve(
             HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/plain")));
+        // refusing one type leaves the others the route can produce
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/*, application/json;q=0")));
     }
 
     @Test

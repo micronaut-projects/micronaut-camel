@@ -266,7 +266,7 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
                         // on the executor, as the route itself started
                         try {
                             executor.execute(() -> {
-                                try (PropagatedContext.Scope _ = propagatedContext.propagate()) {
+                                try (var _ = propagatedContext.propagate()) {
                                     afterProcess();
                                 }
                             });

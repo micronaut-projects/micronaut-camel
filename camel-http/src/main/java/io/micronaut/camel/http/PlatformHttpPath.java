@@ -28,7 +28,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -139,8 +138,9 @@ final class PlatformHttpPath {
         if (requestPath.isEmpty()) {
             return "/";
         }
-        // the trimmed path of a path that is not empty is not null
-        return Objects.requireNonNullElse(StringUtils.trimTrailingSlashExceptRoot(requestPath), requestPath);
+        return requestPath.length() > 1 && requestPath.endsWith("/")
+            ? requestPath.substring(0, requestPath.length() - 1)
+            : requestPath;
     }
 
     /**

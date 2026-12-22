@@ -174,7 +174,7 @@ final class PlatformHttpServerFilter implements Ordered {
     private CompletableFuture<MutableHttpResponse<?>> handle(MicronautPlatformHttpEngine.Dispatch dispatch, HttpRequest<?> request,
                                                              String path, @Nullable Object body,
                                                              PropagatedContext propagatedContext, long start) {
-        try (PropagatedContext.Scope _ = propagatedContext.propagate()) {
+        try (var _ = propagatedContext.propagate()) {
             return dispatch.consumer().handle(request, path, dispatch.pathParameters(), body, executor, start);
         }
     }

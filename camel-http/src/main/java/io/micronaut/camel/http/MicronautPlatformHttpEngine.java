@@ -181,12 +181,35 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * that matches it has a quality above zero (RFC 9110, section 12.5.1), so {@code application/*;q=0}
      * refuses JSON even when {@code *}{@code /*} accepts everything else, and {@code text/plain;format=flowed}
      * refuses a route that produces {@code text/plain;format=fixed}.
+     *
+     * <p>A route that produces a range, such as {@code *}{@code /*;charset=UTF-8}, can return any type in it, so it is
+     * acceptable if one of them is: {@code text/*, application/json;q=0} refuses JSON, but accepts the text.</p>
      */
     static boolean isAcceptable(MediaType produced, Collection<MediaType> accept) {
+        if (!isRange(produced)) {
+            return isAcceptableRepresentation(produced, accept);
+        }
+        for (MediaType requested : accept) {
+            // the types of the route in a range the request wants
+            if (isWanted(requested) && inRange(produced, requested)
+                && isAcceptableRepresentation(intersection(produced, requested), accept)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the most specific media range of the {@code Accept} header for a representation has a quality above
+     * zero. A representation that is itself a range stands for its types that no narrower media range names, so only
+     * the media ranges that hold all of it decide.
+     */
+    private static boolean isAcceptableRepresentation(MediaType representation, Collection<MediaType> accept) {
+        boolean range = isRange(representation);
         MediaType closest = null;
         Specificity closestSpecificity = null;
         for (MediaType requested : accept) {
-            if (inRange(produced, requested)) {
+            if (range ? holds(requested, representation) : inRange(representation, requested)) {
                 Specificity specificity = Specificity.of(requested);
                 if (closestSpecificity == null || specificity.compareTo(closestSpecificity) > 0) {
                     closest = requested;
@@ -194,7 +217,50 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
                 }
             }
         }
-        return closest != null && closest.getQualityAsNumber().compareTo(BigDecimal.ZERO) > 0;
+        return closest != null && isWanted(closest);
+    }
+
+    private static boolean isRange(MediaType type) {
+        return WILDCARD.equals(type.getType()) || WILDCARD.equals(type.getSubtype());
+    }
+
+    private static boolean isWanted(MediaType requested) {
+        return requested.getQualityAsNumber().compareTo(BigDecimal.ZERO) > 0;
+    }
+
+    /**
+     * @return The types that a range a route produces and a media range of the request have in common, with the
+     * parameters of both
+     */
+    private static MediaType intersection(MediaType produced, MediaType requested) {
+        String type = WILDCARD.equals(produced.getType()) ? requested.getType() : produced.getType();
+        String subtype = WILDCARD.equals(produced.getSubtype()) ? requested.getSubtype() : produced.getSubtype();
+        Map<String, String> parameters = parameters(produced);
+        parameters(requested).forEach(parameters::putIfAbsent);
+        return new MediaType(type + "/" + subtype, parameters);
+    }
+
+    /**
+     * @return Whether a media range holds every type of a range: its type and subtype are the same or a wildcard, and
+     * the range has each of its parameters, with the same value
+     */
+    private static boolean holds(MediaType requested, MediaType range) {
+        if (!holds(requested.getType(), range.getType()) || !holds(requested.getSubtype(), range.getSubtype())) {
+            return false;
+        }
+        boolean textPlain = isTextPlain(range) || isTextPlain(requested);
+        Map<String, String> declared = parameters(range);
+        for (Map.Entry<String, String> parameter : parameters(requested).entrySet()) {
+            String value = declared.get(parameter.getKey());
+            if (value == null || !sameValue(textPlain, parameter.getKey(), value, parameter.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean holds(String requested, String name) {
+        return WILDCARD.equals(requested) || requested.equalsIgnoreCase(name);
     }
 
     /**
@@ -207,7 +273,7 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
         if (!produced.matches(requested) && !requested.matches(produced)) {
             return false;
         }
-        boolean range = WILDCARD.equals(produced.getType()) || WILDCARD.equals(produced.getSubtype());
+        boolean range = isRange(produced);
         boolean textPlain = isTextPlain(produced) || isTextPlain(requested);
         Map<String, String> offered = parameters(produced);
         for (Map.Entry<String, String> parameter : parameters(requested).entrySet()) {
