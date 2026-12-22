@@ -11,6 +11,10 @@ dependencies {
     api(libs.camel.main)
 
     compileOnly(libs.camel.endpointdsl)
+    // integrations that apply when the Micronaut module is present
+    compileOnly(mn.micronaut.json.core)
+    compileOnly(mnCache.micronaut.cache.core)
+    compileOnly(libs.camel.hashicorp.vault)
 
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
@@ -22,9 +26,15 @@ dependencies {
     testImplementation(libs.camel.endpointdsl)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.mock)
+    testImplementation(libs.camel.rest)
     testImplementation(libs.camel.seda)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
+    testImplementation(libs.camel.file)
+    testImplementation(libs.camel.hashicorp.vault)
+    testImplementation(mnCache.micronaut.cache.caffeine)
+    testImplementation(mnSerde.micronaut.serde.jackson)
+    testAnnotationProcessor(mnSerde.micronaut.serde.processor)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
     testRuntimeOnly(mnLogging.logback.classic)
