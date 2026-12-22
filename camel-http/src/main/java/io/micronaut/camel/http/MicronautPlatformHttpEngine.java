@@ -46,6 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The Camel {@link PlatformHttpEngine} of a Micronaut application: the {@code platform-http} component,
@@ -69,7 +70,7 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
     private static final String WILDCARD = "*";
 
     private final Object lock = new Object();
-    private volatile Routes routes = Routes.EMPTY;
+    private final AtomicReference<Routes> routes = new AtomicReference<>(Routes.EMPTY);
     private volatile int port;
 
     /**
@@ -97,7 +98,7 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @return The consumers currently serving requests, most specific path first
      */
     public List<PlatformHttpConsumer> getConsumers() {
-        return List.copyOf(routes.all());
+        return List.copyOf(routes.get().all());
     }
 
     /**
@@ -115,9 +116,9 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      */
     void register(MicronautPlatformHttpConsumer consumer) {
         synchronized (lock) {
-            List<MicronautPlatformHttpConsumer> all = new ArrayList<>(routes.all());
+            List<MicronautPlatformHttpConsumer> all = new ArrayList<>(routes.get().all());
             all.add(consumer);
-            routes = Routes.of(all);
+            routes.set(Routes.of(all));
         }
     }
 
@@ -126,9 +127,9 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      */
     void unregister(MicronautPlatformHttpConsumer consumer) {
         synchronized (lock) {
-            List<MicronautPlatformHttpConsumer> all = new ArrayList<>(routes.all());
+            List<MicronautPlatformHttpConsumer> all = new ArrayList<>(routes.get().all());
             if (all.remove(consumer)) {
-                routes = Routes.of(all);
+                routes.set(Routes.of(all));
             }
         }
     }
@@ -137,7 +138,7 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      * @return Whether any consumer is registered
      */
     boolean hasConsumers() {
-        return !routes.all().isEmpty();
+        return !routes.get().all().isEmpty();
     }
 
     /**
@@ -155,7 +156,7 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
      */
     @Nullable Dispatch resolve(HttpRequest<?> request, String path) {
         String normalized = PlatformHttpPath.normalize(path);
-        Routes current = routes;
+        Routes current = routes.get();
         Resolution resolution = new Resolution(request);
         List<MicronautPlatformHttpConsumer> exact = current.statics().get(normalized);
         if (exact != null) {
@@ -256,31 +257,18 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
             return value;
         }
         StringBuilder text = new StringBuilder(value.length() - 2);
+        boolean escaped = false;
         for (int i = 1; i < value.length() - 1; i++) {
             char c = value.charAt(i);
-            if (c == '\\' && i + 1 < value.length() - 1) {
-                c = value.charAt(++i);
+            if (c == '\\' && !escaped) {
+                // a backslash quotes the next character
+                escaped = true;
+            } else {
+                text.append(c);
+                escaped = false;
             }
-            text.append(c);
         }
         return text.toString();
-    }
-
-    /**
-     * @return Whether the request has a body: the length the server expects when it knows it, otherwise
-     * what the headers say, and an HTTP/2 request, whose body needs neither {@code Content-Length} nor
-     * {@code Transfer-Encoding}, may have one
-     */
-    private static boolean hasBody(HttpRequest<?> request) {
-        if (request instanceof ServerHttpRequest<?> serverRequest) {
-            OptionalLong length = serverRequest.byteBody().expectedLength();
-            if (length.isPresent()) {
-                return length.getAsLong() > 0;
-            }
-        }
-        return request.getContentLength() > 0
-            || request.getHeaders().contains(HttpHeaders.TRANSFER_ENCODING)
-            || request.getHttpVersion() == HttpVersion.HTTP_2_0;
     }
 
     /**
@@ -350,6 +338,23 @@ public final class MicronautPlatformHttpEngine implements PlatformHttpEngine {
                 }
             }
             return false;
+        }
+
+        /**
+         * @return Whether the request has a body: the length the server expects when it knows it, otherwise
+         * what the headers say, and an HTTP/2 request, whose body needs neither {@code Content-Length} nor
+         * {@code Transfer-Encoding}, may have one
+         */
+        private static boolean hasBody(HttpRequest<?> request) {
+            if (request instanceof ServerHttpRequest<?> serverRequest) {
+                OptionalLong length = serverRequest.byteBody().expectedLength();
+                if (length.isPresent()) {
+                    return length.getAsLong() > 0;
+                }
+            }
+            return request.getContentLength() > 0
+                || request.getHeaders().contains(HttpHeaders.TRANSFER_ENCODING)
+                || request.getHttpVersion() == HttpVersion.HTTP_2_0;
         }
 
         private boolean produces(List<MediaType> produces) {

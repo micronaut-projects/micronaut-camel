@@ -266,11 +266,11 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
                         // on the executor, as the route itself started
                         try {
                             executor.execute(() -> {
-                                try (PropagatedContext.Scope ignored = propagatedContext.propagate()) {
+                                try (PropagatedContext.Scope _ = propagatedContext.propagate()) {
                                     afterProcess();
                                 }
                             });
-                        } catch (RejectedExecutionException e) {
+                        } catch (RejectedExecutionException _) {
                             afterProcess();
                         }
                     }
@@ -385,6 +385,11 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
         CompletingInputStream(InputStream in, Runnable onClose) {
             super(in);
             this.onClose = onClose;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            return in.read(buffer, offset, length);
         }
 
         @Override
