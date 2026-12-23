@@ -149,7 +149,20 @@ The module sets a `MicronautJpaTransactionStrategy` as the `transactionStrategy`
 * outside of a transaction, each operation of an endpoint runs in a Micronaut transaction of its own
 * a `jpa` consumer polls in a Micronaut transaction, which a transacted route joins. With `transacted=true` on the consumer, an exchange that fails rolls back the poll, so the entities it consumed are not deleted
 
-Endpoints need no `sharedEntityManager` option, and Micronaut code that injects the `SessionFactory` or an `EntityManager` still gets the Micronaut beans. When there are several Hibernate transaction managers, the component uses the primary one: to use another, or other transaction settings, declare a `MicronautJpaTransactionStrategy` bean and refer to it with `camel.component.jpa.transaction-strategy`, for example `#bean:ordersTransactionStrategy`. Set `micronaut.camel.jpa.enabled` to `false` to leave the `jpa` component as Camel configures it.
+Endpoints need no `sharedEntityManager` option, and Micronaut code that injects the `SessionFactory` or an `EntityManager` still gets the Micronaut beans. Set `micronaut.camel.jpa.enabled` to `false` to leave the `jpa` component as Camel configures it.
+
+When there are several Hibernate transaction managers, the component uses the primary one. To use other transaction settings, declare a `MicronautJpaTransactionStrategy` bean and refer to it with `camel.component.jpa.transaction-strategy`. To use another transaction manager, for example the one of the `orders` data source, create the strategy with its `@Named("orders") TransactionOperations<Session>`, and also give the component the entity manager factory of the same data source:
+
+[configuration]
+----
+camel:
+  component:
+    jpa:
+      transaction-strategy: "#bean:ordersTransactionStrategy"
+      entity-manager-factory: "#orders"
+----
+
+The two options are independent: with only the first one, the endpoints use entity managers of the primary data source, which are not in the transactions of the strategy. Refer to the entity manager factory with `#orders` rather than `#bean:orders`, as the data source and other beans have the same name, and only the first form looks for a bean of the type of the option.
 
 ==== With Spring transactions
 
