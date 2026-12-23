@@ -190,12 +190,13 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
      * as a whole are left unchanged.
      */
     private static void addSslProperties(PahoMqtt5Component component, PahoMqtt5Configuration configuration, Applied settings, Set<String> options) {
+        Properties micronauts = settings.sslProperties();
         Properties own = configuration.getSslClientProps();
-        if (settings.sslProperties() == null || component.getConfiguration().getSslClientProps() != null
+        if (micronauts == null || component.getConfiguration().getSslClientProps() != null
             || (own != null && !setsEntries(options, SSL_CLIENT_PROPS))) {
             return;
         }
-        Properties sslProperties = copy(settings.sslProperties());
+        Properties sslProperties = copy(micronauts);
         if (own != null) {
             sslProperties.putAll(own);
         }
