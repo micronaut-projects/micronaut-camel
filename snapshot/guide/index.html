@@ -4269,7 +4269,7 @@ runtime = [
 
 
 <div class="paragraph">
-<p>Besides the beans that Camel autowires from the Micronaut application context, Micronaut Camel adds the following integrations with Micronaut features. Each applies only when the Micronaut feature it uses is on the classpath.</p>
+<p>Besides the beans that Camel autowires from the Micronaut application context, Micronaut Camel adds the following integrations with Micronaut features. The integrations of <code>micronaut-camel-core</code> apply only when the Micronaut feature they use is on the classpath; the others are modules of their own, <code>micronaut-camel-&lt;name&gt;</code>, named in their section.</p>
 </div>
 <div class="sect2">
 <h3 id="_application_events">Application events</h3>
@@ -4458,6 +4458,938 @@ public class IntegrationRoutes extends RouteBuilder {
 </div>
 <div class="paragraph">
 <p>When any of <code>camel.vault.hashicorp.host</code>, <code>port</code>, <code>scheme</code>, <code>cloud</code> or <code>namespace</code> is set, Camel uses a Vault server of its own and nothing is taken from the Micronaut Vault client configuration, so its token is never sent to another server: set <code>camel.vault.hashicorp.token</code> too. The same holds for a server selected in code, such as by a <code>MainListener</code>, before Camel has read the token: Camel keeps that server, and gets the token of the Micronaut Vault client only while its options select the server of the client. Camel reads the token, then the server, when it starts the Vault client of the <code>{{hashicorp:&#8230;&#8203;}}</code> placeholders, and keeps that client: changing the options afterwards does not reconnect it. Once Camel has the token of the Micronaut Vault client, the options can therefore no longer select another server: changing it fails with an <code>IllegalStateException</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_security">Security</h3>
+<div class="paragraph">
+<p>The routes of the <code>platform-http</code> component and of the REST DSL are served behind the Micronaut server filters, so <a href="https://micronaut-projects.github.io/micronaut-security/latest/guide/">Micronaut Security</a> protects them as it protects controllers, for example with an intercept URL map:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.security.intercept-url-map[0].pattern=/admin/**
+micronaut.security.intercept-url-map[0].access[0]=isAuthenticated()</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  security:
+    intercept-url-map:
+      - pattern: /admin/**
+        access:
+          - isAuthenticated()</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[[micronaut.security.intercept-url-map]]
+pattern = "/admin/**"
+access = ["isAuthenticated()"]</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  security {
+    interceptUrlMap = [{
+        pattern = "/admin/**"
+        access = ["isAuthenticated()"]
+      }]
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    security {
+      intercept-url-map = [{
+          pattern = "/admin/**"
+          access = ["isAuthenticated()"]
+        }]
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "security": {
+      "intercept-url-map": [{
+          "pattern": "/admin/**",
+          "access": ["isAuthenticated()"]
+        }]
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>A request to <code>/admin/stats</code> without credentials receives a <code>401 Unauthorized</code> response before it reaches Camel; this needs no module of Micronaut Camel.</p>
+</div>
+<div class="paragraph">
+<p>Within routes, <code>MicronautSecurityAuthorizationPolicy</code> authorizes exchanges with the roles of the Micronaut <code>Authentication</code>, as <code>SpringSecurityAuthorizationPolicy</code> of camel-spring-security does with Spring Security. It is in the security module of Micronaut Camel, which adds Micronaut Security:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-security")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-security&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-security"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Declare a policy as a named bean:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An authorization policy</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.camel.security.MicronautSecurityAuthorizationPolicy;
+import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.camel.spi.AuthorizationPolicy;
+
+@Factory
+public class SecurityPolicies {
+
+    @Singleton
+    @Named("adminPolicy") // <b class="conum">(1)</b>
+    AuthorizationPolicy adminPolicy() {
+        return new MicronautSecurityAuthorizationPolicy("ROLE_ADMIN"); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Routes refer to the policy by its name.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The policy requires the <code>ROLE_ADMIN</code> role. With several roles, it requires one of them, or all of them with <code>setAllRolesRequired(true)</code>. Without roles, it only requires an authenticated user.</td>
+</tr>
+</table>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that requires a role</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.CamelAuthorizationException;
+import org.apache.camel.builder.RouteBuilder;
+
+import java.util.Map;
+
+@Singleton
+public class AdminRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        rest("/admin")
+            .get("/stats").to("direct:admin-stats"); // <b class="conum">(1)</b>
+
+        from("direct:admin-stats")
+            .onException(CamelAuthorizationException.class) // <b class="conum">(2)</b>
+                .handled(true)
+                .setBody(constant("Forbidden"))
+            .end()
+            .policy("adminPolicy") // <b class="conum">(3)</b>
+            .setBody(constant(Map.of("orders", 42)));
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The intercept URL map requires an authenticated user for the REST service.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>An exchange that the policy rejects fails with a <code>CamelAuthorizationException</code>, and its <code>CamelHttpResponseCode</code> header is <code>401</code> without an authenticated user or <code>403</code> without the required roles, the status of the response of a <code>platform-http</code> route instead of <code>500</code>. Here the error handler handles the exception, so that the response of the <code>403 Forbidden</code> status has a short body instead of the stack trace.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>The steps after <code>policy</code> only run for the users with the role.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The policy finds the authentication in the <code>CamelAuthentication</code> header (an <code>Authentication</code>, or a <code>javax.security.auth.Subject</code> with an <code>Authentication</code> principal), then in the HTTP request that a <code>platform-http</code> consumer is serving, then in the HTTP request of the current thread, as <code>SecurityService</code> does.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_redis">Redis</h3>
+<div class="paragraph">
+<p>Camel&#8217;s <code>spring-redis</code> component needs a Spring Data Redis <code>RedisTemplate</code>. Add the Redis module of Micronaut Camel, which adds <code>camel-spring-redis</code>, and <a href="https://micronaut-projects.github.io/micronaut-redis/latest/guide/">Micronaut Redis</a>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-spring-redis")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-spring-redis&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-spring-redis"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.redis:micronaut-redis-lettuce")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.redis&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-redis-lettuce&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.redis:micronaut-redis-lettuce"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>With a <code>redis.uri</code> configuration, Micronaut Camel creates a <code>redisConnectionFactory</code> bean, a Lettuce connection factory to the same server that shares the client resources of the Micronaut Redis client, and a <code>redisTemplate</code> bean, which Camel autowires into the component:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">redis.uri=redis://localhost:6379</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">redis:
+  uri: redis://localhost:6379</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[redis]
+uri = "redis://localhost:6379"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">redis {
+  uri = "redis://localhost:6379"
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  redis {
+    uri = "redis://localhost:6379"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "redis": {
+    "uri": "redis://localhost:6379"
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class GreetingCacheRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:remember-greeting")
+            .setHeader("CamelRedis.Key", simple("greeting:${header.name}"))
+            .setHeader("CamelRedis.Value", body())
+            .to("spring-redis://localhost:6379?command=SET"); // <b class="conum">(1)</b>
+
+        from("direct:recall-greeting")
+            .setHeader("CamelRedis.Key", simple("greeting:${header.name}"))
+            .to("spring-redis://localhost:6379?command=GET"); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The <code>SET</code> command stores the <code>CamelRedis.Value</code> header under the <code>CamelRedis.Key</code> header. The host and port of the URI are required by its syntax, but the template decides the server.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The <code>GET</code> command sets the body to the value.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Like the template that the component creates without Spring Boot, the template serializes keys and values with Java serialization, and only deserializes the classes that Camel&#8217;s default deserialization filter, or the <code>jdk.serialFilter</code> of the JVM, accepts. A <code>RedisTemplate</code> or <code>RedisConnectionFactory</code> bean of the application replaces those of Micronaut Camel. The consumers of <code>spring-redis</code> (<code>SUBSCRIBE</code> and <code>PSUBSCRIBE</code>) use the <code>connectionFactory</code> endpoint option, which Camel does not autowire: set <code>connectionFactory=#redisConnectionFactory</code>. The connection factory follows <code>redis.uri</code>: a standalone server or a Unix domain socket (<code>redis-socket://</code>). A Redis cluster (<code>redis.uris</code>) is not supported: Micronaut Camel then creates no bean. Redis Sentinel (<code>redis-sentinel://</code>) is not supported either, as Micronaut Redis cannot create its client from such a URI: Micronaut Camel creates no bean, so configure the <code>spring-redis</code> component with a connection factory of the application instead. <code>micronaut.camel.redis.enabled: false</code> disables the integration.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_bean_validation">Bean Validation</h3>
+<div class="paragraph">
+<p>Camel&#8217;s <code>bean-validator</code> component validates the message body with a <code>jakarta.validation.ValidatorFactory</code>, which Camel autowires from the application. <a href="https://micronaut-projects.github.io/micronaut-validation/latest/guide/">Micronaut Validation</a> provides one, which validates at compile time introspected beans without reflection, so the component works without Hibernate Validator, which can be excluded from the <code>camel-bean-validator</code> dependency:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A validated type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.core.annotation.Introspected;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+
+@Introspected // <b class="conum">(1)</b>
+public record Ticket(@NotBlank String title, @Email String reporter) {
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Micronaut Validation validates introspected types, annotated with <code>@Introspected</code> or <code>@Serdeable</code>.</td>
+</tr>
+</table>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the body</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class TicketRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:open-ticket")
+            .to("bean-validator:ticket") // <b class="conum">(1)</b>
+            .setBody(simple("opened ${body.title}"));
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>An invalid ticket fails the exchange with a <code>BeanValidationException</code>, which lists the constraint violations.</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_object_storage">Object storage</h3>
+<div class="paragraph">
+<p>The <code>object-storage</code> component stores and reads objects with <a href="https://micronaut-projects.github.io/micronaut-object-storage/latest/guide/">Micronaut Object Storage</a>, so the same route works with AWS S3, Azure Blob Storage, Google Cloud Storage, Oracle Cloud Object Storage or the local file system. It is in the object storage module of Micronaut Camel, which is used with a Micronaut Object Storage provider, here the local file system:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-object-storage")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-object-storage&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-object-storage"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.objectstorage:micronaut-object-storage-local")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.objectstorage&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-object-storage-local&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.objectstorage:micronaut-object-storage-local"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.object-storage.local.documents.path=/var/documents</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  object-storage:
+    local:
+      documents:
+        path: /var/documents</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.object-storage.local.documents]
+path = "/var/documents"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  objectStorage {
+    local {
+      documents {
+        path = "/var/documents"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    object-storage {
+      local {
+        documents {
+          path = "/var/documents"
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "object-storage": {
+      "local": {
+        "documents": {
+          "path": "/var/documents"
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Storing and reading objects</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class DocumentRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:archive-document")
+            .to("object-storage:documents"); // <b class="conum">(1)</b>
+
+        from("direct:read-document")
+            .to("object-storage:documents?operation=get") // <b class="conum">(2)</b>
+            .convertBodyTo(String.class);
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Storing and reading objects</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class DocumentRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:archive-document")
+            .to("object-storage:documents") // <b class="conum">(1)</b>
+
+        from("direct:read-document")
+            .to("object-storage:documents?operation=get") // <b class="conum">(2)</b>
+            .convertBodyTo(String::class.java)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Storing and reading objects</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class DocumentRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:archive-document')
+            .to('object-storage:documents') // <b class="conum">(1)</b>
+
+        from('direct:read-document')
+            .to('object-storage:documents?operation=get') // <b class="conum">(2)</b>
+            .convertBodyTo(String)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The URI names the object storage configuration: <code>documents</code>. The bucket, or container, is part of that configuration. <code>object-storage:default</code> uses the only object storage of the application.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The <code>get</code> operation reads the object into the body, as a byte array, or <code>null</code> when there is no such object. With <code>streaming=true</code>, the body is the <code>InputStream</code> of the object instead, which the route reads and which is closed when the exchange completes, so that large objects are not read into memory.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The <code>operation</code> option, or the <code>CamelObjectStorageOperation</code> header, is one of <code>upload</code> (or <code>put</code>, the default), <code>retrieve</code> (or <code>get</code>), <code>delete</code>, <code>exists</code> (the body is a <code>Boolean</code>), <code>list</code> (the body is the <code>Set</code> of the keys) and <code>copy</code> (to the key of the <code>CamelObjectStorageDestinationKey</code> header). The key of the object is the <code>CamelObjectStorageKey</code> header, the <code>key</code> option, or the <code>CamelFileName</code> header, so files consumed with the <code>file</code> component keep their names. An upload stores the <code>CamelObjectStorageContentType</code> header, or the <code>Content-Type</code> header, as the content type of the object, and the <code>CamelObjectStorageMetadata</code> header as its metadata, and sets the <code>CamelObjectStorageETag</code> header. A body that is a file, such as the body of the <code>file</code> consumer, a <code>File</code> or a <code>Path</code>, is streamed from the disk with its size; other bodies are converted to bytes. The constants are in <code>ObjectStorageConstants</code>.</p>
+</div>
+<div class="paragraph">
+<p>As keys may come from message headers, a key that is blank, contains control characters such as NUL, starts with a slash or has a <code>.</code> or <code>..</code> segment fails the exchange with an <code>IllegalArgumentException</code>, so that a route cannot address a file outside the storage of the local file system provider. The names and values of the metadata are converted to strings, and may not contain control characters.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_http_client">HTTP client</h3>
+<div class="paragraph">
+<p>The <code>micronaut-http</code> component sends the message as an HTTP request with the Micronaut HTTP client. Requests to a service ID use Micronaut&#8217;s service discovery and load balancing, the configuration of the service (<code>micronaut.http.services.&lt;id&gt;.*</code>), the client filters and tracing. It is in the HTTP client module of Micronaut Camel, which is used with the Micronaut HTTP client:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-http-client")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-http-client&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-http-client"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut:micronaut-http-client")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-http-client&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut:micronaut-http-client"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.http.services.inventory.url=http://localhost:8081</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  http:
+    services:
+      inventory:
+        url: http://localhost:8081</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.http.services.inventory]
+url = "http://localhost:8081"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  http {
+    services {
+      inventory {
+        url = "http://localhost:8081"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    http {
+      services {
+        inventory {
+          url = "http://localhost:8081"
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "http": {
+      "services": {
+        "inventory": {
+          "url": "http://localhost:8081"
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling a service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class InventoryRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:check-stock")
+            .setHeader("CamelHttpPath", header("item"))
+            .to("micronaut-http:inventory/stock?warehouse=north") // <b class="conum">(1)</b>
+            .convertBodyTo(Integer.class);
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The URI is the service ID and a path, <code>inventory/stock</code>, to which the <code>CamelHttpPath</code> header is appended. A URL, such as <code>micronaut-http:https://example.com/stock</code>, also works. The parameters that are not options of the endpoint are the query of the request, after the one of the <code>query</code> option if it is set, unless the <code>CamelHttpQuery</code> header sets one.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The method is the <code>CamelHttpMethod</code> header, the <code>httpMethod</code> option, or <code>POST</code> when the message has a body and <code>GET</code> otherwise; an extension method, such as <code>PROPFIND</code>, is sent with its name. The body is sent as bytes, with the <code>Content-Type</code> header, except with the methods that have no body, such as <code>GET</code> and <code>HEAD</code>, which ignore it. The other headers are request headers, except the <code>Camel*</code> headers, the hop-by-hop headers (<code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Authorization</code>, <code>TE</code>, <code>Transfer-Encoding</code>, <code>Upgrade</code>&#8230;&#8203; and the headers that <code>Connection</code> names), and the <code>Authorization</code> and <code>Cookie</code> headers, which may hold the credentials of the caller of the route: add the credentials of a service with an HTTP client filter, or set <code>forwardCredentialHeaders=true</code> to send those headers.</p>
+</div>
+<div class="paragraph">
+<p>The request is always sent to the service or URL of the endpoint: the path of the endpoint and the <code>CamelHttpPath</code> header make an absolute path, whose leading slashes are collapsed, so that a path such as <code>//169.254.169.254/latest</code> is a path of the service rather than another server, and a path with a <code>.</code> or <code>..</code> segment fails the exchange with an <code>IllegalArgumentException</code>. A leading <code>?</code> of the <code>CamelHttpQuery</code> header is ignored.</p>
+</div>
+<div class="paragraph">
+<p>The response sets the body to a byte array, the <code>CamelHttpResponseCode</code> and <code>Content-Type</code> headers (removing the <code>Content-Type</code> of the request when the response has none), and a header per response header, except the hop-by-hop headers. A response with an error status fails the exchange with a <code>MicronautHttpOperationFailedException</code>, the <code>HttpOperationFailedException</code> of Camel&#8217;s HTTP components, unless <code>throwExceptionOnFailure=false</code>. The route continues on the <code>blocking</code> executor of Micronaut, not on an I/O thread of the HTTP client, with the propagated context of the thread that sent the request. When the executor rejects the exchange, the exchange fails with a <code>RejectedExecutionException</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_mcp_server">MCP server</h3>
+<div class="paragraph">
+<p>Camel exposes the <code>ai-tool</code> routes as the tools of a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server. With the MCP module of Micronaut Camel, which adds the MCP server of <a href="https://micronaut-projects.github.io/micronaut-mcp/latest/guide/">Micronaut MCP</a> and <code>camel-mcp-server-api</code>, the tools are published by the Micronaut MCP server, next to the tools of the application, instead of the Vert.x server of <code>camel-mcp-server</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-mcp")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-mcp&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-mcp"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>As with Camel Main, <code>camel.server.mcp-enabled</code> enables the server and <code>camel.server.mcp-tags</code> selects the tags of the tools to expose; <code>camel.server.mcp-tool-timeout</code> limits the time of a call. The <code>micronaut.mcp.server.*</code> configuration configures the server, including its transport and endpoint:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.mcp.server.transport=HTTP
+camel.server.mcp-enabled=true
+camel.server.mcp-tags=weather</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  mcp:
+    server:
+      transport: HTTP
+camel:
+  server:
+    mcp-enabled: true
+    mcp-tags: weather</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.mcp.server]
+transport = "HTTP"
+
+[camel.server]
+mcp-enabled = true
+mcp-tags = "weather"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  mcp {
+    server {
+      transport = "HTTP"
+    }
+  }
+}
+camel {
+  server {
+    mcpEnabled = true
+    mcpTags = "weather"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    mcp {
+      server {
+        transport = "HTTP"
+      }
+    }
+  }
+  camel {
+    server {
+      mcp-enabled = true
+      mcp-tags = "weather"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "mcp": {
+      "server": {
+        "transport": "HTTP"
+      }
+    }
+  },
+  "camel": {
+    "server": {
+      "mcp-enabled": true,
+      "mcp-tags": "weather"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A tool</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class WeatherTools extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("ai-tool:forecast?tags=weather" // <b class="conum">(1)</b>
+                + "&amp;description=Returns the weather forecast of a city"
+                + "&amp;parameter.city=string&amp;parameter.city.description=The city&amp;parameter.city.required=true")
+            .setBody(simple("Sunny in ${header.city}")); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The tool is exposed because its tag, <code>weather</code>, is selected. Its parameters describe its input schema.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The arguments of a call are message headers, and the body is the result of the call.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The tools of stopped routes are removed from the server, and all the tools of Camel when the Camel context stops. The synchronous and reactive servers of the HTTP and STDIO transports are supported; the tools capability advertises list change notifications only for the STDIO transport, as the stateless server of the HTTP transport cannot send them.</p>
+</div>
+<div class="paragraph">
+<p>The route of a tool runs with the propagated context of the MCP request, so with Micronaut Security, its HTTP request and authentication are those of the request of the MCP client: an intercept URL map can protect the MCP endpoint, and <code>MicronautSecurityAuthorizationPolicy</code> the route of a tool. A route that fails returns an error result with a generic message, without the message of the exception.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_cloud_and_ai_clients">Cloud and AI clients</h3>
+<div class="paragraph">
+<p>Camel autowires the clients that Micronaut modules create into its components, so they are configured once, with Micronaut configuration:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the <code>S3Client</code> of <a href="https://micronaut-projects.github.io/micronaut-aws/latest/guide/">Micronaut AWS</a> (<code>micronaut-aws-sdk-v2</code>, configured with <code>aws.*</code>) is the client of the <code>aws2-s3</code> component</p>
+</li>
+<li>
+<p>the <code>BlobServiceClient</code> that Micronaut Object Storage for Azure creates from <code>micronaut.object-storage.azure.&lt;name&gt;.<strong></code>, with the credentials of Micronaut Azure (<code>azure.credential.</strong></code>), is the client of the <code>azure-storage-blob</code> component</p>
+</li>
+<li>
+<p>the <code>ChatModel</code> and <code>EmbeddingModel</code> beans of <a href="https://micronaut-projects.github.io/micronaut-langchain4j/latest/guide/">Micronaut LangChain4j</a> are the models of the <code>langchain4j-chat</code>, <code>langchain4j-embeddings</code> and <code>langchain4j-embeddingstore</code> components</p>
+</li>
+<li>
+<p>the <code>DataSource</code> beans of Micronaut SQL are the data sources of the <code>jdbc</code> and <code>sql</code> components</p>
+</li>
+</ul>
 </div>
 </div>
 

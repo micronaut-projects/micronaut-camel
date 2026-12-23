@@ -49,7 +49,7 @@ loadScripts(document, 'script');</script>
 <div class="header">
 <h1>Index</h1>
 </div>
-<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:J">J</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:O">O</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a>
+<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:J">J</a>&nbsp;<a href="#I:K">K</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:O">O</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a><span class="vertical-separator">|</span><a href="serialized-form.html">Serialized&nbsp;Form</a>
 <h2 class="title" id="I:A">A</h2>
 <dl class="index">
 <dt><a href="io/micronaut/camel/registry/CamelBeanAdapter.html#adapt(java.lang.Object)" class="member-name-link">adapt(Object)</a> - Method in interface io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/CamelBeanAdapter.html" title="interface in io.micronaut.camel.registry">CamelBeanAdapter</a></dt>
@@ -71,6 +71,10 @@ nullable: a value converted without an exchange is not converted by the method, 
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html#arrayType(java.lang.Class,int)" class="member-name-link">arrayType(Class, int)</a> - Static method in class io.micronaut.camel.convert.<a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html" title="class in io.micronaut.camel.convert">GeneratedTypeConverterLoader</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#authorize(org.apache.camel.Exchange)" class="member-name-link">authorize(Exchange)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>
+<div class="block">Authorizes an exchange.</div>
+</dd>
 <dt><a href="io/micronaut/camel/test/AutoStartupExclude.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">AutoStartupExclude</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
 <dd>
 <div class="block">Excludes routes from starting automatically.</div>
@@ -85,6 +89,8 @@ a Micronaut messaging module: the one that an injection point would get, so the 
 the primary one when there are several.</div>
 </dd>
 <dt><a href="io/micronaut/camel/graal/CamelNativeFeature.html#beforeAnalysis(org.graalvm.nativeimage.hosted.Feature.BeforeAnalysisAccess)" class="member-name-link">beforeAnalysis(Feature.BeforeAnalysisAccess)</a> - Method in class io.micronaut.camel.graal.<a href="io/micronaut/camel/graal/CamelNativeFeature.html" title="class in io.micronaut.camel.graal">CamelNativeFeature</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#beforeWrap(org.apache.camel.Route,org.apache.camel.NamedNode)" class="member-name-link">beforeWrap(Route, NamedNode)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html#beforeWrap(org.apache.camel.Route,org.apache.camel.NamedNode)" class="member-name-link">beforeWrap(Route, NamedNode)</a> - Method in class io.micronaut.camel.transaction.<a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html" title="class in io.micronaut.camel.transaction">MicronautTransactionPolicy</a></dt>
 <dd>&nbsp;</dd>
@@ -237,15 +243,27 @@ bean listener or camel-main listener can reach it.</div>
 <div class="block">The kinds of Camel extension to generate <code>@ConfigurationProperties</code> for, such as
 <code>KafkaComponentConfiguration</code> for <code>camel.component.kafka</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html#configure(org.apache.camel.CamelContext,java.lang.Object,java.lang.String,java.lang.Object,boolean)" class="member-name-link">configure(CamelContext, Object, String, Object, boolean)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html#configure(org.apache.camel.CamelContext,java.lang.Object,java.lang.String,java.lang.Object,boolean)" class="member-name-link">configure(CamelContext, Object, String, Object, boolean)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsServiceConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html#configure(org.apache.camel.CamelContext,java.lang.Object,java.lang.String,java.lang.Object,boolean)" class="member-name-link">configure(CamelContext, Object, String, Object, boolean)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpointConfigurer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html#confirm(java.lang.String)" class="member-name-link">confirm(String)</a> - Method in class io.micronaut.camel.cache.<a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html" title="class in io.micronaut.camel.cache">MicronautCacheIdempotentRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html#contains(java.lang.String)" class="member-name-link">contains(String)</a> - Method in class io.micronaut.camel.cache.<a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html" title="class in io.micronaut.camel.cache">MicronautCacheIdempotentRepository</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#CONTENT_TYPE" class="member-name-link">CONTENT_TYPE</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
+<dd>
+<div class="block">The content type of the uploaded object, otherwise the <code>Content-Type</code> header.</div>
+</dd>
 <dt><a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html#convert(int,org.apache.camel.Exchange,java.lang.Object)" class="member-name-link">convert(int, Exchange, Object)</a> - Method in class io.micronaut.camel.convert.<a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html" title="class in io.micronaut.camel.convert">GeneratedTypeConverterLoader</a></dt>
 <dd>
 <div class="block">Converts a value with a converter method.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#COPY" class="member-name-link">COPY</a> - Enum constant in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Copies an object to the key of the <code>CamelObjectStorageDestinationKey</code> header.</div>
 </dd>
 <dt><a href="io/micronaut/camel/transaction/MicronautTransactionErrorHandlerDefinition.html#copyDefinition()" class="member-name-link">copyDefinition()</a> - Method in class io.micronaut.camel.transaction.<a href="io/micronaut/camel/transaction/MicronautTransactionErrorHandlerDefinition.html" title="class in io.micronaut.camel.transaction">MicronautTransactionErrorHandlerDefinition</a></dt>
 <dd>&nbsp;</dd>
@@ -253,9 +271,21 @@ bean listener or camel-main listener can reach it.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventEndpoint.html#createConsumer(org.apache.camel.Processor)" class="member-name-link">createConsumer(Processor)</a> - Method in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#createConsumer(org.apache.camel.Processor)" class="member-name-link">createConsumer(Processor)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#createConsumer(org.apache.camel.Processor)" class="member-name-link">createConsumer(Processor)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventComponent.html#createEndpoint(java.lang.String,java.lang.String,java.util.Map)" class="member-name-link">createEndpoint(String, String, Map)</a> - Method in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventComponent.html" title="class in io.micronaut.camel.event">MicronautEventComponent</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html#createEndpoint(java.lang.String,java.lang.String,java.util.Map)" class="member-name-link">createEndpoint(String, String, Map)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html" title="class in io.micronaut.camel.httpclient">MicronautHttpComponent</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html#createEndpoint(java.lang.String,java.lang.String,java.util.Map)" class="member-name-link">createEndpoint(String, String, Map)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventEndpoint.html#createProducer()" class="member-name-link">createProducer()</a> - Method in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#createProducer()" class="member-name-link">createProducer()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#createProducer()" class="member-name-link">createProducer()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
 <dd>&nbsp;</dd>
 </dl>
 <h2 class="title" id="I:D">D</h2>
@@ -268,9 +298,21 @@ bean listener or camel-main listener can reach it.</div>
 <dd>
 <div class="block">The default of <a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html#isEnabled()"><code>CamelJmsConfiguration.isEnabled()</code></a>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html#DEFAULT_NAME" class="member-name-link">DEFAULT_NAME</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a></dt>
+<dd>
+<div class="block">The name that selects the only, or the primary, object storage.</div>
+</dd>
 <dt><a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html#DEFAULT_POOLED" class="member-name-link">DEFAULT_POOLED</a> - Static variable in class io.micronaut.camel.jms.connection.<a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html" title="class in io.micronaut.camel.jms.connection">CamelJmsConfiguration</a></dt>
 <dd>
 <div class="block">The default of <a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html#isPooled()"><code>CamelJmsConfiguration.isPooled()</code></a>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#DELETE" class="member-name-link">DELETE</a> - Enum constant in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Deletes an object.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#DESTINATION_KEY" class="member-name-link">DESTINATION_KEY</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
+<dd>
+<div class="block">The key that the <code>copy</code> operation copies the object to.</div>
 </dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#doInit()" class="member-name-link">doInit()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>&nbsp;</dd>
@@ -278,13 +320,23 @@ bean listener or camel-main listener can reach it.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#doStart()" class="member-name-link">doStart()</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#doStart()" class="member-name-link">doStart()</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#doStart()" class="member-name-link">doStart()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html#doStop()" class="member-name-link">doStop()</a> - Method in class io.micronaut.camel.http.<a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html" title="class in io.micronaut.camel.http">MicronautPlatformHttpConsumer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#doStop()" class="member-name-link">doStop()</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html#doStop()" class="member-name-link">doStop()</a> - Method in class io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a></dt>
 <dd>&nbsp;</dd>
 </dl>
 <h2 class="title" id="I:E">E</h2>
 <dl class="index">
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#E_TAG" class="member-name-link">E_TAG</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
+<dd>
+<div class="block">The ETag of the uploaded object, set by the <code>upload</code> operation.</div>
+</dd>
 <dt><a href="io/micronaut/camel/annotation/CamelConfig.html#exclude()" class="member-name-link">exclude()</a> - Element in annotation interface io.micronaut.camel.annotation.<a href="io/micronaut/camel/annotation/CamelConfig.html" title="annotation interface in io.micronaut.camel.annotation">CamelConfig</a></dt>
 <dd>
 <div class="block">The names of the Camel extensions to skip.</div>
@@ -299,9 +351,17 @@ bean listener or camel-main listener can reach it.</div>
 </dd>
 <dt><a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html#executeInTransaction(java.lang.Runnable)" class="member-name-link">executeInTransaction(Runnable)</a> - Method in class io.micronaut.camel.jpa.<a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html" title="class in io.micronaut.camel.jpa">MicronautJpaTransactionStrategy</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#EXISTS" class="member-name-link">EXISTS</a> - Enum constant in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Sets the message body to whether an object exists.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:F">F</h2>
 <dl class="index">
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#findAuthentication(org.apache.camel.Exchange)" class="member-name-link">findAuthentication(Exchange)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>
+<div class="block">Finds the authentication of an exchange.</div>
+</dd>
 <dt><a href="io/micronaut/camel/registry/MicronautBeanRepository.html#findByType(java.lang.Class)" class="member-name-link">findByType(Class)</a> - Method in class io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/MicronautBeanRepository.html" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/registry/MicronautBeanRepository.html#findByTypeWithName(java.lang.Class)" class="member-name-link">findByTypeWithName(Class)</a> - Method in class io.micronaut.camel.registry.<a href="io/micronaut/camel/registry/MicronautBeanRepository.html" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a></dt>
@@ -326,7 +386,13 @@ annotated with Camel's <code>@Converter</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html#%3Cinit%3E()" class="member-name-link">GeneratedTypeConverterLoader()</a> - Constructor for class io.micronaut.camel.convert.<a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html" title="class in io.micronaut.camel.convert">GeneratedTypeConverterLoader</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html#getAllOptions(java.lang.Object)" class="member-name-link">getAllOptions(Object)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html#getAllOptions(java.lang.Object)" class="member-name-link">getAllOptions(Object)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsServiceConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html#getAllOptions(java.lang.Object)" class="member-name-link">getAllOptions(Object)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpOperationFailedException.html#getAllResponseHeaders()" class="member-name-link">getAllResponseHeaders()</a> - Method in exception class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpOperationFailedException.html" title="class in io.micronaut.camel.httpclient">MicronautHttpOperationFailedException</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#getBinders()" class="member-name-link">getBinders()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
@@ -334,13 +400,21 @@ annotated with Camel's <code>@Converter</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#getCamelContext()" class="member-name-link">getCamelContext()</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#getCamelContext()" class="member-name-link">getCamelContext()</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#getCamelContext()" class="member-name-link">getCamelContext()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html#getCamelContext()" class="member-name-link">getCamelContext()</a> - Method in class io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getClientId()" class="member-name-link">getClientId()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/kafka/MicronautKafkaClientFactory.html#getClientProperties()" class="member-name-link">getClientProperties()</a> - Method in class io.micronaut.camel.kafka.<a href="io/micronaut/camel/kafka/MicronautKafkaClientFactory.html" title="class in io.micronaut.camel.kafka">MicronautKafkaClientFactory</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventEndpoint.html#getComponent()" class="member-name-link">getComponent()</a> - Method in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getComponent()" class="member-name-link">getComponent()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#getComponent()" class="member-name-link">getComponent()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html#getConnectionFactory()" class="member-name-link">getConnectionFactory()</a> - Method in class io.micronaut.camel.jms.connection.<a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html" title="class in io.micronaut.camel.jms.connection">CamelJmsConfiguration</a></dt>
 <dd>&nbsp;</dd>
@@ -356,7 +430,17 @@ annotated with Camel's <code>@Converter</code>.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html#getEndpoint()" class="member-name-link">getEndpoint()</a> - Method in class io.micronaut.camel.http.<a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html" title="class in io.micronaut.camel.http">MicronautPlatformHttpConsumer</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html#getEndpointPropertyConfigurer()" class="member-name-link">getEndpointPropertyConfigurer()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html" title="class in io.micronaut.camel.httpclient">MicronautHttpComponent</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html#getEndpointPropertyConfigurer()" class="member-name-link">getEndpointPropertyConfigurer()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventEndpoint.html#getEventType()" class="member-name-link">getEventType()</a> - Method in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getHeaderFilterStrategy()" class="member-name-link">getHeaderFilterStrategy()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getHttpMethod()" class="member-name-link">getHttpMethod()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#getKey()" class="member-name-link">getKey()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#getLocation()" class="member-name-link">getLocation()</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
 <dd>&nbsp;</dd>
@@ -368,17 +452,31 @@ annotated with Camel's <code>@Converter</code>.</div>
 <dd>
 <div class="block">Returns the meter registry, once the service is initialized.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#getName()" class="member-name-link">getName()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#getName()" class="member-name-link">getName()</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#getNamingStrategy()" class="member-name-link">getNamingStrategy()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Returns the naming strategy of the metrics, <code>default</code> or <code>legacy</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#getOperation()" class="member-name-link">getOperation()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html#getOptionType(java.lang.String,boolean)" class="member-name-link">getOptionType(String, boolean)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html#getOptionType(java.lang.String,boolean)" class="member-name-link">getOptionType(String, boolean)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsServiceConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html#getOptionType(java.lang.String,boolean)" class="member-name-link">getOptionType(String, boolean)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html#getOptionValue(java.lang.Object,java.lang.String,boolean)" class="member-name-link">getOptionValue(Object, String, boolean)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpointConfigurer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html#getOptionValue(java.lang.Object,java.lang.String,boolean)" class="member-name-link">getOptionValue(Object, String, boolean)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsServiceConfigurer.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsServiceConfigurer</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html#getOptionValue(java.lang.Object,java.lang.String,boolean)" class="member-name-link">getOptionValue(Object, String, boolean)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#getOrder()" class="member-name-link">getOrder()</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getPath()" class="member-name-link">getPath()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#getPath()" class="member-name-link">getPath()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
@@ -387,6 +485,10 @@ annotated with Camel's <code>@Converter</code>.</div>
 <dt><a href="io/micronaut/camel/kafka/MicronautKafkaClientFactory.html#getProducer(java.util.Properties)" class="member-name-link">getProducer(Properties)</a> - Method in class io.micronaut.camel.kafka.<a href="io/micronaut/camel/kafka/MicronautKafkaClientFactory.html" title="class in io.micronaut.camel.kafka">MicronautKafkaClientFactory</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#getProperty(java.lang.String)" class="member-name-link">getProperty(String)</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getQuery()" class="member-name-link">getQuery()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#getRoles()" class="member-name-link">getRoles()</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#getRoutePolicyLevel()" class="member-name-link">getRoutePolicyLevel()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
@@ -439,6 +541,8 @@ annotated with Camel's <code>@Converter</code>.</div>
 <div class="block">Gives the Camel context of the registry to the instance whose methods convert, if it is <code>CamelContextAware</code>,
 as the type converter loaders that Camel generates do.</div>
 </dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#initialize(org.apache.camel.component.mcp.server.McpServerInfo)" class="member-name-link">initialize(McpServerInfo)</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/CamelMainInitializer.html#initialize(org.apache.camel.main.BaseMainSupport)" class="member-name-link">initialize(BaseMainSupport)</a> - Method in interface io.micronaut.camel.<a href="io/micronaut/camel/CamelMainInitializer.html" title="interface in io.micronaut.camel">CamelMainInitializer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/inject/CamelInjections.html#inject(java.lang.Class,io.micronaut.inject.InjectionPoint,org.apache.camel.CamelContext)" class="member-name-link">inject(Class, InjectionPoint, CamelContext)</a> - Static method in class io.micronaut.camel.inject.<a href="io/micronaut/camel/inject/CamelInjections.html" title="class in io.micronaut.camel.inject">CamelInjections</a></dt>
@@ -474,6 +578,10 @@ feature in this package registers when the image is built.</div>
 <dd>
 <div class="block">Serves the Camel <code>platform-http</code> component, and so the REST DSL, with the Micronaut HTTP server.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/package-summary.html">io.micronaut.camel.httpclient</a> - package io.micronaut.camel.httpclient</dt>
+<dd>
+<div class="block">The <code>micronaut-http</code> Camel component, which sends requests with the Micronaut HTTP client.</div>
+</dd>
 <dt><a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a> - package io.micronaut.camel.info</dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/inject/package-summary.html">io.micronaut.camel.inject</a> - package io.micronaut.camel.inject</dt>
@@ -496,10 +604,18 @@ feature in this package registers when the image is built.</div>
 <dd>
 <div class="block">Configures the Camel Kafka component from the configuration of Micronaut Kafka.</div>
 </dd>
+<dt><a href="io/micronaut/camel/mcp/package-summary.html">io.micronaut.camel.mcp</a> - package io.micronaut.camel.mcp</dt>
+<dd>
+<div class="block">Exposes Camel <code>ai-tool</code> routes as tools of the Micronaut MCP server.</div>
+</dd>
 <dt><a href="io/micronaut/camel/micrometer/package-summary.html">io.micronaut.camel.micrometer</a> - package io.micronaut.camel.micrometer</dt>
 <dd>
 <div class="block">Records Camel metrics in the Micronaut <code>MeterRegistry</code>, when <code>micronaut-micrometer-core</code>
 and <code>camel-micrometer</code> are on the classpath.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/package-summary.html">io.micronaut.camel.objectstorage</a> - package io.micronaut.camel.objectstorage</dt>
+<dd>
+<div class="block">The <code>object-storage</code> Camel component, which stores and reads objects with Micronaut Object Storage.</div>
 </dd>
 <dt><a href="io/micronaut/camel/processor/package-summary.html">io.micronaut.camel.processor</a> - package io.micronaut.camel.processor</dt>
 <dd>
@@ -521,6 +637,10 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 <dd>
 <div class="block">A Camel scheduler for polling consumers on the Micronaut task scheduler, selected with <code>scheduler=micronaut</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/security/package-summary.html">io.micronaut.camel.security</a> - package io.micronaut.camel.security</dt>
+<dd>
+<div class="block">Camel authorization policies on Micronaut Security, when <code>micronaut-security</code> is on the classpath.</div>
+</dd>
 <dt><a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a> - package io.micronaut.camel.test</dt>
 <dd>
 <div class="block">Testing support for Camel routes in Micronaut tests.</div>
@@ -529,6 +649,10 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 <dd>
 <div class="block">Runs transacted Camel routes in Micronaut transactions.</div>
 </dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#isAllRolesRequired()" class="member-name-link">isAllRolesRequired()</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#isAuthorized(io.micronaut.security.authentication.Authentication)" class="member-name-link">isAuthorized(Authentication)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#isBaseEndpointURIExchangeEventNotifier()" class="member-name-link">isBaseEndpointURIExchangeEventNotifier()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Returns whether exchange metrics are tagged with the base endpoint URI.</div>
@@ -561,6 +685,10 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 <dd>
 <div class="block">Returns whether route processing times are recorded.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#isForwardCredentialHeaders()" class="member-name-link">isForwardCredentialHeaders()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#isLenientProperties()" class="member-name-link">isLenientProperties()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#isLogMetricsOnShutdown()" class="member-name-link">isLogMetricsOnShutdown()</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Returns whether metrics are logged when Camel stops.</div>
@@ -575,6 +703,10 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 <dd>
 <div class="block">Returns whether the <code>app.info</code> metric is skipped.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#isStreaming()" class="member-name-link">isStreaming()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#isThrowExceptionOnFailure()" class="member-name-link">isThrowExceptionOnFailure()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#isUseList()" class="member-name-link">isUseList()</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
 <dd>&nbsp;</dd>
 </dl>
@@ -585,11 +717,22 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 <div class="block">Selects the <code>ConnectionFactory</code> bean of a Camel JMS component.</div>
 </dd>
 </dl>
+<h2 class="title" id="I:K">K</h2>
+<dl class="index">
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#KEY" class="member-name-link">KEY</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
+<dd>
+<div class="block">The key of the object, overriding the <code>key</code> option of the endpoint.</div>
+</dd>
+</dl>
 <h2 class="title" id="I:L">L</h2>
 <dl class="index">
 <dt><a href="io/micronaut/camel/annotation/CamelConfig.Kind.html#LANGUAGE" class="member-name-link">LANGUAGE</a> - Enum constant in enum class io.micronaut.camel.annotation.<a href="io/micronaut/camel/annotation/CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a></dt>
 <dd>
 <div class="block">A language, configured under <code>camel.language.&lt;name&gt;</code>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#LIST" class="member-name-link">LIST</a> - Enum constant in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Sets the message body to the keys of the objects, as a <code>Set&lt;String&gt;</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#loadProperties()" class="member-name-link">loadProperties()</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
 <dt><a href="io/micronaut/camel/properties/MicronautPropertiesSource.html#loadProperties(java.util.function.Predicate)" class="member-name-link">loadProperties(Predicate)</a> - Method in class io.micronaut.camel.properties.<a href="io/micronaut/camel/properties/MicronautPropertiesSource.html" title="class in io.micronaut.camel.properties">MicronautPropertiesSource</a></dt>
@@ -618,6 +761,10 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/requires/CamelExtensionCondition.html#matches(io.micronaut.context.condition.ConditionContext)" class="member-name-link">matches(ConditionContext)</a> - Method in class io.micronaut.camel.requires.<a href="io/micronaut/camel/requires/CamelExtensionCondition.html" title="class in io.micronaut.camel.requires">CamelExtensionCondition</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#METADATA" class="member-name-link">METADATA</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
+<dd>
+<div class="block">The metadata of the uploaded or retrieved object, as a <code>Map&lt;String, String&gt;</code>.</div>
+</dd>
 <dt><a href="io/micronaut/camel/registry/MicronautBeanRepository.html" class="type-name-link" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a> - Class in <a href="io/micronaut/camel/registry/package-summary.html">io.micronaut.camel.registry</a></dt>
 <dd>
 <div class="block">A Camel <code>BeanRepository</code> that looks beans up in the Micronaut <code>BeanContext</code>.</div>
@@ -644,6 +791,10 @@ the other micronaut-cache implementations.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelCoreModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelHttpClientModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelHttpClientModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelHttpClientModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelHttpClientModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelHttpClientModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelHttpClientModuleInfo</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelHttpModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelHttpModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelHttpModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelHttpModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelHttpModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelHttpModuleInfo</a></dt>
@@ -664,6 +815,10 @@ the other micronaut-cache implementations.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelManagementModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelManagementModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelManagementModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelManagementModuleInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelMcpModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelMcpModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelMcpModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelMcpModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelMcpModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelMcpModuleInfo</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" class="type-name-link" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a> - Class in <a href="io/micronaut/camel/micrometer/package-summary.html">io.micronaut.camel.micrometer</a></dt>
 <dd>
 <div class="block">The Camel metrics service that camel-main enables with <code>camel.metrics.enabled=true</code>, recording
@@ -680,6 +835,10 @@ that the options also apply in a native image.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelNatsModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelNatsModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelNatsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelNatsModuleInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelObjectStorageModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelObjectStorageModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelObjectStorageModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelObjectStorageModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelObjectStorageModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelObjectStorageModuleInfo</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelPahoMqtt5ModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelPahoMqtt5ModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelPahoMqtt5ModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelPahoMqtt5ModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelPahoMqtt5ModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelPahoMqtt5ModuleInfo</a></dt>
@@ -688,6 +847,10 @@ that the options also apply in a native image.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelProcessorModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelProcessorModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelProcessorModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelProcessorModuleInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelSecurityModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelSecurityModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelSecurityModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelSecurityModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelSecurityModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelSecurityModuleInfo</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelSjmsModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelSjmsModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelSjmsModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelSjmsModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelSjmsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelSjmsModuleInfo</a></dt>
@@ -695,6 +858,10 @@ that the options also apply in a native image.</div>
 <dt><a href="io/micronaut/camel/info/MicronautCamelSpringRabbitmqModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelSpringRabbitmqModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelSpringRabbitmqModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelSpringRabbitmqModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelSpringRabbitmqModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelSpringRabbitmqModuleInfo</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelSpringRedisModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelSpringRedisModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelSpringRedisModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelSpringRedisModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelSpringRedisModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelSpringRedisModuleInfo</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
@@ -712,6 +879,33 @@ that the options also apply in a native image.</div>
 <dd>
 <div class="block">An endpoint of the <code>micronaut-event</code> component.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html" class="type-name-link" title="class in io.micronaut.camel.httpclient">MicronautHttpComponent</a> - Class in <a href="io/micronaut/camel/httpclient/package-summary.html">io.micronaut.camel.httpclient</a></dt>
+<dd>
+<div class="block">The <code>micronaut-http</code> Camel component: a producer that sends the message as an HTTP request with the
+Micronaut HTTP client, so that requests to a service ID use Micronaut's service discovery and load
+balancing, the HTTP client configuration of the service (<code>micronaut.http.services.&lt;id&gt;.*</code>), client
+filters and tracing.</div>
+</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html#%3Cinit%3E(io.micronaut.http.client.HttpClientRegistry,io.micronaut.context.BeanProvider)" class="member-name-link">MicronautHttpComponent(HttpClientRegistry, BeanProvider)</a> - Constructor for class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html" title="class in io.micronaut.camel.httpclient">MicronautHttpComponent</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" class="type-name-link" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a> - Class in <a href="io/micronaut/camel/httpclient/package-summary.html">io.micronaut.camel.httpclient</a></dt>
+<dd>
+<div class="block">An endpoint of the <code>micronaut-http</code> component.</div>
+</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html" class="type-name-link" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpointConfigurer</a> - Class in <a href="io/micronaut/camel/httpclient/package-summary.html">io.micronaut.camel.httpclient</a></dt>
+<dd>
+<div class="block">Binds the options of a <code>micronaut-http</code> endpoint without reflection, so that they also apply in a native
+image, as the configurers that Camel generates for its own components bind theirs.</div>
+</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html#%3Cinit%3E()" class="member-name-link">MicronautHttpEndpointConfigurer()</a> - Constructor for class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpointConfigurer.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpOperationFailedException.html" class="type-name-link" title="class in io.micronaut.camel.httpclient">MicronautHttpOperationFailedException</a> - Exception Class in <a href="io/micronaut/camel/httpclient/package-summary.html">io.micronaut.camel.httpclient</a></dt>
+<dd>
+<div class="block">The exception of a <code>micronaut-http</code> request whose response has an error status, unless the endpoint
+sets <code>throwExceptionOnFailure=false</code>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpOperationFailedException.html#%3Cinit%3E(java.lang.String,int,java.lang.String,java.lang.String,java.util.Map)" class="member-name-link">MicronautHttpOperationFailedException(String, int, String, String, Map)</a> - Constructor for exception class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpOperationFailedException.html" title="class in io.micronaut.camel.httpclient">MicronautHttpOperationFailedException</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html" class="type-name-link" title="class in io.micronaut.camel.jpa">MicronautJpaTransactionStrategy</a> - Class in <a href="io/micronaut/camel/jpa/package-summary.html">io.micronaut.camel.jpa</a></dt>
 <dd>
 <div class="block">A <code>TransactionStrategy</code> of the Camel <code>jpa</code> component that runs its operations in Micronaut
@@ -740,6 +934,14 @@ with micronaut-jackson-databind.</div>
 <div class="block">The Camel <code>KafkaClientFactory</code> of a Kafka component that connects to the brokers of Micronaut
 Kafka.</div>
 </dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" class="type-name-link" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a> - Class in <a href="io/micronaut/camel/mcp/package-summary.html">io.micronaut.camel.mcp</a></dt>
+<dd>
+<div class="block">The Camel <code>McpServerEngine</code> that publishes the <code>ai-tool</code> routes selected by
+<code>camel.server.mcp-tags</code> as tools of the Micronaut MCP server, the role of camel-spring-boot's
+<code>SpringAiMcpServerEngine</code>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#%3Cinit%3E(io.micronaut.context.BeanContext,io.modelcontextprotocol.json.McpJsonMapper)" class="member-name-link">MicronautMcpServerEngine(BeanContext, McpJsonMapper)</a> - Constructor for class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/http/MicronautPlatformHttpConstants.html" class="type-name-link" title="class in io.micronaut.camel.http">MicronautPlatformHttpConstants</a> - Class in <a href="io/micronaut/camel/http/package-summary.html">io.micronaut.camel.http</a></dt>
 <dd>
 <div class="block">The headers that the Micronaut platform-http engine adds to the Camel message, in addition to the
@@ -773,6 +975,15 @@ Micronaut task scheduler.</div>
 </dd>
 <dt><a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html#%3Cinit%3E(io.micronaut.scheduling.TaskScheduler)" class="member-name-link">MicronautScheduledPollConsumerScheduler(TaskScheduler)</a> - Constructor for class io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" class="type-name-link" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a> - Class in <a href="io/micronaut/camel/security/package-summary.html">io.micronaut.camel.security</a></dt>
+<dd>
+<div class="block">A Camel <code>AuthorizationPolicy</code> that authorizes exchanges with the Micronaut Security
+<code>Authentication</code>, the role of camel-spring-security's <code>SpringSecurityAuthorizationPolicy</code>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#%3Cinit%3E(java.lang.String...)" class="member-name-link">MicronautSecurityAuthorizationPolicy(String...)</a> - Constructor for class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>
+<div class="block">A policy that requires one of the given roles, or only an authenticated user when there is none.</div>
+</dd>
 <dt><a href="io/micronaut/camel/transaction/MicronautTransactionErrorHandlerDefinition.html" class="type-name-link" title="class in io.micronaut.camel.transaction">MicronautTransactionErrorHandlerDefinition</a> - Class in <a href="io/micronaut/camel/transaction/package-summary.html">io.micronaut.camel.transaction</a></dt>
 <dd>
 <div class="block">The error handler of transacted routes that run in Micronaut transactions.</div>
@@ -828,13 +1039,49 @@ a native image.</div>
 </dl>
 <h2 class="title" id="I:O">O</h2>
 <dl class="index">
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" class="type-name-link" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a> - Class in <a href="io/micronaut/camel/objectstorage/package-summary.html">io.micronaut.camel.objectstorage</a></dt>
+<dd>
+<div class="block">The <code>object-storage</code> Camel component: a producer that uploads, retrieves, deletes, checks and lists
+objects with Micronaut Object Storage, so that the same route works with AWS S3, Azure Blob Storage,
+Google Cloud Storage, Oracle Cloud Object Storage or the local file system.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html#%3Cinit%3E(io.micronaut.context.BeanContext)" class="member-name-link">ObjectStorageComponent(BeanContext)</a> - Constructor for class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" class="type-name-link" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a> - Class in <a href="io/micronaut/camel/objectstorage/package-summary.html">io.micronaut.camel.objectstorage</a></dt>
+<dd>
+<div class="block">The headers of the <code>object-storage</code> component.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" class="type-name-link" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a> - Class in <a href="io/micronaut/camel/objectstorage/package-summary.html">io.micronaut.camel.objectstorage</a></dt>
+<dd>
+<div class="block">An endpoint of the <code>object-storage</code> component.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html" class="type-name-link" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpointConfigurer</a> - Class in <a href="io/micronaut/camel/objectstorage/package-summary.html">io.micronaut.camel.objectstorage</a></dt>
+<dd>
+<div class="block">Binds the options of an <code>object-storage</code> endpoint without reflection, so that they also apply in a native
+image, as the configurers that Camel generates for its own components bind theirs.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html#%3Cinit%3E()" class="member-name-link">ObjectStorageEndpointConfigurer()</a> - Constructor for class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpointConfigurer.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpointConfigurer</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" class="type-name-link" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a> - Enum Class in <a href="io/micronaut/camel/objectstorage/package-summary.html">io.micronaut.camel.objectstorage</a></dt>
+<dd>
+<div class="block">The operations of the <code>object-storage</code> component.</div>
+</dd>
 <dt><a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html#onInit(org.apache.camel.Consumer)" class="member-name-link">onInit(Consumer)</a> - Method in class io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#OPERATION" class="member-name-link">OPERATION</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
+<dd>
+<div class="block">The operation to perform, overriding the <code>operation</code> option of the endpoint.</div>
+</dd>
 <dt><a href="io/micronaut/camel/inject/CamelInject.html#owner()" class="member-name-link">owner()</a> - Element in annotation interface io.micronaut.camel.inject.<a href="io/micronaut/camel/inject/CamelInject.html" title="annotation interface in io.micronaut.camel.inject">CamelInject</a></dt>
 <dd>&nbsp;</dd>
 </dl>
 <h2 class="title" id="I:P">P</h2>
 <dl class="index">
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#parse(java.lang.String)" class="member-name-link">parse(String)</a> - Static method in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Parses an operation, ignoring case, with <code>put</code> for <a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#UPLOAD"><code>ObjectStorageOperation.UPLOAD</code></a> and <code>get</code> for
+<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#RETRIEVE"><code>ObjectStorageOperation.RETRIEVE</code></a>.</div>
+</dd>
 <dt><a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html#PREFIX" class="member-name-link">PREFIX</a> - Static variable in class io.micronaut.camel.jms.connection.<a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html" title="class in io.micronaut.camel.jms.connection">CamelJmsConfiguration</a></dt>
 <dd>
 <div class="block">The prefix of the properties.</div>
@@ -2785,12 +3032,25 @@ a native image.</div>
 <dd>
 <div class="block">Requires the Camel ZooKeeper Master component (<code>org.apache.camel:camel-zookeeper-master</code>) on the classpath, and not disabled with <code>camel.component.zookeeper-master.enabled=false</code> or, when that is not set, with <code>camel.component.enabled=false</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#RETRIEVE" class="member-name-link">RETRIEVE</a> - Enum constant in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Reads an object into the message body as a byte array, or as a stream with the <code>streaming</code> option, or
+<code>null</code> when there is no such object (also <code>get</code>).</div>
+</dd>
 </dl>
 <h2 class="title" id="I:S">S</h2>
 <dl class="index">
 <dt><a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html#scheduleTask(java.lang.Runnable)" class="member-name-link">scheduleTask(Runnable)</a> - Method in class io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventComponent.html#SCHEME" class="member-name-link">SCHEME</a> - Static variable in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventComponent.html" title="class in io.micronaut.camel.event">MicronautEventComponent</a></dt>
+<dd>
+<div class="block">The scheme of the component.</div>
+</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html#SCHEME" class="member-name-link">SCHEME</a> - Static variable in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpComponent.html" title="class in io.micronaut.camel.httpclient">MicronautHttpComponent</a></dt>
+<dd>
+<div class="block">The scheme of the component.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html#SCHEME" class="member-name-link">SCHEME</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a></dt>
 <dd>
 <div class="block">The scheme of the component.</div>
 </dd>
@@ -2807,6 +3067,8 @@ one named by <a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.ht
 factory of the type with that name, otherwise the only factory of the type, or the primary one
 when there are several.</div>
 </dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#setAllRolesRequired(boolean)" class="member-name-link">setAllRolesRequired(boolean)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#setBaseEndpointURIExchangeEventNotifier(boolean)" class="member-name-link">setBaseEndpointURIExchangeEventNotifier(boolean)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Sets <code>camel.metrics.base-endpoint-uri-exchange-event-notifier</code>.</div>
@@ -2816,6 +3078,8 @@ when there are several.</div>
 <div class="block">Not supported: configure binders with <code>micronaut.metrics.binders.*</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#setCamelContext(org.apache.camel.CamelContext)" class="member-name-link">setCamelContext(CamelContext)</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#setCamelContext(org.apache.camel.CamelContext)" class="member-name-link">setCamelContext(CamelContext)</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#setCamelContext(org.apache.camel.CamelContext)" class="member-name-link">setCamelContext(CamelContext)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>&nbsp;</dd>
@@ -2858,6 +3122,14 @@ activeMqArtemisConnectionFactory.</div>
 <dd>
 <div class="block">Sets <code>camel.metrics.enable-route-policy</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#setForwardCredentialHeaders(boolean)" class="member-name-link">setForwardCredentialHeaders(boolean)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#setHeaderFilterStrategy(org.apache.camel.spi.HeaderFilterStrategy)" class="member-name-link">setHeaderFilterStrategy(HeaderFilterStrategy)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#setHttpMethod(java.lang.String)" class="member-name-link">setHttpMethod(String)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#setKey(java.lang.String)" class="member-name-link">setKey(String)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#setLogMetricsOnShutdown(boolean)" class="member-name-link">setLogMetricsOnShutdown(boolean)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Sets <code>camel.metrics.log-metrics-on-shutdown</code>.</div>
@@ -2870,6 +3142,10 @@ activeMqArtemisConnectionFactory.</div>
 <dd>
 <div class="block">Sets <code>camel.metrics.naming-strategy</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#setOperation(java.lang.String)" class="member-name-link">setOperation(String)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#setOperations(io.micronaut.objectstorage.ObjectStorageOperations)" class="member-name-link">setOperations(ObjectStorageOperations)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#setPath(java.lang.String)" class="member-name-link">setPath(String)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Ignored: the metrics are exposed by the Micronaut <code>metrics</code> and <code>prometheus</code> endpoints.</div>
@@ -2879,6 +3155,12 @@ activeMqArtemisConnectionFactory.</div>
 <div class="block">Whether the JMS and Simple JMS components use the connection pool of Micronaut JMS, instead of the
 connection factory of the JMS client.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#setQuery(java.lang.String)" class="member-name-link">setQuery(String)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#setRoles(java.lang.String...)" class="member-name-link">setRoles(String...)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#setRoles(java.util.Collection)" class="member-name-link">setRoles(Collection)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#setRoutePolicyLevel(java.lang.String)" class="member-name-link">setRoutePolicyLevel(String)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Sets <code>camel.metrics.route-policy-level</code>.</div>
@@ -2887,10 +3169,14 @@ connection factory of the JMS client.</div>
 <dd>
 <div class="block">Sets <code>camel.metrics.skip-camel-info</code>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html#setStreaming(boolean)" class="member-name-link">setStreaming(boolean)</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageEndpoint.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html#setTextFormatVersion(java.lang.String)" class="member-name-link">setTextFormatVersion(String)</a> - Method in class io.micronaut.camel.micrometer.<a href="io/micronaut/camel/micrometer/MicronautCamelMetricsService.html" title="class in io.micronaut.camel.micrometer">MicronautCamelMetricsService</a></dt>
 <dd>
 <div class="block">Ignored: the metrics are exposed by the Micronaut <code>metrics</code> and <code>prometheus</code> endpoints.</div>
 </dd>
+<dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#setThrowExceptionOnFailure(boolean)" class="member-name-link">setThrowExceptionOnFailure(boolean)</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#setUnmarshalType(java.lang.Class)" class="member-name-link">setUnmarshalType(Class)</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#setUseList(boolean)" class="member-name-link">setUseList(boolean)</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
@@ -2912,6 +3198,10 @@ connection factory of the JMS client.</div>
 <dl class="index">
 <dt><a href="io/micronaut/camel/test/ShutdownTimeout.html#timeUnit()" class="member-name-link">timeUnit()</a> - Element in annotation interface io.micronaut.camel.test.<a href="io/micronaut/camel/test/ShutdownTimeout.html" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#toolAdded(org.apache.camel.component.mcp.server.McpServerTool)" class="member-name-link">toolAdded(McpServerTool)</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html#toolRemoved(java.lang.String)" class="member-name-link">toolRemoved(String)</a> - Method in class io.micronaut.camel.mcp.<a href="io/micronaut/camel/mcp/MicronautMcpServerEngine.html" title="class in io.micronaut.camel.mcp">MicronautMcpServerEngine</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html#toString()" class="member-name-link">toString()</a> - Method in class io.micronaut.camel.http.<a href="io/micronaut/camel/http/MicronautPlatformHttpConsumer.html" title="class in io.micronaut.camel.http">MicronautPlatformHttpConsumer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html#toString()" class="member-name-link">toString()</a> - Method in class io.micronaut.camel.jpa.<a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html" title="class in io.micronaut.camel.jpa">MicronautJpaTransactionStrategy</a></dt>
@@ -2925,6 +3215,11 @@ connection factory of the JMS client.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html#unscheduleTask()" class="member-name-link">unscheduleTask()</a> - Method in class io.micronaut.camel.scheduling.<a href="io/micronaut/camel/scheduling/MicronautScheduledPollConsumerScheduler.html" title="class in io.micronaut.camel.scheduling">MicronautScheduledPollConsumerScheduler</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#UPLOAD" class="member-name-link">UPLOAD</a> - Enum constant in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Stores the message body (also <code>put</code>); a file body, such as the body of the <code>file</code> consumer, is
+streamed from the disk.</div>
+</dd>
 <dt><a href="io/micronaut/camel/inject/CamelEndpoint.html#uri()" class="member-name-link">uri()</a> - Element in annotation interface io.micronaut.camel.inject.<a href="io/micronaut/camel/inject/CamelEndpoint.html" title="annotation interface in io.micronaut.camel.inject">CamelEndpoint</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/test/UseAdviceWith.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
@@ -2953,7 +3248,16 @@ connection factory of the JMS client.</div>
 <dd>
 <div class="block">Returns the enum constant of this class with the specified name.</div>
 </dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#valueOf(java.lang.String)" class="member-name-link">valueOf(String)</a> - Static method in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
+<dd>
+<div class="block">Returns the enum constant of this class with the specified name.</div>
+</dd>
 <dt><a href="io/micronaut/camel/annotation/CamelConfig.Kind.html#values()" class="member-name-link">values()</a> - Static method in enum class io.micronaut.camel.annotation.<a href="io/micronaut/camel/annotation/CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a></dt>
+<dd>
+<div class="block">Returns an array containing the constants of this enum class, in
+the order they are declared.</div>
+</dd>
+<dt><a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#values()" class="member-name-link">values()</a> - Static method in enum class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html" title="enum class in io.micronaut.camel.objectstorage">ObjectStorageOperation</a></dt>
 <dd>
 <div class="block">Returns an array containing the constants of this enum class, in
 the order they are declared.</div>
@@ -2971,10 +3275,12 @@ the order they are declared.</div>
 </dl>
 <h2 class="title" id="I:W">W</h2>
 <dl class="index">
+<dt><a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html#wrap(org.apache.camel.Route,org.apache.camel.Processor)" class="member-name-link">wrap(Route, Processor)</a> - Method in class io.micronaut.camel.security.<a href="io/micronaut/camel/security/MicronautSecurityAuthorizationPolicy.html" title="class in io.micronaut.camel.security">MicronautSecurityAuthorizationPolicy</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html#wrap(org.apache.camel.Route,org.apache.camel.Processor)" class="member-name-link">wrap(Route, Processor)</a> - Method in class io.micronaut.camel.transaction.<a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html" title="class in io.micronaut.camel.transaction">MicronautTransactionPolicy</a></dt>
 <dd>&nbsp;</dd>
 </dl>
-<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:J">J</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:O">O</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a></main>
+<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:J">J</a>&nbsp;<a href="#I:K">K</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:O">O</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a><span class="vertical-separator">|</span><a href="serialized-form.html">Serialized&nbsp;Form</a></main>
 </div>
 </body>
 </html>
