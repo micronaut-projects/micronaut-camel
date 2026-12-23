@@ -116,7 +116,10 @@ final class PlatformHttpPath {
         if (!root) {
             regex.append(Pattern.quote(normalized.substring(last)));
         }
-        regex.append(prefix ? (root ? "/.*" : "(?:/.*)?") : "");
+        if (prefix) {
+            // the root path serves every path below it, another path itself and the paths below it
+            regex.append(root ? "/.*" : "(?:/.*)?");
+        }
         regex.append('$');
         return new PlatformHttpPath(normalized, Pattern.compile(regex.toString()), List.copyOf(variables), prefix,
             List.copyOf(segments));
@@ -135,7 +138,9 @@ final class PlatformHttpPath {
         if (requestPath.isEmpty()) {
             return "/";
         }
-        return StringUtils.trimTrailingSlashExceptRoot(requestPath);
+        return requestPath.length() > 1 && requestPath.endsWith("/")
+            ? requestPath.substring(0, requestPath.length() - 1)
+            : requestPath;
     }
 
     /**
@@ -155,7 +160,7 @@ final class PlatformHttpPath {
         if (variables.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> values = new LinkedHashMap<>(variables.size());
+        Map<String, String> values = LinkedHashMap.newLinkedHashMap(variables.size());
         for (int i = 0; i < variables.size(); i++) {
             values.put(variables.get(i), decode(matcher.group(i + 1)));
         }
@@ -229,7 +234,7 @@ final class PlatformHttpPath {
         try {
             // a path segment keeps '+' as is, unlike a form value
             return URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed path parameter: " + segment);
         }
     }

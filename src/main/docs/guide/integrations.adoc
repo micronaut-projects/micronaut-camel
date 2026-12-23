@@ -19,6 +19,8 @@ Camel's polling consumers, such as the `file`, `ftp` and `sql` consumers, can ru
 
 `MicronautCacheIdempotentRepository` stores the keys of the idempotent consumer EIP, or of the `file` consumer's `idempotentRepository` option, in a Micronaut cache: Caffeine, Redis, Hazelcast, Infinispan or any other https://micronaut-projects.github.io/micronaut-cache/latest/guide/[Micronaut Cache] implementation.
 
+A Micronaut cache cannot remove a key only if it still has the value that was read, so the repository locks each key while it adds or removes it. The locks belong to one application: they protect the repositories that use the same cache in it. With a distributed cache that several applications share, such as Redis, Hazelcast or Infinispan, one application can remove a key that another has just added, such as when Camel rolls back an exchange while another instance processes the same message, and the message can then be processed twice. Where that matters, use an idempotent repository that the store itself makes atomic, such as the repositories of Camel's `camel-hazelcast` or `camel-infinispan` components.
+
 snippet::io.micronaut.camel.docs.integrations.ImportRepositories[tags="repository", indent=0, title="An idempotent repository on a cache", languages="java"]
 
 <1> The cache configured under `micronaut.caches.imports`.
@@ -39,9 +41,9 @@ snippet::io.micronaut.camel.docs.integrations.IntegrationRoutes[tags="routes", i
 
 Micronaut's distributed configuration loads secrets into the environment at startup, from AWS Secrets Manager and Parameter Store, Google Cloud Secret Manager, Azure Key Vault, Oracle Cloud Vault, HashiCorp Vault and Kubernetes. Camel's `{{...}}` placeholders resolve against the environment, so routes can use these secrets without Camel's own vault support.
 
-When the Micronaut Vault client is configured, with `vault.client.uri` and `vault.client.token`, and `camel-hashicorp-vault` is on the classpath, Camel's HashiCorp Vault support uses the same server, so `{{hashicorp:...}}` placeholders and the `hashicorp-vault` component work without `camel.vault.hashicorp.*` options. A `vault.client.uri` without a port uses port 443 for `https` and 80 for `http`. A `camel.vault.hashicorp.token` takes precedence over `vault.client.token`.
+When the Micronaut Vault client is configured, with `vault.client.uri` and `vault.client.token`, and `camel-hashicorp-vault` is on the classpath, Camel's global HashiCorp Vault options select the same server, so `{{hashicorp:...}}` placeholders, and the refresh of their secrets, work without `camel.vault.hashicorp.*` options. The `hashicorp-vault` component does not use these options: configure its endpoints with their own `host`, `port`, `scheme` and `token`. A `vault.client.uri` without a port uses port 443 for `https` and 80 for `http`. A `camel.vault.hashicorp.token` takes precedence over `vault.client.token`.
 
-When any of `camel.vault.hashicorp.host`, `port`, `scheme`, `cloud` or `namespace` is set, Camel uses a Vault server of its own and nothing is taken from the Micronaut Vault client configuration, so its token is never sent to another server: set `camel.vault.hashicorp.token` too.
+When any of `camel.vault.hashicorp.host`, `port`, `scheme`, `cloud` or `namespace` is set, Camel uses a Vault server of its own and nothing is taken from the Micronaut Vault client configuration, so its token is never sent to another server: set `camel.vault.hashicorp.token` too. The same holds for a server selected in code, such as by a `MainListener`, before Camel has read the token: Camel keeps that server, and gets the token of the Micronaut Vault client only while its options select the server of the client. Camel reads the token, then the server, when it starts the Vault client of the `{{hashicorp:...}}` placeholders, and keeps that client: changing the options afterwards does not reconnect it. Once Camel has the token of the Micronaut Vault client, the options can therefore no longer select another server: changing it fails with an `IllegalStateException`.
 
 === Security
 

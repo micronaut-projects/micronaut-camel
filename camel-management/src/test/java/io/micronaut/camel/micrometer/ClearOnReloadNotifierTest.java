@@ -94,6 +94,10 @@ class ClearOnReloadNotifierTest {
     }
 
     private static CamelContext context(MeterRegistry registry, String namingStrategy) throws Exception {
+        return context(registry, namingStrategy, "checkout", "billing");
+    }
+
+    private static CamelContext context(MeterRegistry registry, String namingStrategy, String... routeIds) throws Exception {
         CamelContext context = new DefaultCamelContext();
         context.getCamelContextExtension().setName("orders");
         MicronautCamelMetricsService metrics = new MicronautCamelMetricsService(() -> registry);
@@ -101,10 +105,26 @@ class ClearOnReloadNotifierTest {
         metrics.setEnableMessageHistory(true);
         metrics.setNamingStrategy(namingStrategy);
         context.addService(metrics);
-        context.addRoutes(routes("checkout"));
-        context.addRoutes(routes("billing"));
+        for (String routeId : routeIds) {
+            context.addRoutes(routes(routeId));
+        }
         context.start();
         return context;
+    }
+
+    @Test
+    void theMessageHistoryOfARouteIsClearedWhenAReloadRemovesTheOnlyRoute() throws Exception {
+        MeterRegistry registry = new SimpleMeterRegistry();
+        try (CamelContext context = context(registry, null, "checkout")) {
+            context.createProducerTemplate().sendBody("direct:checkout", "order");
+            assertEquals(1, messageHistories(registry, "checkout").size());
+
+            // the reload removes the route, and no route is left whose reload Camel would notify
+            context.getRouteController().stopRoute("checkout");
+            context.removeRoute("checkout");
+
+            assertTrue(messageHistories(registry, "checkout").isEmpty(), "the message history of the removed route is removed");
+        }
     }
 
     private static RouteBuilder routes(String routeId) {

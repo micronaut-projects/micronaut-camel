@@ -15,7 +15,7 @@
  */
 package io.micronaut.camel.sjms;
 
-import io.micronaut.camel.jms.JmsConnectionFactories;
+import io.micronaut.camel.jms.connection.JmsConnectionFactories;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelSjms;
 import io.micronaut.context.annotation.Requires;

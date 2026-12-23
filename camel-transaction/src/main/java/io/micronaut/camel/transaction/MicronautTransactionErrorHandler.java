@@ -59,12 +59,13 @@ import java.util.concurrent.ScheduledExecutorService;
  * @since 1.0.0
  */
 @Internal
+@SuppressWarnings("java:S110") // Camel's error handlers have this hierarchy
 final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicronautTransactionErrorHandler.class);
     private static final int MAX_DELEGATE_DEPTH = 5;
 
-    private final MicronautTransactionPolicy transactionPolicy;
+    private final MicronautTransactionPolicy<?> transactionPolicy;
     private final String transactionKey;
     private final LoggingLevel rollbackLoggingLevel;
     private final Set<Exchange> inflightTransactedExchanges = ConcurrentHashMap.newKeySet();
@@ -76,7 +77,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     @SuppressWarnings("java:S107") // mirrors the constructor of RedeliveryErrorHandler
     MicronautTransactionErrorHandler(CamelContext camelContext, Processor output, CamelLogger logger,
                                      @Nullable Processor redeliveryProcessor, RedeliveryPolicy redeliveryPolicy,
-                                     MicronautTransactionPolicy transactionPolicy, @Nullable Predicate retryWhile,
+                                     MicronautTransactionPolicy<?> transactionPolicy, @Nullable Predicate retryWhile,
                                      @Nullable ScheduledExecutorService executorService,
                                      LoggingLevel rollbackLoggingLevel, @Nullable Processor onExceptionOccurredProcessor) {
         super(camelContext, output, logger, redeliveryProcessor, redeliveryPolicy, null, null, false, false, false,
@@ -173,12 +174,12 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     }
 
     @Override
+    @SuppressWarnings("java:S1181") // an error must complete the exchange too, or the caller waits for it forever
     public boolean process(Exchange exchange, AsyncCallback callback) {
         // a transaction is bound to the thread, so the exchange is processed synchronously
         try {
             process(exchange);
         } catch (Throwable e) {
-            // an error must complete the exchange too, or the caller waits for it forever
             exchange.setException(e);
         } finally {
             callback.done(true);
@@ -222,6 +223,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         return "MicronautTransactionErrorHandler:" + transactionPolicy.getTransactionDefinition().getPropagationBehavior() + "[" + getOutput() + "]";
     }
 
+    @SuppressWarnings("java:S1181") // an error of the transaction manager fails the exchange, and must end the scope
     private void processInTransaction(Exchange exchange) {
         String redelivered = Boolean.toString(exchange.isExternalRedelivered());
         String ids = ExchangeHelper.logIds(exchange);

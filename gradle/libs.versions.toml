@@ -43,6 +43,7 @@ micronaut-aws = "5.1.1"
 micronaut-azure = "6.2.0"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
+stringtemplate = "4.3.4"
 
 # Managed versions appear in the BOM
 managed-camel = "4.22.1"
@@ -154,6 +155,9 @@ testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-rabbitmq = { module = "org.testcontainers:testcontainers-rabbitmq" }
 # Versions from the Testcontainers BOM of Micronaut Test
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+
+# Referenced by the ANTLR code generator in the Groovy JAR, for the native test suite
+stringtemplate = { module = "org.antlr:ST4", version.ref = "stringtemplate" }
 
 [bundles]
 

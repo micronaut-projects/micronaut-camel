@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 /**
- * Selects the JMS connection factory of Micronaut JMS for the Camel JMS component, and for the Simple JMS
- * and AMQP integrations.
+ * Gives the Camel JMS component the JMS connection factory of Micronaut JMS.
  *
  * @author Graeme Rocher
  * @since 1.0.0

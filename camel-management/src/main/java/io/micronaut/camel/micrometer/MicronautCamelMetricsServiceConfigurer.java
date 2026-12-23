@@ -64,7 +64,7 @@ public final class MicronautCamelMetricsServiceConfigurer extends PropertyConfig
     @Override
     public boolean configure(CamelContext camelContext, Object obj, String name, Object value, boolean ignoreCase) {
         MicronautCamelMetricsService target = (MicronautCamelMetricsService) obj;
-        switch (key(name)) {
+        switch (key(name, ignoreCase)) {
             case "baseendpointuriexchangeeventnotifier" ->
                 target.setBaseEndpointURIExchangeEventNotifier(property(camelContext, boolean.class, value));
             case "binders" -> target.setBinders(property(camelContext, String.class, value));
@@ -99,9 +99,9 @@ public final class MicronautCamelMetricsServiceConfigurer extends PropertyConfig
 
     @Override
     public @Nullable Class<?> getOptionType(String name, boolean ignoreCase) {
-        String key = key(name);
+        String key = key(name, ignoreCase);
         return OPTIONS.entrySet().stream()
-            .filter(option -> key(option.getKey()).equals(key))
+            .filter(option -> key(option.getKey(), true).equals(key))
             .map(Map.Entry::getValue)
             .findFirst()
             .orElse(null);
@@ -110,7 +110,7 @@ public final class MicronautCamelMetricsServiceConfigurer extends PropertyConfig
     @Override
     public @Nullable Object getOptionValue(Object obj, String name, boolean ignoreCase) {
         MicronautCamelMetricsService target = (MicronautCamelMetricsService) obj;
-        return switch (key(name)) {
+        return switch (key(name, ignoreCase)) {
             case "baseendpointuriexchangeeventnotifier" -> target.isBaseEndpointURIExchangeEventNotifier();
             case "binders" -> target.getBinders();
             case "clearonreload" -> target.isClearOnReload();
@@ -131,10 +131,23 @@ public final class MicronautCamelMetricsServiceConfigurer extends PropertyConfig
     }
 
     /**
-     * The option names are matched ignoring case and dashes, as Camel Main passes them either in camel case
-     * or in the kebab case of the configuration.
+     * @return The key of an option name: ignoring the case, the name without its dashes, as Camel Main passes the
+     * names either in camel case or in the kebab case of the configuration; otherwise only the exact name of an
+     * option, in camel case or as {@link #getAllOptions(Object)} lists it, has a key, and another name has none
      */
-    private static String key(String name) {
-        return name.replace("-", "").toLowerCase(Locale.ROOT);
+    private static String key(String name, boolean ignoreCase) {
+        if (ignoreCase) {
+            return name.replace("-", "").toLowerCase(Locale.ROOT);
+        }
+        for (String option : OPTIONS.keySet()) {
+            if (option.equals(name) || decapitalize(option).equals(name)) {
+                return option.toLowerCase(Locale.ROOT);
+            }
+        }
+        return "";
+    }
+
+    private static String decapitalize(String name) {
+        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
     }
 }

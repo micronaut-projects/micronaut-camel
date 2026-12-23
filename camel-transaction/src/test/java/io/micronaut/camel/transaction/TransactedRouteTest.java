@@ -528,13 +528,13 @@ class TransactedRouteTest {
 
             // a transaction manager whose rollback fails
             from("direct:failing-rollback")
-                .policy(new MicronautTransactionPolicy(new FailingRollbackTransactionOperations(transactionOperations)))
+                .policy(new MicronautTransactionPolicy<>(new FailingRollbackTransactionOperations(transactionOperations)))
                 .to("sql:insert into horses(name) values (:#${body})")
                 .markRollbackOnlyLast();
 
             // a transaction manager failing with an error
             from("direct:erroring")
-                .policy(new MicronautTransactionPolicy(new ErroringTransactionOperations()))
+                .policy(new MicronautTransactionPolicy<>(new ErroringTransactionOperations()))
                 .to("sql:insert into horses(name) values (:#${body})");
 
             from("direct:mandatory")

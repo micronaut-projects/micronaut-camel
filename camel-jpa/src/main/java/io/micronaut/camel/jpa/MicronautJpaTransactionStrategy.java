@@ -37,7 +37,12 @@ import java.util.Objects;
  * }</pre>
  *
  * <p>The entity managers of the component must be those of the Micronaut transactions, which the
- * {@code EntityManagerFactory} that Micronaut Camel gives the component returns.</p>
+ * {@code EntityManagerFactory} that Micronaut Camel gives the component returns. For the transaction
+ * manager of another data source, set the entity manager factory of that data source too:</p>
+ *
+ * <pre>{@code
+ * camel.component.jpa.entity-manager-factory=#orders
+ * }</pre>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -69,6 +74,7 @@ public final class MicronautJpaTransactionStrategy implements TransactionStrateg
     /**
      * @return The transaction operations
      */
+    @SuppressWarnings("java:S1452") // a strategy is for the transactions of any type of connection
     public TransactionOperations<?> getTransactionOperations() {
         return transactionOperations;
     }

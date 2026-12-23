@@ -47,7 +47,7 @@ final class CamelLivenessHealthIndicator extends AbstractCamelHealthIndicator {
     /**
      * The name of the indicator.
      */
-    static final String NAME = "camelLiveness";
+    static final String INDICATOR_NAME = "camelLiveness";
 
     /**
      * @param camelContext    The Camel context
@@ -59,7 +59,7 @@ final class CamelLivenessHealthIndicator extends AbstractCamelHealthIndicator {
 
     @Override
     String name() {
-        return NAME;
+        return INDICATOR_NAME;
     }
 
     @Override

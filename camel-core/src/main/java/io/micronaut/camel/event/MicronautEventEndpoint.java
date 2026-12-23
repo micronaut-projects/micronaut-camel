@@ -30,6 +30,8 @@ import org.apache.camel.support.DefaultEndpoint;
  */
 @UriEndpoint(scheme = MicronautEventComponent.SCHEME, title = "Micronaut Event", syntax = "micronaut-event:type",
     category = {Category.CORE})
+// DefaultEndpoint compares endpoints by their URI, which names the type of the events
+@SuppressWarnings("java:S2160")
 public class MicronautEventEndpoint extends DefaultEndpoint {
 
     private final Class<?> eventType;
