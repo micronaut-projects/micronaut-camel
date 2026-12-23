@@ -81,6 +81,18 @@ class CamelComponentOptionsTest {
         assertFalse(CamelComponentOptions.isSet(resolver, "kafka", "brokers"));
     }
 
+    @Test
+    void optionsOfAComponentDeclaredAsABeanAreSet() {
+        PropertyResolver resolver = resolver(Map.of(
+            "camel.beans.analytics", "#class:org.apache.camel.component.kafka.KafkaComponent",
+            "camel.beans.analytics.configuration.security-protocol", "PLAINTEXT",
+            "camel.beans.telemetry.configuration", "#bean:telemetryConfiguration"));
+        assertTrue(CamelComponentOptions.isSet(resolver, "analytics", "securityProtocol"));
+        assertFalse(CamelComponentOptions.isSet(resolver, "analytics", "brokers"));
+        assertFalse(CamelComponentOptions.isSet(resolver, "kafka", "securityProtocol"));
+        assertTrue(CamelComponentOptions.isSet(resolver, "telemetry", "brokerUrl"));
+    }
+
     private static PropertyResolver resolver(Map<String, Object> properties) {
         return new PropertySourcePropertyResolver(PropertySource.of(properties));
     }

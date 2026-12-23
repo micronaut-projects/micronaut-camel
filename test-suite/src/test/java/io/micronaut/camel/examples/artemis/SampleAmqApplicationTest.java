@@ -31,6 +31,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -54,6 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SampleAmqApplicationTest implements TestPropertyProvider {
 
     private final ArtemisContainer artemis = new ArtemisContainer("apache/activemq-artemis:latest");
+    private final Path input = createDirectory();
 
     @Inject
     ApplicationContext applicationContext;
@@ -65,7 +67,7 @@ class SampleAmqApplicationTest implements TestPropertyProvider {
     public Map<String, String> getProperties() {
         artemis.start();
         return Map.of(
-            "input", copyData().toString(),
+            "input", input.toString(),
             "micronaut.jms.activemq.artemis.connection-string", artemis.getBrokerUrl(),
             "micronaut.jms.activemq.artemis.username", artemis.getUser(),
             "micronaut.jms.activemq.artemis.password", artemis.getPassword()
@@ -81,19 +83,28 @@ class SampleAmqApplicationTest implements TestPropertyProvider {
     }
 
     @Test
-    void shouldProduceMessages() {
+    void shouldProduceMessages() throws IOException {
         NotifyBuilder notify = new NotifyBuilder(camelContext).from("jms:*").whenDone(1)
             .and().whenAnyDoneMatches(body().convertToString().contains("The APACHE Camel riders!"))
             .create();
+        // once the notifier is registered, so that it sees the message
+        sendData();
 
         assertTrue(notify.matches(30, TimeUnit.SECONDS));
     }
 
-    private static Path copyData() {
+    private void sendData() throws IOException {
+        Path data = createDirectory().resolve("readme.adoc");
         try (InputStream readme = SampleAmqApplicationTest.class.getResourceAsStream("/examples/artemis/data/readme.adoc")) {
-            Path input = Files.createTempDirectory("camel-artemis-example");
-            Files.copy(readme, input.resolve("readme.adoc"));
-            return input;
+            Files.copy(readme, data);
+        }
+        // the route polls the directory, so the file appears there complete
+        Files.move(data, input.resolve("readme.adoc"), StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static Path createDirectory() {
+        try {
+            return Files.createTempDirectory("camel-artemis-example");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
