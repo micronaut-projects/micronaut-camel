@@ -96,7 +96,7 @@ final class KafkaComponentCustomizer implements ComponentCustomizer {
             return;
         }
         String servers = bootstrapServers();
-        if (StringUtils.isEmpty(servers)) {
+        if (servers == null || servers.isEmpty()) {
             return;
         }
         configuration.setBrokers(servers);
@@ -149,7 +149,7 @@ final class KafkaComponentCustomizer implements ComponentCustomizer {
                 if (!options.isEmpty()) {
                     kafkaEndpoint.setKafkaClientFactory(factory.withEndpointOptions(options));
                 }
-            } catch (URISyntaxException e) {
+            } catch (URISyntaxException _) {
                 // Camel has parsed the options of the endpoint already
             }
         }

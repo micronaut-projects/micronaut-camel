@@ -23,6 +23,7 @@ import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.config.SaslConfigs;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -86,8 +87,8 @@ public final class MicronautKafkaClientFactory extends DefaultKafkaClientFactory
     private final Properties consumerDefaults;
 
     /**
-     * @param bootstrapServers The bootstrap servers of Micronaut Kafka
-     * @param clientProperties The client properties of Micronaut Kafka
+     * @param bootstrapServers       The bootstrap servers of Micronaut Kafka
+     * @param clientProperties       The client properties of Micronaut Kafka
      * @param setByCamel             The client properties whose Camel option is set
      * @param componentConfiguration The configuration of the component, whose additional properties and
      *                               authentication type are read when a client is created, once Camel has set them
@@ -231,7 +232,7 @@ public final class MicronautKafkaClientFactory extends DefaultKafkaClientFactory
             && !key.startsWith("topics");
     }
 
-    private static Set<String> servers(Object servers) {
+    private static Set<String> servers(@Nullable Object servers) {
         if (servers == null) {
             return Set.of();
         }
