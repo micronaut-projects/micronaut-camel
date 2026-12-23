@@ -44,17 +44,18 @@ public class MicronautCacheIdempotentRepository extends ServiceSupport implement
     /**
      * The locks of each cache, shared by the repositories of the same cache, and released with it.
      */
-    private static final Map<SyncCache<?>, Object[]> LOCKS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<SyncCache<?>, Object[]> STRIPES_BY_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
 
     private final SyncCache<?> cache;
-    private final Object[] locks;
+    // the locks of the keys, a key locking the stripe its hash selects
+    private final Object[] stripes;
 
     /**
      * @param cache The cache that stores the keys
      */
     public MicronautCacheIdempotentRepository(SyncCache<?> cache) {
         this.cache = cache;
-        this.locks = LOCKS.computeIfAbsent(cache, c -> newLocks());
+        this.stripes = STRIPES_BY_CACHE.computeIfAbsent(cache, c -> newStripes());
     }
 
     @Override
@@ -91,15 +92,15 @@ public class MicronautCacheIdempotentRepository extends ServiceSupport implement
         cache.invalidateAll();
     }
 
-    private static Object[] newLocks() {
-        Object[] locks = new Object[LOCK_STRIPES];
-        for (int i = 0; i < locks.length; i++) {
-            locks[i] = new Object();
+    private static Object[] newStripes() {
+        Object[] newStripes = new Object[LOCK_STRIPES];
+        for (int i = 0; i < newStripes.length; i++) {
+            newStripes[i] = new Object();
         }
-        return locks;
+        return newStripes;
     }
 
     private Object lock(String key) {
-        return locks[Math.floorMod(key.hashCode(), locks.length)];
+        return stripes[Math.floorMod(key.hashCode(), stripes.length)];
     }
 }

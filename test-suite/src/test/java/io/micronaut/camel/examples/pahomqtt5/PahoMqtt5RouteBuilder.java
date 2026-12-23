@@ -60,7 +60,7 @@ public class PahoMqtt5RouteBuilder extends RouteBuilder {
                 .log(INFO, "CONSUMER F - MESSAGE: ${body}");
 
         // the producer
-        from("timer://foo?fixedRate=true&period={{producer.period}}")
+        from("timer://foo?fixedRate=true&period={{producer.period}}&repeatCount={{producer.count}}")
                 .id("producer")
                 .process(exchange -> {
                     exchange.getIn().setBody(counter.getAndIncrement() + " - hello world");

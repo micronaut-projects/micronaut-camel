@@ -20,7 +20,9 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import jakarta.inject.Inject
 import org.apache.camel.FluentProducerTemplate
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 @MicronautTest
 class DocumentRoutesTest {
@@ -30,13 +32,17 @@ class DocumentRoutesTest {
 
     @Test
     fun documentsAreStoredAndRead() {
-        producer.to("direct:archive-document")
-            .withHeader(ObjectStorageConstants.KEY, "invoice-1.txt")
+        // a new key, as the storage keeps the documents of earlier runs
+        val key = "invoice-${UUID.randomUUID()}.txt"
+
+        val upload = producer.to("direct:archive-document")
+            .withHeader(ObjectStorageConstants.KEY, key)
             .withBody("Invoice 1")
             .send()
 
+        assertNull(upload.exception)
         assertEquals("Invoice 1", producer.to("direct:read-document")
-            .withHeader(ObjectStorageConstants.KEY, "invoice-1.txt")
+            .withHeader(ObjectStorageConstants.KEY, key)
             .request(String::class.java))
     }
 }

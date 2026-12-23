@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,6 +89,23 @@ class MicronautHttpEndpointConfigurerTest {
         assertTrue(endpoint.isLazyStartProducer());
         assertEquals("a=b", endpoint.getQuery());
         assertSame(strategy, endpoint.getHeaderFilterStrategy());
+    }
+
+    @Test
+    void aNameInAnotherCaseOnlyMatchesWhenTheCaseIsIgnored() {
+        var configurer = new MicronautHttpEndpointConfigurer();
+        MicronautHttpEndpoint endpoint = assertInstanceOf(MicronautHttpEndpoint.class,
+            camelContext.getEndpoint("micronaut-http:inventory/case?httpMethod=PUT"));
+
+        assertFalse(configurer.configure(camelContext, endpoint, "HTTPMETHOD", "DELETE", false));
+        assertEquals("PUT", endpoint.getHttpMethod());
+        assertNull(configurer.getOptionType("HTTPMETHOD", false));
+        assertNull(configurer.getOptionValue(endpoint, "HTTPMETHOD", false));
+
+        assertTrue(configurer.configure(camelContext, endpoint, "HTTPMETHOD", "DELETE", true));
+        assertEquals("DELETE", endpoint.getHttpMethod());
+        assertEquals(String.class, configurer.getOptionType("HTTPMETHOD", true));
+        assertEquals("DELETE", configurer.getOptionValue(endpoint, "HTTPMETHOD", true));
     }
 
     @Test

@@ -45,7 +45,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -133,8 +136,32 @@ class PlatformHttpProtocolTest {
     }
 
     @Test
+    void aTextBodyIsEncodedInTheCharsetOfTheResponse() {
+        // the request is in ISO-8859-1, the response the route sets in UTF-8
+        HttpResponse<byte[]> response = client().exchange(HttpRequest.POST("/charset-out", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain;charset=ISO-8859-1"), byte[].class);
+        assertEquals("text/plain;charset=UTF-8", response.header(HttpHeaders.CONTENT_TYPE));
+        assertArrayEquals("caf\u00e9".getBytes(StandardCharsets.UTF_8), response.body());
+    }
+
+    @Test
     void anyTypeInProducesAcceptsEveryType() {
         assertEquals("any", client().retrieve(HttpRequest.GET("/json-or-any").accept(MediaType.TEXT_XML_TYPE)));
+        // but a request may refuse every type
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/json-or-any").header(HttpHeaders.ACCEPT, "*/*;q=0")));
+    }
+
+    @Test
+    void onlyTheFirstRangesOfALongAcceptHeaderAreCheckedAgainstAProducedRange() {
+        // the route produces */*;charset=UTF-8: each type is wanted, but not in UTF-8
+        String refused = IntStream.range(0, 16)
+            .mapToObj(i -> "x/t" + i + ", x/t" + i + ";charset=utf-8;q=0")
+            .collect(Collectors.joining(", "));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, refused.substring(refused.indexOf("x/t1,")) + ", text/plain")));
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, refused + ", text/plain")));
     }
 
     @Test
@@ -155,6 +182,78 @@ class PlatformHttpProtocolTest {
             HttpRequest.GET("/json-out").header(HttpHeaders.ACCEPT, "application/*;q=0, application/json")));
         assertEquals("{}", client().retrieve(
             HttpRequest.GET("/json-out").header(HttpHeaders.ACCEPT, "*/*;q=0, application/*")));
+    }
+
+    @Test
+    void theParametersOfARangeMustMatchTheProducedType() {
+        // the route produces text/plain;format=fixed
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=flowed")));
+        // the format of text/plain is case-insensitive (RFC 3676, section 4)
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;format=FIXED")));
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain")));
+        // a range with the parameters is more specific than the type without them
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain;q=0, text/plain;format=fixed")));
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/plain, text/plain;format=fixed;q=0")));
+        // at each level of a range, whatever the order of the header
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/*, text/*;format=fixed;q=0")));
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/*;format=fixed;q=0, text/*")));
+        assertEquals("fixed", client().retrieve(
+            HttpRequest.GET("/fixed").header(HttpHeaders.ACCEPT, "text/*;q=0, text/*;format=fixed")));
+    }
+
+    @Test
+    void aRouteThatProducesARangeKeepsTheParametersItDeclares() {
+        // the route produces text/*;charset=UTF-8
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/plain;charset=ISO-8859-1")));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/plain;charset=utf-8")));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "text/html;level=1")));
+        // every type the route produces is text
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-text").header(HttpHeaders.ACCEPT, "*/*, text/*;q=0")));
+    }
+
+    @Test
+    void anyTypeWithParametersStillRestrictsThem() {
+        // the route produces */*;charset=UTF-8
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/plain;charset=ISO-8859-1")));
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/plain")));
+        // refusing one type leaves the others the route can produce
+        assertEquals("utf8", client().retrieve(
+            HttpRequest.GET("/utf8-any").header(HttpHeaders.ACCEPT, "text/*, application/json;q=0")));
+    }
+
+    @Test
+    void theParametersARouteConsumesMustBeThoseOfTheContent() {
+        // the route consumes text/plain;format=fixed
+        assertStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE, () -> client().retrieve(HttpRequest.POST("/fixed-in", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain;format=flowed")));
+        assertStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE, () -> client().retrieve(HttpRequest.POST("/fixed-in", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain")));
+        assertEquals("in", client().retrieve(HttpRequest.POST("/fixed-in", "x")
+            .header(HttpHeaders.CONTENT_TYPE, "text/plain;format=Fixed;charset=UTF-8")));
+    }
+
+    @Test
+    void parameterValuesAreComparedAsTheirParameterDefines() {
+        // the route produces multipart/mixed;boundary=PartA: a boundary is case-sensitive, quoted or not
+        assertStatus(HttpStatus.NOT_ACCEPTABLE, () -> client().retrieve(
+            HttpRequest.GET("/parts").header(HttpHeaders.ACCEPT, "multipart/mixed;boundary=parta")));
+        assertEquals("parts", client().retrieve(
+            HttpRequest.GET("/parts").header(HttpHeaders.ACCEPT, "multipart/mixed;boundary=PartA")));
+        assertEquals("parts", client().retrieve(
+            HttpRequest.GET("/parts").header(HttpHeaders.ACCEPT, "multipart/mixed;boundary=\"PartA\"")));
     }
 
     @Test
@@ -261,8 +360,27 @@ class PlatformHttpProtocolTest {
             from("platform-http:/json-in?httpMethodRestrict=POST&consumes=application/json")
                 .setBody(constant("ok"));
 
+            from("platform-http:/charset-out?httpMethodRestrict=POST")
+                .setHeader(Exchange.CONTENT_TYPE, constant("text/plain;charset=UTF-8"))
+                .setBody(constant("caf\u00e9"));
+
             from("platform-http:/json-or-any?produces=application/json,*/*")
                 .setBody(constant("any"));
+
+            from("platform-http:/fixed?produces=text/plain;format=fixed")
+                .setBody(constant("fixed"));
+
+            from("platform-http:/utf8-text?produces=text/*;charset=UTF-8")
+                .setBody(constant("utf8"));
+
+            from("platform-http:/utf8-any?produces=*/*;charset=UTF-8")
+                .setBody(constant("utf8"));
+
+            from("platform-http:/fixed-in?httpMethodRestrict=POST&consumes=text/plain;format=fixed")
+                .setBody(constant("in"));
+
+            from("platform-http:/parts?produces=multipart/mixed;boundary=PartA")
+                .setBody(constant("parts"));
 
             from("platform-http:/json-out?produces=application/json")
                 .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))

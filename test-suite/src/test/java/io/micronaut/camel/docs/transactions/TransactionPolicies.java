@@ -30,11 +30,11 @@ public class TransactionPolicies {
 
     @Singleton
     @Named("readOnly") // <1>
-    MicronautTransactionPolicy readOnly(TransactionOperations<?> transactionOperations) {
+    MicronautTransactionPolicy<?> readOnly(TransactionOperations<?> transactionOperations) {
         DefaultTransactionDefinition definition = new DefaultTransactionDefinition();
         definition.setReadOnly(true);
         definition.setTimeout(Duration.ofSeconds(5));
-        return new MicronautTransactionPolicy(transactionOperations, definition); // <2>
+        return new MicronautTransactionPolicy<>(transactionOperations, definition); // <2>
     }
 }
 // end::policy[]

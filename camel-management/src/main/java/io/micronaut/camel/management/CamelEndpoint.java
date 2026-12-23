@@ -191,13 +191,12 @@ final class CamelEndpoint {
         info.put("name", camelContext.getName());
         info.put("version", camelContext.getVersion());
         info.put("status", camelContext.getStatus().name());
-        if (camelContext.getUptime() != null) {
-            info.put("uptime", CamelContextHelper.getUptime(camelContext));
-            info.put("uptimeMillis", CamelContextHelper.getUptimeMillis(camelContext));
-        }
+        info.put("uptime", CamelContextHelper.getUptime(camelContext));
+        info.put("uptimeMillis", CamelContextHelper.getUptimeMillis(camelContext));
         return info;
     }
 
+    @SuppressWarnings("java:S2583") // Camel declares the status not null, but a route removed meanwhile has none
     private Map<String, Object> routeInfo(Route route) {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("id", route.getId());
@@ -245,6 +244,7 @@ final class CamelEndpoint {
         return managed != null ? managed.getManagedRoute(routeId) : null;
     }
 
+    @SuppressWarnings("java:S2583") // Camel declares the agent not null, but has none without camel-management
     private @Nullable ManagedCamelContext managedCamelContext() {
         if (camelContext.getManagementStrategy().getManagementAgent() == null) {
             // camel-management is not on the classpath, or JMX is disabled

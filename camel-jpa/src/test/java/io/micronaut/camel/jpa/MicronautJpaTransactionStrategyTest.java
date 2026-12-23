@@ -90,7 +90,7 @@ class MicronautJpaTransactionStrategyTest {
         JpaComponent component = camelContext.getComponent("jpa", JpaComponent.class);
 
         assertInstanceOf(MicronautJpaTransactionStrategy.class, component.getTransactionStrategy());
-        assertTrue(TransactionAwareEntityManagerFactory.isTransactionAware(component.getEntityManagerFactory()));
+        assertInstanceOf(TransactionAwareEntityManagerFactory.class, component.getEntityManagerFactory());
     }
 
     @Test

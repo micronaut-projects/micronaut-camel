@@ -33,9 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.annotation.Annotation;
-import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -62,6 +60,7 @@ final class CamelTestAnnotations extends MainListenerSupport {
 
     private static final Logger LOG = LoggerFactory.getLogger(CamelTestAnnotations.class);
     private static final String ALL_ENDPOINTS = "*";
+    private static final String TIME_UNIT = "timeUnit";
     private static final int DEFAULT_SHUTDOWN_TIMEOUT_SECONDS = 10;
     private static final String SHUTDOWN_TIMEOUT = "camel.main.shutdown-timeout";
     private static final String SHUTDOWN_TIMEOUT_CAMEL_CASE = "camel.main.shutdownTimeout";
@@ -157,7 +156,7 @@ final class CamelTestAnnotations extends MainListenerSupport {
             return;
         }
         int timeout = shutdownTimeout != null ? shutdownTimeout.intValue().orElse(DEFAULT_SHUTDOWN_TIMEOUT_SECONDS) : DEFAULT_SHUTDOWN_TIMEOUT_SECONDS;
-        TimeUnit unit = shutdownTimeout != null ? shutdownTimeout.enumValue("timeUnit", TimeUnit.class).orElse(TimeUnit.SECONDS) : TimeUnit.SECONDS;
+        TimeUnit unit = shutdownTimeout != null ? shutdownTimeout.enumValue(TIME_UNIT, TimeUnit.class).orElse(TimeUnit.SECONDS) : TimeUnit.SECONDS;
         camelContext.getShutdownStrategy().setTimeout(timeout);
         camelContext.getShutdownStrategy().setTimeUnit(unit);
     }
@@ -176,7 +175,7 @@ final class CamelTestAnnotations extends MainListenerSupport {
     /**
      * Reads an annotation of the test from its annotation metadata, rather than synthesizing it, since a
      * synthesized annotation is a proxy, which a native image only has if it is registered. A test class
-     * without a bean definition has no annotation metadata, so its annotation is then read by reflection.
+     * without a bean definition has no annotation metadata, so its annotation is then read from the class.
      * The members that are not set may be missing, so their defaults are applied by the callers.
      *
      * @param type The annotation type
@@ -189,22 +188,26 @@ final class CamelTestAnnotations extends MainListenerSupport {
             return value;
         }
         A annotation = testClass.getAnnotation(type);
-        return annotation != null ? reflected(type, annotation) : null;
+        return annotation != null ? AnnotationValue.builder(type).members(members(annotation)).build() : null;
     }
 
-    private static <A extends Annotation> AnnotationValue<A> reflected(Class<A> type, A annotation) {
-        Map<CharSequence, Object> members = new HashMap<>();
-        for (Method member : type.getDeclaredMethods()) {
-            try {
-                Object value = member.invoke(annotation);
-                // class members are read by name, as from annotation metadata
-                members.put(member.getName(), value instanceof Class<?>[] classes
-                    ? Arrays.stream(classes).map(Class::getName).toArray(String[]::new)
-                    : value);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("Cannot read " + member + " of " + annotation, e);
-            }
-        }
-        return AnnotationValue.builder(type).members(members).build();
+    /**
+     * Reads the members with their accessors, so that a native image needs no reflection on their methods.
+     *
+     * @param annotation One of the Camel test annotations
+     * @return Its members, with classes and enum constants by name, as in annotation metadata
+     */
+    private static Map<CharSequence, Object> members(Annotation annotation) {
+        return switch (annotation) {
+            case MockEndpoints mock -> Map.of(AnnotationMetadata.VALUE_MEMBER, mock.value());
+            case MockEndpointsAndSkip mock -> Map.of(AnnotationMetadata.VALUE_MEMBER, mock.value());
+            case ExcludeRoutes exclude -> Map.of(AnnotationMetadata.VALUE_MEMBER,
+                Arrays.stream(exclude.value()).map(Class::getName).toArray(String[]::new));
+            case AutoStartupExclude exclude -> Map.of(AnnotationMetadata.VALUE_MEMBER, exclude.value());
+            case UseAdviceWith advice -> Map.of(AnnotationMetadata.VALUE_MEMBER, advice.value());
+            case ShutdownTimeout timeout -> Map.of(AnnotationMetadata.VALUE_MEMBER, timeout.value(),
+                TIME_UNIT, timeout.timeUnit().name());
+            default -> throw new IllegalArgumentException("Not a Camel test annotation: " + annotation);
+        };
     }
 }

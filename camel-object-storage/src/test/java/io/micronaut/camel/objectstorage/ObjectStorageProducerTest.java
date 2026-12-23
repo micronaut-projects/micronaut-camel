@@ -144,7 +144,7 @@ class ObjectStorageProducerTest {
 
             assertNull(exchange.getException());
             assertEquals(Optional.of(64L * 1024), recording.contentSize);
-            assertFalse(recording.streamType.isAssignableFrom(ByteArrayInputStream.class), "streamed from " + recording.streamType);
+            assertFalse(ByteArrayInputStream.class.isAssignableFrom(recording.streamType), "streamed from " + recording.streamType);
             assertEquals(64 * 1024, recording.uploaded.length);
         }
     }

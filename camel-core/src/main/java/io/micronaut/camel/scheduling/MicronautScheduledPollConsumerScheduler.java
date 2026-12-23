@@ -56,9 +56,10 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
 
     private final TaskScheduler taskScheduler;
     private @Nullable CamelContext camelContext;
-    private volatile @Nullable Consumer consumer;
-    private volatile @Nullable Runnable task;
-    private volatile @Nullable ScheduledFuture<?> future;
+    // the consumer, the task and its schedule are guarded by this scheduler
+    private @Nullable Consumer consumer;
+    private @Nullable Runnable task;
+    private @Nullable ScheduledFuture<?> future;
     private volatile @Nullable String cron;
     private volatile @Nullable String zoneId;
 
@@ -98,12 +99,12 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
     }
 
     @Override
-    public void onInit(Consumer consumer) {
+    public synchronized void onInit(Consumer consumer) {
         this.consumer = consumer;
     }
 
     @Override
-    public void scheduleTask(Runnable task) {
+    public synchronized void scheduleTask(Runnable task) {
         this.task = task;
     }
 
@@ -131,19 +132,30 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
             // Camel URIs use + for the spaces of a cron expression
             future = taskScheduler.schedule(expression.replace('+', ' '), zone == null || zone.isBlank() ? null : zone.trim(), command);
         } else if (consumer instanceof ScheduledPollConsumer polling) {
-            TimeUnit unit = polling.getTimeUnit() != null ? polling.getTimeUnit() : TimeUnit.MILLISECONDS;
-            Duration initialDelay = polling.getInitialDelay() < 0
-                ? DEFAULT_INITIAL_DELAY
-                : toMillis(polling.getInitialDelay(), unit);
-            Duration delay = polling.getDelay() <= 0
-                ? DEFAULT_DELAY
-                : toMillis(polling.getDelay(), unit);
-            future = polling.isUseFixedDelay()
-                ? taskScheduler.scheduleWithFixedDelay(initialDelay, delay, command)
-                : taskScheduler.scheduleAtFixedRate(initialDelay, delay, command);
+            future = scheduleWithDelays(polling, command);
         } else {
             throw new IllegalStateException("Set scheduler.cron to schedule " + consumer + " with the Micronaut scheduler");
         }
+    }
+
+    /**
+     * Schedules the task with the initial delay and the delay of the consumer, or Camel's defaults.
+     *
+     * @param polling The consumer
+     * @param command The task
+     * @return The schedule
+     */
+    private ScheduledFuture<?> scheduleWithDelays(ScheduledPollConsumer polling, Runnable command) {
+        TimeUnit unit = polling.getTimeUnit() != null ? polling.getTimeUnit() : TimeUnit.MILLISECONDS;
+        Duration initialDelay = polling.getInitialDelay() < 0
+            ? DEFAULT_INITIAL_DELAY
+            : toMillis(polling.getInitialDelay(), unit);
+        Duration delay = polling.getDelay() <= 0
+            ? DEFAULT_DELAY
+            : toMillis(polling.getDelay(), unit);
+        return polling.isUseFixedDelay()
+            ? taskScheduler.scheduleWithFixedDelay(initialDelay, delay, command)
+            : taskScheduler.scheduleAtFixedRate(initialDelay, delay, command);
     }
 
     /**
@@ -163,7 +175,7 @@ public class MicronautScheduledPollConsumerScheduler extends ServiceSupport impl
     }
 
     @Override
-    public boolean isSchedulerStarted() {
+    public synchronized boolean isSchedulerStarted() {
         return future != null;
     }
 

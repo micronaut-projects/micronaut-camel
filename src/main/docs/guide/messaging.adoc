@@ -95,18 +95,11 @@ micronaut:
 
 Micronaut JMS registers two `ConnectionFactory` beans per broker, the factory of the JMS client and a connection pool that decorates it, so Camel cannot autowire one. Micronaut Camel gives the `jms` and `sjms` components the factory of the JMS client: Spring JMS, on which the `jms` component is built, manages connections and sessions itself.
 
-[cols="1,2"]
-|===
-|Property |Effect
+These properties change which connection factory the components are given:
 
-|`micronaut.camel.jms.connection-factory`
-|The name of the connection factory to use when there are several brokers, such as `activeMqArtemisConnectionFactory`; for the `amqp` component, the name of the Qpid JMS connection factory to use when there are several
+include::{includedir}configurationProperties/io.micronaut.camel.jms.connection.CamelJmsConfiguration.adoc[]
 
-|`micronaut.camel.jms.pooled`
-|`true` to use the connection pool of Micronaut JMS instead
-|===
-
-The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. `micronaut-camel-sjms` and `micronaut-camel-amqp` depend on `micronaut-camel-jms`, which selects the connection factory for all three, so the `micronaut.camel.jms.*` properties apply to them too. The `amqp` component needs an AMQP 1.0 connection factory, so it is given a Qpid JMS `JmsConnectionFactory` bean of the application: the one named by `micronaut.camel.jms.connection-factory`, if there is one with that name, otherwise the only one, or the primary one among several, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
+The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. The three integrations select the connection factory the same way, so the `micronaut.camel.jms.*` properties apply to `micronaut-camel-sjms` and `micronaut-camel-amqp` too. `micronaut-camel-sjms` does not depend on camel-jms or Spring JMS. The `amqp` component needs an AMQP 1.0 connection factory, so it is given a Qpid JMS `JmsConnectionFactory` bean of the application: the one named by `micronaut.camel.jms.connection-factory`, if there is one with that name, otherwise the only one, or the primary one among several, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
 
 === RabbitMQ
 
@@ -129,11 +122,11 @@ For each connection of Micronaut RabbitMQ, Micronaut Camel creates a Spring AMQP
 
 === NATS
 
-With `micronaut-camel-nats` and Micronaut NATS, the `nats` component uses the NATS connection of Micronaut NATS (the `default` connection when there are several), unless `camel.component.nats.connection` or `camel.component.nats.servers` is set. Endpoints then use that connection even when they set `servers`; give such an endpoint its own `connection` instead.
+With `micronaut-camel-nats` and Micronaut NATS, the `nats` component uses the NATS connection of Micronaut NATS (the `default` connection when there are several), unless `camel.component.nats.connection` or `camel.component.nats.servers` is set. Endpoints then use that connection, except an endpoint that sets `servers` without a `connection`, which connects to its servers.
 
 === MQTT
 
-With `micronaut-camel-paho-mqtt5`, the `paho-mqtt5` component connects to the server configured for Micronaut MQTT, whether or not Micronaut MQTT itself is used: when `mqtt.client.server-uri` is set, it sets `brokerUrl`. Then, as they belong to that server, `mqtt.client.user-name` and `mqtt.client.password` set `userName` and `password`, and with the Paho client of Micronaut MQTT (`micronaut-mqttv5` or `micronaut-mqttv3`) its SSL settings set `socketFactory` (created from `+mqtt.client.ssl.*+` by `micronaut-mqtt-ssl`), `sslClientProps` and `sslHostnameVerifier`. The client id is not shared, as an MQTT server accepts one connection per client id, so each endpoint keeps its own `clientId`.
+With `micronaut-camel-paho-mqtt5`, the `paho-mqtt5` component connects to the server configured for Micronaut MQTT, whether or not Micronaut MQTT itself is used: when `mqtt.client.server-uri` is set, it sets `brokerUrl`. Then, as they belong to that server, `mqtt.client.user-name` and `mqtt.client.password` set `userName` and `password`, and with the Paho client of Micronaut MQTT (`micronaut-mqttv5` or `micronaut-mqttv3`) its SSL settings set `socketFactory` (created from `+mqtt.client.ssl.*+` by `micronaut-mqtt-ssl`), `sslClientProps` and `sslHostnameVerifier`. Each endpoint gets its own copy of the `sslClientProps`, so the entries that an endpoint sets, as `+sslClientProps[<key>]+`, are its own. The client id is not shared, as an MQTT server accepts one connection per client id, so each endpoint keeps its own `clientId`.
 
 A component that connects elsewhere is left unchanged: one with a `brokerUrl` other than Camel's default, `serverURIs` or a `client`, whether set with `+camel.component.<name>.*+`, on a second component declared with `+camel.beans.*+` or in code. An endpoint that sets its own `brokerUrl`, `serverURIs` or `client` does not inherit the credentials and SSL settings of Micronaut's server from the component.
 

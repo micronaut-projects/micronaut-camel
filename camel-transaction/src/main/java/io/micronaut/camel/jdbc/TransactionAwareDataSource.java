@@ -22,14 +22,12 @@ import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import org.jspecify.annotations.Nullable;
 
 import javax.sql.DataSource;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * A {@link DataSource} for Camel that returns the connection of the current Micronaut transaction
@@ -45,23 +43,27 @@ import java.util.function.Supplier;
 final class TransactionAwareDataSource extends DelegatingDataSource {
 
     private final Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier;
-    private volatile @Nullable ConnectionOperations<Connection> connectionOperations;
+    private final UnaryOperator<Connection> handles;
+    private final AtomicReference<@Nullable ConnectionOperations<Connection>> connectionOperations = new AtomicReference<>();
 
     /**
      * @param targetDataSource             The data source that opens new connections
      * @param connectionOperationsSupplier Finds the connection operations of the data source
+     * @param handles                      Creates a {@link CurrentConnection} for the current connection
      */
     TransactionAwareDataSource(DataSource targetDataSource,
-                               Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier) {
+                               Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier,
+                               UnaryOperator<Connection> handles) {
         super(targetDataSource);
         this.connectionOperationsSupplier = connectionOperationsSupplier;
+        this.handles = handles;
     }
 
     @Override
     public Connection getConnection() throws SQLException {
         Optional<ConnectionStatus<Connection>> status = connectionOperations().flatMap(ConnectionOperations::findConnectionStatus);
         if (status.isPresent()) {
-            return currentConnection(status.get().getConnection());
+            return handles.apply(status.get().getConnection());
         }
         return getTargetDataSource().getConnection();
     }
@@ -73,10 +75,10 @@ final class TransactionAwareDataSource extends DelegatingDataSource {
      * @return The connection operations of the data source, if any
      */
     private Optional<ConnectionOperations<Connection>> connectionOperations() {
-        ConnectionOperations<Connection> operations = connectionOperations;
+        ConnectionOperations<Connection> operations = connectionOperations.get();
         if (operations == null) {
             operations = connectionOperationsSupplier.get().orElse(null);
-            connectionOperations = operations;
+            connectionOperations.set(operations);
         }
         return Optional.ofNullable(operations);
     }
@@ -84,71 +86,5 @@ final class TransactionAwareDataSource extends DelegatingDataSource {
     @Override
     public String toString() {
         return "TransactionAwareDataSource[" + getTargetDataSource() + "]";
-    }
-
-    private static Connection currentConnection(Connection connection) {
-        return (Connection) Proxy.newProxyInstance(
-            TransactionAwareDataSource.class.getClassLoader(),
-            new Class<?>[] {Connection.class},
-            new CurrentConnectionHandler(connection)
-        );
-    }
-
-    /**
-     * Delegates to the current connection, except for {@link Connection#close()}, which only closes
-     * this handle, and for unwrapping to {@link Connection}, which returns the handle rather than
-     * the connection of the transaction.
-     */
-    private static final class CurrentConnectionHandler implements InvocationHandler {
-
-        private final Connection connection;
-        private volatile boolean closed;
-
-        /**
-         * @param connection The connection of the current transaction or connection
-         */
-        CurrentConnectionHandler(Connection connection) {
-            this.connection = connection;
-        }
-
-        @Override
-        public @Nullable Object invoke(Object proxy, Method method, @Nullable Object @Nullable [] args) throws Throwable {
-            switch (method.getName()) {
-                case "close":
-                    closed = true;
-                    return null;
-                case "isClosed":
-                    return closed || connection.isClosed();
-                case "equals":
-                    return args != null && proxy == args[0];
-                case "hashCode":
-                    return System.identityHashCode(proxy);
-                case "toString":
-                    return "Current connection [" + connection + "]";
-                case "unwrap":
-                    if (args != null && args[0] instanceof Class<?> type && type.isInstance(proxy)) {
-                        return proxy;
-                    }
-                    return invokeOnConnection(method, args);
-                case "isWrapperFor":
-                    if (args != null && args[0] instanceof Class<?> type && type.isInstance(proxy)) {
-                        return true;
-                    }
-                    return invokeOnConnection(method, args);
-                default:
-                    return invokeOnConnection(method, args);
-            }
-        }
-
-        private @Nullable Object invokeOnConnection(Method method, @Nullable Object @Nullable [] args) throws Throwable {
-            if (closed) {
-                throw new SQLException("Connection handle already closed");
-            }
-            try {
-                return method.invoke(connection, args);
-            } catch (InvocationTargetException e) {
-                throw e.getCause();
-            }
-        }
     }
 }

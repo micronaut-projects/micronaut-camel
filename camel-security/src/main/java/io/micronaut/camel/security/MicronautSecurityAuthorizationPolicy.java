@@ -36,6 +36,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A Camel {@link AuthorizationPolicy} that authorizes exchanges with the Micronaut Security
@@ -71,7 +72,7 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
     private static final int UNAUTHORIZED = 401;
     private static final int FORBIDDEN = 403;
 
-    private volatile Set<String> roles = Set.of();
+    private final AtomicReference<Set<String>> roles = new AtomicReference<>(Set.of());
     private volatile boolean allRolesRequired;
 
     /**
@@ -87,7 +88,7 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      * @return The roles, one of which the user must have, or all of them with {@link #isAllRolesRequired()}
      */
     public Set<String> getRoles() {
-        return roles;
+        return roles.get();
     }
 
     /**
@@ -110,7 +111,7 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
             }
         }
         // replaced at once, as routes may authorize exchanges concurrently
-        this.roles = Collections.unmodifiableSet(parsed);
+        this.roles.set(Collections.unmodifiableSet(parsed));
     }
 
     /**
@@ -151,7 +152,7 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
         }
         if (!isAuthorized(authentication.get())) {
             exchange.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, FORBIDDEN);
-            throw new CamelAuthorizationException("User " + authentication.get().getName() + " does not have the required roles " + roles, exchange);
+            throw new CamelAuthorizationException("User " + authentication.get().getName() + " does not have the required roles " + roles.get(), exchange);
         }
     }
 
@@ -160,7 +161,7 @@ public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy
      * @return Whether the authentication has the required roles
      */
     protected boolean isAuthorized(Authentication authentication) {
-        Set<String> required = roles;
+        Set<String> required = roles.get();
         if (required.isEmpty()) {
             return true;
         }

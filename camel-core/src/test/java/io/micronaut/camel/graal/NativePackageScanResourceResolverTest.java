@@ -94,6 +94,17 @@ class NativePackageScanResourceResolverTest {
     }
 
     @Test
+    void keepsTheResourcesThatCamelFinds() throws Exception {
+        // on the JVM, Camel finds the resources of the class path itself, so the resources of the image are not searched
+        NativePackageScanResourceResolver resolver = new NativePackageScanResourceResolver();
+        resolver.setCamelContext(camelContext);
+
+        Set<String> found = locations(resolver.findResources("classpath:yaml-routes/*.yaml"));
+        assertEquals(1, found.size(), found.toString());
+        assertTrue(found.iterator().next().endsWith("yaml-routes/greeting.yaml"), found.toString());
+    }
+
+    @Test
     void closesTheFileSystemItOpened() throws Exception {
         resolver().findResources("classpath:native-routes/*.yaml");
 

@@ -6,8 +6,6 @@ dependencies {
     annotationProcessor(mn.micronaut.inject.java)
 
     api(projects.micronautCamelCore)
-    // the selection of the connection factory, shared with the JMS integration
-    api(projects.micronautCamelJms)
     api(libs.camel.sjms)
     // the integration applies when the application also uses Micronaut JMS
     compileOnly(mnJms.micronaut.jms.core)

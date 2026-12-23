@@ -218,6 +218,11 @@ class PlatformHttpTest {
         assertEquals(HttpStatus.METHOD_NOT_ALLOWED, e.getStatus());
         Set<String> allowed = Set.of(e.getResponse().getHeaders().get(HttpHeaders.ALLOW).split(","));
         assertTrue(allowed.containsAll(Set.of("GET", "POST")), allowed::toString);
+
+        // the controller serves GET, but not as JSON: Micronaut refuses the request as not acceptable
+        HttpClientResponseException notAcceptable = assertThrows(HttpClientResponseException.class,
+            () -> client().retrieve(HttpRequest.GET("/shared").accept(MediaType.APPLICATION_JSON_TYPE)));
+        assertEquals(HttpStatus.NOT_ACCEPTABLE, notAcceptable.getStatus());
     }
 
     @Test
@@ -323,7 +328,7 @@ class PlatformHttpTest {
                 .process(e -> e.getMessage().setBody(new ByteArrayInputStream("stream".getBytes(StandardCharsets.UTF_8))));
 
             from("platform-http:/empty")
-                .setBody(constant(null));
+                .setBody(constant((Object) null));
 
             from("platform-http:/json-only?httpMethodRestrict=POST&consumes=application/json")
                 .setBody(constant("ok"));

@@ -110,6 +110,14 @@ class NativeCamelTest {
     }
 
     /**
+     * The producer interface of the Groovy bean only: no Java bean injects it, so only the native metadata of the
+     * Groovy bean registers its proxy.
+     */
+    public interface GroovyOrders {
+        void send(String order);
+    }
+
+    /**
      * Implemented by a Groovy bean, which Java code cannot refer to.
      */
     public interface OrderTaker {

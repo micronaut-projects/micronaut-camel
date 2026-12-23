@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * The route is a Micronaut singleton. Spring Boot's {@code spring.rabbitmq.*} connection settings became
  * those of Micronaut RabbitMQ ({@code rabbitmq.*}), from which micronaut-camel creates the Spring AMQP
- * connection factory and admin that the {@code spring-rabbitmq} component autowires. The broker is a
+ * connection factory that the {@code spring-rabbitmq} component autowires. The broker is a
  * RabbitMQ container instead of one on localhost, so the test sets the settings. The commented out
  * connection factory bean of the application class was dropped.
  */

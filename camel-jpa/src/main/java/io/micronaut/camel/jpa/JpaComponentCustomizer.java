@@ -88,7 +88,7 @@ final class JpaComponentCustomizer implements ComponentCustomizer {
             try {
                 transactionOperations.find(null)
                     .ifPresent(operations -> component.setTransactionStrategy(new MicronautJpaTransactionStrategy(operations)));
-            } catch (NonUniqueBeanException e) {
+            } catch (NonUniqueBeanException _) {
                 // several Hibernate transaction managers and none is primary: the application must choose
             }
         }
