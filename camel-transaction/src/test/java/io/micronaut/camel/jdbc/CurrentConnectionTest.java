@@ -16,6 +16,7 @@
 package io.micronaut.camel.jdbc;
 
 import io.micronaut.context.annotation.Property;
+import io.micronaut.data.connection.jdbc.advice.ContextualConnection;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.transaction.TransactionOperations;
 import jakarta.inject.Inject;
@@ -29,13 +30,13 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The handle that Camel gets for the connection of the current transaction.
+ * The connection of the current transaction that Camel gets.
  */
 @MicronautTest(transactional = false)
 @Property(name = "datasources.default.url", value = "jdbc:h2:mem:connectionHandle;DB_CLOSE_DELAY=-1")
@@ -54,26 +55,21 @@ class CurrentConnectionTest {
     TransactionOperations<Connection> transactionOperations;
 
     @Test
-    void aHandleHasItsOwnIdentity() {
+    void closingTheConnectionLeavesTheTransactionOpen() {
         inTransaction((current, camelDataSource) -> {
             Connection connection = camelDataSource.getConnection();
-            Connection other = camelDataSource.getConnection();
+            // the one of Micronaut, rather than a proxy of Camel
+            assertInstanceOf(ContextualConnection.class, connection);
 
-            assertEquals(connection, connection);
-            assertNotEquals(connection, other);
-            assertEquals(connection.hashCode(), connection.hashCode());
-            assertTrue(connection.toString().startsWith("Current connection ["), connection.toString());
-
-            // closing a handle leaves the others, and the transaction, open
             connection.close();
-            assertTrue(connection.isClosed());
-            assertFalse(other.isClosed());
+
             assertFalse(current.isClosed());
+            assertFalse(camelDataSource.getConnection().isClosed());
         });
     }
 
     @Test
-    void aHandleUnwrapsToTheConnectionOfTheDriver() {
+    void theConnectionUnwrapsToTheOneOfTheDriver() {
         inTransaction((current, camelDataSource) -> {
             Connection connection = camelDataSource.getConnection();
 

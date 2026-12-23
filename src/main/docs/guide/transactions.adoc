@@ -104,6 +104,8 @@ This works with the `springJdbc` transaction manager and with the default JDBC t
 
 Micronaut code that injects a `DataSource` still gets the Micronaut Data one.
 
+NOTE: The `default` data source is a primary bean. Do not declare another data source as `@Primary` next to it: Micronaut Data then cannot provide the connection of its transactions, and Camel statements in them fail.
+
 === Idempotent and aggregation repositories
 
 Camel's `JdbcMessageIdRepository` and `JdbcAggregationRepository` take a data source and a Spring transaction manager. With Micronaut Data Spring JDBC, use the `DataSourceTransactionManager` bean, so that the repository joins the transaction of the route:
@@ -146,7 +148,7 @@ jpa:
 The module sets a `MicronautJpaTransactionStrategy` as the `transactionStrategy` of the `jpa` component, which runs its operations in Micronaut transactions, and gives the component, as its `entityManagerFactory`, a factory for the Hibernate `SessionFactory` bean whose entity managers use the session of the current Micronaut transaction. As a result:
 
 * `jpa` endpoints, for example `to("jpa:com.example.horses.Horse")`, join the transaction of a transacted route or of Micronaut code, such as a `@Transactional` method, and roll back with it
-* outside of a transaction, each operation of an endpoint runs in a Micronaut transaction of its own
+* outside of a transaction, each operation of an endpoint runs in a Micronaut transaction of its own. A producer with `useExecuteUpdate=true` is the exception and needs a transacted route, as the component creates its query before that transaction starts
 * a `jpa` consumer polls in a Micronaut transaction, which a transacted route joins. With `transacted=true` on the consumer, an exchange that fails rolls back the poll, so the entities it consumed are not deleted
 
 Endpoints need no `sharedEntityManager` option, and Micronaut code that injects the `SessionFactory` or an `EntityManager` still gets the Micronaut beans. Set `micronaut.camel.jpa.enabled` to `false` to leave the `jpa` component as Camel configures it.

@@ -275,13 +275,9 @@ class TransactedRouteTest {
         transactionOperations.executeWrite(status -> {
             try {
                 Connection connection = camelDataSource.getConnection();
-                assertSame(connection, connection.unwrap(Connection.class));
-                assertTrue(connection.isWrapperFor(Connection.class));
 
                 connection.close();
 
-                assertTrue(connection.isClosed());
-                assertThrows(SQLException.class, connection::createStatement);
                 assertTrue(!status.getConnection().isClosed());
             } catch (SQLException e) {
                 throw new IllegalStateException(e);

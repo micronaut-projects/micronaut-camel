@@ -26,13 +26,18 @@ import jakarta.persistence.EntityManagerFactory;
 import org.apache.camel.CamelContext;
 import org.apache.camel.component.jpa.JpaComponent;
 import org.apache.camel.component.jpa.TransactionStrategy;
+import org.hibernate.FlushMode;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -72,21 +77,20 @@ class TransactionAwareEntityManagerFactoryTest {
 
     @BeforeEach
     void createFactory() {
-        factory = TransactionAwareEntityManagerFactory.of(sessionFactory);
+        factory = new TransactionAwareEntityManagerFactory(sessionFactory);
         transactionOperations.executeWrite(status -> status.getConnection().createMutationQuery("delete from Horse").executeUpdate());
     }
 
     @Test
     void anEntityManagerOutsideATransactionManagesItsOwn() {
         EntityManager entityManager = factory.createEntityManager();
-        assertTrue(entityManager.toString().contains("no transaction"), entityManager.toString());
 
         entityManager.getTransaction().begin();
         entityManager.persist(new Horse("Varenne"));
         entityManager.getTransaction().commit();
 
         assertEquals(1L, entityManager.createQuery(COUNT, Long.class).getSingleResult());
-        Session own = entityManager.unwrap(Session.class);
+        SessionImplementor own = entityManager.unwrap(SessionImplementor.class);
         assertTrue(own.isOpen());
 
         entityManager.close();
@@ -110,11 +114,11 @@ class TransactionAwareEntityManagerFactoryTest {
     void anEntityManagerInATransactionUsesItsSession() {
         transactionOperations.executeWrite(status -> {
             EntityManager entityManager = factory.createEntityManager();
-            assertSame(status.getConnection(), entityManager.unwrap(Session.class));
-            assertFalse(entityManager.toString().contains("no transaction"), entityManager.toString());
+            assertSame(status.getConnection(), entityManager.unwrap(SessionImplementor.class));
 
             // already joined, and only Micronaut begins and ends the transaction
             entityManager.joinTransaction();
+            assertTrue(entityManager.isJoinedToTransaction());
             assertThrows(IllegalStateException.class, entityManager::getTransaction);
             entityManager.persist(new Horse("Seabiscuit"));
 
@@ -133,7 +137,7 @@ class TransactionAwareEntityManagerFactoryTest {
     void anEntityManagerInAConnectionWithoutATransactionUsesItsSession() {
         connectionOperations.executeRead(status -> {
             EntityManager entityManager = factory.createEntityManager();
-            assertSame(status.getConnection(), entityManager.unwrap(Session.class));
+            assertSame(status.getConnection(), entityManager.unwrap(SessionImplementor.class));
             // there is none to join
             entityManager.joinTransaction();
             assertFalse(entityManager.isJoinedToTransaction());
@@ -149,21 +153,27 @@ class TransactionAwareEntityManagerFactoryTest {
     }
 
     @Test
-    void theProxiesHaveTheirOwnIdentity() {
-        EntityManagerFactory other = TransactionAwareEntityManagerFactory.of(sessionFactory);
+    void eachEntityManagerHasItsOwnIdentity() {
+        EntityManagerFactory other = new TransactionAwareEntityManagerFactory(sessionFactory);
         assertEquals(factory, factory);
         assertNotEquals(factory, other);
         assertEquals(factory.hashCode(), factory.hashCode());
         assertTrue(factory.toString().startsWith("TransactionAwareEntityManagerFactory["), factory.toString());
-        assertSame(factory, factory.unwrap(EntityManagerFactory.class));
-        assertSame(sessionFactory, factory.unwrap(SessionFactory.class));
 
         try (EntityManager entityManager = factory.createEntityManager(); EntityManager second = factory.createEntityManager()) {
             assertEquals(entityManager, entityManager);
             assertNotEquals(entityManager, second);
             assertEquals(entityManager.hashCode(), entityManager.hashCode());
             assertSame(factory, entityManager.getEntityManagerFactory());
-            assertSame(entityManager, entityManager.unwrap(EntityManager.class));
+            assertTrue(entityManager.toString().startsWith("TransactionAwareEntityManager["), entityManager.toString());
+        }
+    }
+
+    @Test
+    void theOptionsOfAnEntityManagerAreKept() {
+        Map<String, Object> properties = Map.of("org.hibernate.flushMode", FlushMode.MANUAL);
+        try (EntityManager entityManager = factory.createEntityManager(properties)) {
+            assertEquals(FlushMode.MANUAL, entityManager.unwrap(SessionImplementor.class).getHibernateFlushMode());
         }
     }
 
@@ -188,7 +198,7 @@ class TransactionAwareEntityManagerFactoryTest {
         assertSame(strategy, component.getTransactionStrategy());
         // a session factory set on the component joins the transactions too
         assertNotSame(sessionFactory, component.getEntityManagerFactory());
-        assertTrue(TransactionAwareEntityManagerFactory.isTransactionAware(component.getEntityManagerFactory()));
+        assertInstanceOf(TransactionAwareEntityManagerFactory.class, component.getEntityManagerFactory());
     }
 
     @Test

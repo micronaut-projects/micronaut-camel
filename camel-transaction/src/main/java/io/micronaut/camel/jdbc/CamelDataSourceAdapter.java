@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.jdbc;
 
+import io.micronaut.camel.jdbc.TransactionAwareDataSource.CurrentConnection;
 import io.micronaut.camel.registry.CamelBeanAdapter;
 import io.micronaut.camel.registry.CamelInternal;
 import io.micronaut.context.BeanContext;
@@ -23,7 +24,9 @@ import io.micronaut.context.Qualifier;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
+import io.micronaut.core.util.SupplierUtil;
 import io.micronaut.data.connection.ConnectionOperations;
+import io.micronaut.data.connection.jdbc.advice.ContextualConnection;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.qualifiers.EachBeanQualifier;
@@ -59,6 +62,7 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static final Argument<ConnectionOperations<Connection>> CONNECTION_OPERATIONS =
         (Argument) Argument.of(ConnectionOperations.class, Connection.class);
+    private static final Argument<ContextualConnection> CONNECTION = Argument.of(ContextualConnection.class);
 
     private final BeanContext beanContext;
     private final Map<DataSource, DataSource> dataSources = new ConcurrentHashMap<>();
@@ -82,32 +86,52 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
         Optional<BeanRegistration<DataSource>> registration = beanContext.findBeanRegistration(dataSource);
         return new TransactionAwareDataSource(
             DelegatingDataSource.unwrapDataSource(dataSource),
-            () -> registration.flatMap(this::findConnectionOperations)
+            () -> registration.flatMap(this::findCurrentConnection)
         );
     }
 
     /**
-     * Finds the connection operations of a data source bean, which Micronaut Data declares for each
-     * data source.
-     *
-     * <p>They are the ones qualified by the data source, and never the ones of another data source, which
-     * would give Camel the connection of that data source, and send the statements to its database.</p>
+     * Finds the connection operations and the connection of a data source bean, which Micronaut Data
+     * declares for each data source.
      *
      * @param registration The registration of the data source bean
-     * @return The connection operations, if Micronaut Data declares them for the data source
+     * @return The current connection, if Micronaut Data declares these beans for the data source
      */
-    private Optional<ConnectionOperations<Connection>> findConnectionOperations(BeanRegistration<DataSource> registration) {
-        Collection<BeanDefinition<ConnectionOperations<Connection>>> candidates = beanContext.getBeanDefinitions(CONNECTION_OPERATIONS);
-        BeanDefinition<DataSource> dataSourceDefinition = registration.getBeanDefinition();
+    private Optional<CurrentConnection> findCurrentConnection(BeanRegistration<DataSource> registration) {
+        BeanDefinition<DataSource> dataSource = registration.getBeanDefinition();
+        // Micronaut cannot create the connection of a primary data source next to another primary one,
+        // so only look it up when there is a current connection
+        return findBeanOf(dataSource, CONNECTION_OPERATIONS).map(operations -> new CurrentConnection(
+            operations,
+            SupplierUtil.memoized(() -> findBeanOf(dataSource, CONNECTION).orElseThrow(() ->
+                new IllegalStateException("Micronaut Data declares no connection for the data source " + dataSource.getName())))
+        ));
+    }
+
+    /**
+     * Finds the bean of a type that Micronaut Data declares for a data source bean.
+     *
+     * <p>It is the one qualified by the data source, and never the one of another data source, which
+     * would give Camel the connection of that data source, and send the statements to its database. The
+     * {@code Connection} that the data source bean returns is looked up by the name {@code default} when
+     * the data source is primary, which can be another data source.</p>
+     *
+     * @param dataSourceDefinition The definition of the data source bean
+     * @param type                 The type of the bean
+     * @param <T>                  The type of the bean
+     * @return The bean, if any
+     */
+    private <T> Optional<T> findBeanOf(BeanDefinition<DataSource> dataSourceDefinition, Argument<T> type) {
+        Collection<BeanDefinition<T>> candidates = beanContext.getBeanDefinitions(type);
         Qualifier<?> qualifier = eachBeanQualifier(dataSourceDefinition);
-        for (BeanDefinition<ConnectionOperations<Connection>> candidate : candidates) {
+        for (BeanDefinition<T> candidate : candidates) {
             if (qualifier.equals(candidate.getDeclaredQualifier())) {
                 return Optional.of(beanContext.getBean(candidate));
             }
         }
         Collection<BeanDefinition<DataSource>> dataSourceDefinitions = beanContext.getBeanDefinitions(DataSource.class);
         if (candidates.size() == 1 && dataSourceDefinitions.size() == 1 && dataSourceDefinitions.contains(dataSourceDefinition)) {
-            // the only data source, with connection operations that the application declares
+            // the only data source, with beans that the application declares
             return Optional.of(beanContext.getBean(candidates.iterator().next()));
         }
         return Optional.empty();

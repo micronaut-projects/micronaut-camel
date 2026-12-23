@@ -53,8 +53,8 @@ final class CamelEntityManagerFactoryAdapter implements CamelBeanAdapter {
 
     @Override
     public Object adapt(Object bean) {
-        if (bean instanceof SessionFactory sessionFactory) {
-            return entityManagerFactories.computeIfAbsent(sessionFactory, TransactionAwareEntityManagerFactory::of);
+        if (bean instanceof SessionFactory sessionFactory && !(bean instanceof TransactionAwareEntityManagerFactory)) {
+            return entityManagerFactories.computeIfAbsent(sessionFactory, TransactionAwareEntityManagerFactory::new);
         }
         return bean;
     }
