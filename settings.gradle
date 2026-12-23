@@ -39,6 +39,11 @@ include 'camel-paho-mqtt5'
 include 'camel-processor'
 include 'camel-sjms'
 include 'camel-spring-rabbitmq'
+include 'camel-http-client'
+include 'camel-mcp'
+include 'camel-object-storage'
+include 'camel-security'
+include 'camel-spring-redis'
 include 'camel-test'
 include 'camel-transaction'
 
@@ -65,5 +70,12 @@ micronautBuild {
     importMicronautCatalog("micronaut-rabbitmq")
     importMicronautCatalog("micronaut-mqtt")
     importMicronautCatalog("micronaut-data")
+    importMicronautCatalog("micronaut-redis")
+    importMicronautCatalog("micronaut-validation")
+    importMicronautCatalog("micronaut-object-storage")
+    importMicronautCatalog("micronaut-mcp")
+    importMicronautCatalog("micronaut-langchain4j")
+    importMicronautCatalog("micronaut-aws")
+    importMicronautCatalog("micronaut-azure")
     importMicronautCatalog("micronaut-sql")
 }
