@@ -223,6 +223,8 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         }
         Message message = exchange.getMessage();
         HeaderFilterStrategy filter = getEndpoint().getHeaderFilterStrategy();
+        // the content type of the request does not describe the response
+        message.removeHeader(Exchange.CONTENT_TYPE);
         headers.forEach((name, values) -> {
             Object value = values.size() == 1 ? values.get(0) : values;
             if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
@@ -231,10 +233,6 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         });
         message.setHeader(Exchange.HTTP_RESPONSE_CODE, status);
         message.setHeader(Exchange.HTTP_RESPONSE_TEXT, response.reason());
-        // the content type of the request does not describe the response
-        response.getContentType().ifPresentOrElse(
-            type -> message.setHeader(Exchange.CONTENT_TYPE, type.toString()),
-            () -> message.removeHeader(Exchange.CONTENT_TYPE));
         message.setBody(body);
     }
 
