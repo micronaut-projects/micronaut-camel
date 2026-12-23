@@ -89,10 +89,12 @@ class TwoTransactionManagersTest {
 
     @Test
     void requiredJoinsTheTransactionOfItsManagerInsideANotSupportedRouteOfAnotherManager() {
-        assertThrows(CamelExecutionException.class,
+        CamelExecutionException e = assertThrows(CamelExecutionException.class,
             () -> producerTemplate.sendBodyAndHeader("direct:default-outer", "Outer", "next", "direct:default-required"));
 
-        // the inner route did not start a transaction of its own, which would have committed its insert
+        // the inner route succeeded, and did not start a transaction of its own, which would have committed its insert
+        assertInstanceOf(IllegalStateException.class, e.getCause());
+        assertEquals("Outer failure", e.getCause().getMessage());
         assertEquals(List.of(), horses());
     }
 

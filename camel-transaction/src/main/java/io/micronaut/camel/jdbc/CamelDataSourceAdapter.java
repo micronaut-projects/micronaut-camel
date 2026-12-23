@@ -19,6 +19,7 @@ import io.micronaut.camel.registry.CamelBeanAdapter;
 import io.micronaut.camel.registry.CamelInternal;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.BeanRegistration;
+import io.micronaut.context.Qualifier;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
@@ -26,7 +27,7 @@ import io.micronaut.data.connection.ConnectionOperations;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.qualifiers.EachBeanQualifier;
-import io.micronaut.inject.qualifiers.Qualifiers;
+import io.micronaut.inject.qualifiers.PrimaryQualifier;
 import jakarta.inject.Singleton;
 
 import javax.sql.DataSource;
@@ -59,8 +60,6 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
     private static final Argument<ConnectionOperations<Connection>> CONNECTION_OPERATIONS =
         (Argument) Argument.of(ConnectionOperations.class, Connection.class);
 
-    private static final String DEFAULT = "default";
-
     private final BeanContext beanContext;
     private final Map<DataSource, DataSource> dataSources = new ConcurrentHashMap<>();
 
@@ -91,12 +90,8 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
      * Finds the connection operations of a data source bean, which Micronaut Data declares for each
      * data source.
      *
-     * <p>The name of a data source bean is not enough: a data source without a name, for example a
-     * {@code DataSource} bean of an application factory, is registered as {@code Primary}, and its
-     * connection operations are qualified by its bean definition.</p>
-     *
-     * <p>The operations of the default data source are only used for the default data source, so that a
-     * secondary data source never gets the connection of a transaction of the default one.</p>
+     * <p>They are the ones qualified by the data source, and never the ones of another data source, which
+     * would give Camel the connection of that data source, and send the statements to its database.</p>
      *
      * @param registration The registration of the data source bean
      * @return The connection operations, if Micronaut Data declares them for the data source
@@ -104,27 +99,31 @@ final class CamelDataSourceAdapter implements CamelBeanAdapter {
     private Optional<ConnectionOperations<Connection>> findConnectionOperations(BeanRegistration<DataSource> registration) {
         Collection<BeanDefinition<ConnectionOperations<Connection>>> candidates = beanContext.getBeanDefinitions(CONNECTION_OPERATIONS);
         BeanDefinition<DataSource> dataSourceDefinition = registration.getBeanDefinition();
+        Qualifier<?> qualifier = eachBeanQualifier(dataSourceDefinition);
         for (BeanDefinition<ConnectionOperations<Connection>> candidate : candidates) {
-            if (candidate.getDeclaredQualifier() instanceof EachBeanQualifier<?> qualifier
-                && qualifier.getBeanDefinition().equals(dataSourceDefinition)) {
+            if (qualifier.equals(candidate.getDeclaredQualifier())) {
                 return Optional.of(beanContext.getBean(candidate));
             }
         }
-        String name = registration.getIdentifier().getName();
-        boolean defaultDataSource = name.equalsIgnoreCase("primary") || name.equalsIgnoreCase(DEFAULT) || dataSourceDefinition.isPrimary();
-        if (!defaultDataSource) {
-            // only the operations of this data source: the ones of another data source would give Camel the
-            // connection of that data source, and send the statements to its database
-            return beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(name));
-        }
-        Optional<ConnectionOperations<Connection>> defaultOperations = beanContext.findBean(CONNECTION_OPERATIONS, Qualifiers.byName(DEFAULT));
-        if (defaultOperations.isPresent()) {
-            return defaultOperations;
-        }
-        if (candidates.size() == 1 && beanContext.getBeanDefinitions(DataSource.class).size() == 1) {
-            // the only data source
+        Collection<BeanDefinition<DataSource>> dataSourceDefinitions = beanContext.getBeanDefinitions(DataSource.class);
+        if (candidates.size() == 1 && dataSourceDefinitions.size() == 1 && dataSourceDefinitions.contains(dataSourceDefinition)) {
+            // the only data source, with connection operations that the application declares
             return Optional.of(beanContext.getBean(candidates.iterator().next()));
         }
         return Optional.empty();
+    }
+
+    /**
+     * @param definition The definition of a bean
+     * @return The qualifier that Micronaut gives to the {@code @EachBean} beans of the bean: a bean without
+     * a qualifier, for example a {@code DataSource} bean of an application factory, is identified by its
+     * definition, unless it is primary
+     */
+    private static Qualifier<?> eachBeanQualifier(BeanDefinition<?> definition) {
+        Qualifier<?> qualifier = definition.getDeclaredQualifier();
+        if (qualifier != null) {
+            return qualifier;
+        }
+        return definition.isPrimary() ? PrimaryQualifier.INSTANCE : new EachBeanQualifier<>(definition);
     }
 }
