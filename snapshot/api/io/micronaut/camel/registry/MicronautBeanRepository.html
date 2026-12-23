@@ -98,7 +98,8 @@ when its simple class name matches ignoring case, so <code>myBean</code> finds a
 <code>MyBean</code>. Lookups by type that expect a single bean honour <code>@Primary</code>.</p>
 
 <p>The <code>CamelContext</code> and the beans that bootstrap it are never returned, so that Camel can
-look up beans while the context is being created.</p></div>
+look up beans while the context is being created. Beans may be adapted for Camel by a
+<a href="CamelBeanAdapter.html" title="interface in io.micronaut.camel.registry"><code>CamelBeanAdapter</code></a>.</p></div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>1.0.0</dd>

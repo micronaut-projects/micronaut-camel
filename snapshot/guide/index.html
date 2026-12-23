@@ -62,19 +62,21 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#messaging"><strong>8</strong><span>Messaging</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#integrations"><strong>9</strong><span>Micronaut Integrations</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#transactions"><strong>9</strong><span>Transactions and Databases</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#operations"><strong>10</strong><span>Health, Management and Observability</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#integrations"><strong>10</strong><span>Micronaut Integrations</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>11</strong><span>Lifecycle</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#operations"><strong>11</strong><span>Health, Management and Observability</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>12</strong><span>Testing</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#lifecycle"><strong>12</strong><span>Lifecycle</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#native"><strong>13</strong><span>GraalVM Native Image</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#testing"><strong>13</strong><span>Testing</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>14</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#native"><strong>14</strong><span>GraalVM Native Image</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>15</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>15</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>16</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -121,19 +123,21 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-messaging"><a href="#messaging"><strong>8</strong><span>Messaging</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-integrations"><a href="#integrations"><strong>9</strong><span>Micronaut Integrations</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-transactions"><a href="#transactions"><strong>9</strong><span>Transactions and Databases</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-operations"><a href="#operations"><strong>10</strong><span>Health, Management and Observability</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-integrations"><a href="#integrations"><strong>10</strong><span>Micronaut Integrations</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>11</strong><span>Lifecycle</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-operations"><a href="#operations"><strong>11</strong><span>Health, Management and Observability</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>12</strong><span>Testing</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>12</strong><span>Lifecycle</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-native"><a href="#native"><strong>13</strong><span>GraalVM Native Image</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-testing"><a href="#testing"><strong>13</strong><span>Testing</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>14</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-native"><a href="#native"><strong>14</strong><span>GraalVM Native Image</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>15</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>15</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>16</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -3214,7 +3218,1048 @@ server-uri = "tcp://localhost:1883"</code></pre>
 </div>
 </div>
 
-<h1 id="integrations"><a class="anchor" href="#integrations"></a>9 Micronaut Integrations</h1>
+<h1 id="transactions"><a class="anchor" href="#transactions"></a>9 Transactions and Databases</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/transactions.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Camel&#8217;s transacted routes run in Micronaut transactions, so a route, the Camel components it calls and Micronaut code such as a <code>@Transactional</code> method or a Micronaut Data repository share one transaction. Add the Micronaut Camel transaction module:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-transaction")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-transaction&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-transaction"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="sect2">
+<h3 id="_setting_up_camel_sql">Setting up camel-sql</h3>
+<div class="paragraph">
+<p>The <code>sql</code> and <code>jdbc</code> components, and Camel&#8217;s JDBC repositories, use Spring JDBC. The recommended setup runs Micronaut transactions on Spring&#8217;s <code>DataSourceTransactionManager</code>, with Micronaut Data Spring JDBC, so that Spring JDBC code joins them:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-sql")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-sql&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-sql"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.sql:micronaut-jdbc-hikari")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.sql&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-jdbc-hikari&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.sql:micronaut-jdbc-hikari"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.data:micronaut-data-spring-jdbc")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.data&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-data-spring-jdbc&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.data:micronaut-data-spring-jdbc"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.data:micronaut-data-tx")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.data&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-data-tx&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.data:micronaut-data-tx"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">datasources.default.url=jdbc:postgresql://localhost:5432/horses
+datasources.default.username=horses
+datasources.default.password=secret
+datasources.default.driver-class-name=org.postgresql.Driver
+datasources.default.transaction-manager=springJdbc</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">datasources:
+  default:
+    url: jdbc:postgresql://localhost:5432/horses
+    username: horses
+    password: secret
+    driver-class-name: org.postgresql.Driver
+    transaction-manager: springJdbc</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[datasources.default]
+url = "jdbc:postgresql://localhost:5432/horses"
+username = "horses"
+password = "secret"
+driver-class-name = "org.postgresql.Driver"
+transaction-manager = "springJdbc"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">datasources {
+  'default' {
+    url = "jdbc:postgresql://localhost:5432/horses"
+    username = "horses"
+    password = "secret"
+    driverClassName = "org.postgresql.Driver"
+    transactionManager = "springJdbc"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  datasources {
+    default {
+      url = "jdbc:postgresql://localhost:5432/horses"
+      username = "horses"
+      password = "secret"
+      driver-class-name = "org.postgresql.Driver"
+      transaction-manager = "springJdbc"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "datasources": {
+    "default": {
+      "url": "jdbc:postgresql://localhost:5432/horses",
+      "username": "horses",
+      "password": "secret",
+      "driver-class-name": "org.postgresql.Driver",
+      "transaction-manager": "springJdbc"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The <code>transaction-manager: springJdbc</code> setting makes Micronaut transactions use the <code>DataSourceTransactionManager</code> bean that Micronaut Data Spring JDBC creates for the data source. The <code>dataSource</code> option of the <code>sql</code> component is autowired from the <code>DataSource</code> bean.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Micronaut Data needs <code>micronaut-json-core</code> on the classpath, which an application usually gets from its JSON support, such as <code>micronaut-serde-jackson</code>.
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_transacted_routes">Transacted routes</h3>
+<div class="paragraph">
+<p><code>transacted()</code> runs the rest of the route in a Micronaut transaction:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Transacted routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class HorseRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:add-horse")
+            .transacted() // <b class="conum">(1)</b>
+            .to("sql:insert into horses(name, age) values (:#name, :#age)") // <b class="conum">(2)</b>
+            .to("direct:audit")
+            .filter(header("fail"))
+                .rollback("Horse rejected"); // <b class="conum">(3)</b>
+
+        from("direct:add-horses")
+            .transacted()
+            .split(body()) // <b class="conum">(4)</b>
+                .to("sql:insert into horses(name) values (:#${body})");
+
+        from("direct:audit")
+            .transacted("PROPAGATION_REQUIRES_NEW") // <b class="conum">(5)</b>
+            .setBody(simple("Added ${header.name}"))
+            .to("sql:insert into audit(message) values (:#${body})");
+
+        from("direct:count-horses")
+            .transacted("readOnly") // <b class="conum">(6)</b>
+            .to("sql:select count(*) from horses?outputType=SelectOne");
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Transacted routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class HorseRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:add-horse")
+            .transacted() // <b class="conum">(1)</b>
+            .to("sql:insert into horses(name, age) values (:#name, :#age)") // <b class="conum">(2)</b>
+            .to("direct:audit")
+            .filter(header("fail"))
+                .rollback("Horse rejected") // <b class="conum">(3)</b>
+
+        from("direct:add-horses")
+            .transacted()
+            .split(body()) // <b class="conum">(4)</b>
+                .to("sql:insert into horses(name) values (:#\${body})")
+
+        from("direct:audit")
+            .transacted("PROPAGATION_REQUIRES_NEW") // <b class="conum">(5)</b>
+            .setBody(simple("Added \${header.name}"))
+            .to("sql:insert into audit(message) values (:#\${body})")
+
+        from("direct:count-horses")
+            .transacted("readOnly") // <b class="conum">(6)</b>
+            .to("sql:select count(*) from horses?outputType=SelectOne")
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Transacted routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class HorseRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:add-horse')
+            .transacted() // <b class="conum">(1)</b>
+            .to('sql:insert into horses(name, age) values (:#name, :#age)') // <b class="conum">(2)</b>
+            .to('direct:audit')
+            .filter(header('fail'))
+                .rollback('Horse rejected') // <b class="conum">(3)</b>
+
+        from('direct:add-horses')
+            .transacted()
+            .split(body()) // <b class="conum">(4)</b>
+                .to('sql:insert into horses(name) values (:#${body})')
+
+        from('direct:audit')
+            .transacted('PROPAGATION_REQUIRES_NEW') // <b class="conum">(5)</b>
+            .setBody(simple('Added ${header.name}'))
+            .to('sql:insert into audit(message) values (:#${body})')
+
+        from('direct:count-horses')
+            .transacted('readOnly') // <b class="conum">(6)</b>
+            .to('sql:select count(*) from horses?outputType=SelectOne')
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The rest of the route runs in a transaction, which commits when the exchange completes.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The <code>sql</code> component joins the transaction.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>The transaction rolls back when the exchange fails or is marked for rollback, here with <code>rollback()</code>. The caller gets a <code>RollbackExchangeException</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="4"></i><b>4</b></td>
+<td>Processors such as <code>split</code> run in the same transaction, so a failing insert rolls back the other inserts.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="5"></i><b>5</b></td>
+<td><code>PROPAGATION_REQUIRES_NEW</code> runs the audit insert in a new transaction, which commits even when the transaction of the calling route rolls back.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="6"></i><b>6</b></td>
+<td>A custom policy, see below.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>When code that already runs in a Micronaut transaction, for example a <code>@Transactional</code> method, sends a message to a transacted route, the route joins its transaction.</p>
+</div>
+<div class="paragraph">
+<p>The transaction rolls back when:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the exchange fails with an exception that no <code>onException</code> clause handles</p>
+</li>
+<li>
+<p>the route calls <code>rollback()</code>, which also fails the exchange</p>
+</li>
+<li>
+<p>the route calls <code>markRollbackOnly()</code>, which rolls back without an error, or <code>markRollbackOnlyLast()</code>, which only rolls back the innermost transaction</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>An exception handled by <code>onException(&#8230;&#8203;).handled(true)</code> does not roll the transaction back, and redeliveries happen in the transaction. As a transaction is bound to a thread, a transacted route processes its exchanges synchronously.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_transaction_policies">Transaction policies</h3>
+<div class="paragraph">
+<p><code>transacted()</code> uses the <code>PROPAGATION_REQUIRED</code> policy, which joins the current transaction or starts one. Pass another policy name to <code>transacted(&#8230;&#8203;)</code>, such as <code>transacted("PROPAGATION_REQUIRES_NEW")</code>. Micronaut Camel registers a policy for each propagation behavior, named like Camel&#8217;s Spring policies:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Policy</th>
+<th class="tableblock halign-left valign-top">Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_REQUIRED</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Joins the current transaction, or starts one. The default.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_REQUIRES_NEW</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Suspends the current transaction and starts a new one</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_MANDATORY</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Joins the current transaction, and fails without one</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_SUPPORTS</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Joins the current transaction, or runs without one</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_NOT_SUPPORTED</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Suspends the current transaction and runs without one</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_NEVER</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Runs without a transaction, and fails with one</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PROPAGATION_NESTED</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Runs in a savepoint of the current transaction, or starts one</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Routes nest like transactional methods: a route with <code>PROPAGATION_NESTED</code> called by a transacted route rolls back to its savepoint, for example with <code>markRollbackOnlyLast()</code>, and the calling route goes on in its transaction. As <code>PROPAGATION_NOT_SUPPORTED</code> suspends the transaction, a <code>PROPAGATION_REQUIRED</code> or <code>PROPAGATION_NESTED</code> route that it calls starts a new transaction, and a <code>PROPAGATION_MANDATORY</code> route fails. It only suspends the transaction of its own transaction manager: a route of another data source still joins the transaction of that data source.</p>
+</div>
+<div class="paragraph">
+<p>The policies use the primary Micronaut <code>TransactionOperations</code> bean, which is the transaction manager of the <code>default</code> data source. To use other transaction settings, or the transaction manager of another data source, declare a <code>MicronautTransactionPolicy</code> bean:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A custom transaction policy</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.camel.transaction.MicronautTransactionPolicy;
+import io.micronaut.context.annotation.Factory;
+import io.micronaut.transaction.TransactionOperations;
+import io.micronaut.transaction.support.DefaultTransactionDefinition;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+
+import java.time.Duration;
+
+@Factory
+public class TransactionPolicies {
+
+    @Singleton
+    @Named("readOnly") // <b class="conum">(1)</b>
+    MicronautTransactionPolicy&lt;?&gt; readOnly(TransactionOperations&lt;?&gt; transactionOperations) {
+        DefaultTransactionDefinition definition = new DefaultTransactionDefinition();
+        definition.setReadOnly(true);
+        definition.setTimeout(Duration.ofSeconds(5));
+        return new MicronautTransactionPolicy&lt;&gt;(transactionOperations, definition); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A custom transaction policy</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.transaction.MicronautTransactionPolicy
+import io.micronaut.context.annotation.Factory
+import io.micronaut.transaction.TransactionOperations
+import io.micronaut.transaction.support.DefaultTransactionDefinition
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import java.time.Duration
+
+@Factory
+class TransactionPolicies {
+
+    @Singleton
+    @Named("readOnly") // <b class="conum">(1)</b>
+    fun readOnly(transactionOperations: TransactionOperations&lt;*&gt;): MicronautTransactionPolicy&lt;*&gt; {
+        val definition = DefaultTransactionDefinition()
+        definition.setReadOnly(true)
+        definition.setTimeout(Duration.ofSeconds(5))
+        return MicronautTransactionPolicy(transactionOperations, definition) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A custom transaction policy</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.camel.transaction.MicronautTransactionPolicy
+import io.micronaut.context.annotation.Factory
+import io.micronaut.transaction.TransactionOperations
+import io.micronaut.transaction.support.DefaultTransactionDefinition
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+
+import java.time.Duration
+
+@Factory
+class TransactionPolicies {
+
+    @Singleton
+    @Named('readOnly') // <b class="conum">(1)</b>
+    MicronautTransactionPolicy&lt;?&gt; readOnly(TransactionOperations&lt;?&gt; transactionOperations) {
+        def definition = new DefaultTransactionDefinition()
+        definition.readOnly = true
+        definition.timeout = Duration.ofSeconds(5)
+        new MicronautTransactionPolicy&lt;&gt;(transactionOperations, definition) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The name of the bean is the name routes pass to <code>transacted(&#8230;&#8203;)</code>. Inject a qualified <code>TransactionOperations</code> to use another data source.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The policy runs transactions with the given definition: here read-only, with a timeout.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The error handler of transacted routes is a <code>MicronautTransactionErrorHandlerDefinition</code>. Set one as the error handler of a <code>RouteBuilder</code> to change its redeliveries or the logging level of rollbacks, for example <code>errorHandler(new MicronautTransactionErrorHandlerDefinition().rollbackLoggingLevel(LoggingLevel.INFO))</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_the_data_source_of_camel_components">The data source of Camel components</h3>
+<div class="paragraph">
+<p>Micronaut Data wraps each <code>DataSource</code> bean so that connections are only available inside a Micronaut transaction or connection. Camel components open connections themselves, for example when a consumer polls, so Camel gets a different <code>DataSource</code> for the same pool: it returns the connection of the current Micronaut transaction or connection when there is one, and a new connection from the pool otherwise. As a result:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the <code>sql</code> and <code>jdbc</code> components work in routes that are not transacted, each statement in its own connection</p>
+</li>
+<li>
+<p>in a transacted route, or when the route is called from a Micronaut transaction, they use the connection of the transaction</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>This works with the <code>springJdbc</code> transaction manager and with the default JDBC transaction manager of Micronaut Data. The <code>jdbc</code> component commits its connection after each statement unless its <code>resetAutoCommit</code> option is <code>false</code>, so set <code>resetAutoCommit=false</code> on <code>jdbc</code> endpoints of transacted routes.</p>
+</div>
+<div class="paragraph">
+<p>Micronaut code that injects a <code>DataSource</code> still gets the Micronaut Data one.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_idempotent_and_aggregation_repositories">Idempotent and aggregation repositories</h3>
+<div class="paragraph">
+<p>Camel&#8217;s <code>JdbcMessageIdRepository</code> and <code>JdbcAggregationRepository</code> take a data source and a Spring transaction manager. With Micronaut Data Spring JDBC, use the <code>DataSourceTransactionManager</code> bean, so that the repository joins the transaction of the route:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent repository</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.camel.processor.idempotent.jdbc.JdbcMessageIdRepository;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Factory
+public class ProcessedOrders {
+
+    @Singleton
+    @Named("processedOrders")
+    JdbcMessageIdRepository processedOrders(DataSourceTransactionManager transactionManager) { // <b class="conum">(1)</b>
+        return new JdbcMessageIdRepository(
+            transactionManager.getDataSource(), // <b class="conum">(2)</b>
+            new TransactionTemplate(transactionManager), // <b class="conum">(3)</b>
+            "orders"
+        );
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent repository</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.processor.idempotent.jdbc.JdbcMessageIdRepository
+import org.springframework.jdbc.datasource.DataSourceTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+
+@Factory
+class ProcessedOrders {
+
+    @Singleton
+    @Named("processedOrders")
+    fun processedOrders(transactionManager: DataSourceTransactionManager): JdbcMessageIdRepository { // <b class="conum">(1)</b>
+        return JdbcMessageIdRepository(
+            transactionManager.dataSource, // <b class="conum">(2)</b>
+            TransactionTemplate(transactionManager), // <b class="conum">(3)</b>
+            "orders"
+        )
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent repository</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.processor.idempotent.jdbc.JdbcMessageIdRepository
+import org.springframework.jdbc.datasource.DataSourceTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+
+@Factory
+class ProcessedOrders {
+
+    @Singleton
+    @Named('processedOrders')
+    JdbcMessageIdRepository processedOrders(DataSourceTransactionManager transactionManager) { // <b class="conum">(1)</b>
+        new JdbcMessageIdRepository(
+            transactionManager.dataSource, // <b class="conum">(2)</b>
+            new TransactionTemplate(transactionManager), // <b class="conum">(3)</b>
+            'orders'
+        )
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The <code>DataSourceTransactionManager</code> of the <code>default</code> data source.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The data source of the transaction manager is the connection pool itself, which Spring JDBC uses directly.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>The repository updates its table in the transaction of the route.</td>
+</tr>
+</table>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent consumer in a transacted route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class OrderRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:order")
+            .transacted()
+            .idempotentConsumer(header("orderId")).idempotentRepository("processedOrders") // <b class="conum">(1)</b>
+                .to("sql:insert into orders(id) values (:#orderId)")
+                .filter(header("fail"))
+                    .throwException(new IllegalStateException("Order failed")); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent consumer in a transacted route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class OrderRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:order")
+            .transacted()
+            .idempotentConsumer(header("orderId")).idempotentRepository("processedOrders") // <b class="conum">(1)</b>
+                .to("sql:insert into orders(id) values (:#orderId)")
+                .filter(header("fail"))
+                    .throwException(IllegalStateException("Order failed")) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent consumer in a transacted route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class OrderRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:order')
+            .transacted()
+            .idempotentConsumer(header('orderId')).idempotentRepository('processedOrders') // <b class="conum">(1)</b>
+                .to('sql:insert into orders(id) values (:#orderId)')
+                .filter(header('fail'))
+                    .throwException(new IllegalStateException('Order failed')) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The repository records the order ID in the transaction of the route.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>When the route fails, the record of the order ID is rolled back with the order, so the order can be sent again.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><code>JdbcAggregationRepository</code> is created the same way, with <code>new JdbcAggregationRepository(transactionManager, "aggregation", transactionManager.getDataSource())</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_jpa">JPA</h3>
+<div class="paragraph">
+<p>The Micronaut Camel JPA module runs the <code>jpa</code> component in native Micronaut Hibernate transactions, with the Hibernate transaction manager of Micronaut Data:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-jpa")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-jpa&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-jpa"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.sql:micronaut-hibernate-jpa")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.sql&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-hibernate-jpa&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.sql:micronaut-hibernate-jpa"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.data:micronaut-data-tx-hibernate")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.data&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-data-tx-hibernate&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.data:micronaut-data-tx-hibernate"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">datasources.default.url=jdbc:postgresql://localhost:5432/horses
+datasources.default.driver-class-name=org.postgresql.Driver
+jpa.default.entity-scan.packages=com.example.horses</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">datasources:
+  default:
+    url: jdbc:postgresql://localhost:5432/horses
+    driver-class-name: org.postgresql.Driver
+jpa:
+  default:
+    entity-scan:
+      packages: com.example.horses</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[datasources.default]
+url = "jdbc:postgresql://localhost:5432/horses"
+driver-class-name = "org.postgresql.Driver"
+
+[jpa.default.entity-scan]
+packages = "com.example.horses"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">datasources {
+  'default' {
+    url = "jdbc:postgresql://localhost:5432/horses"
+    driverClassName = "org.postgresql.Driver"
+  }
+}
+jpa {
+  'default' {
+    entityScan {
+      packages = "com.example.horses"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  datasources {
+    default {
+      url = "jdbc:postgresql://localhost:5432/horses"
+      driver-class-name = "org.postgresql.Driver"
+    }
+  }
+  jpa {
+    default {
+      entity-scan {
+        packages = "com.example.horses"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "datasources": {
+    "default": {
+      "url": "jdbc:postgresql://localhost:5432/horses",
+      "driver-class-name": "org.postgresql.Driver"
+    }
+  },
+  "jpa": {
+    "default": {
+      "entity-scan": {
+        "packages": "com.example.horses"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The module sets a <code>MicronautJpaTransactionStrategy</code> as the <code>transactionStrategy</code> of the <code>jpa</code> component, which runs its operations in Micronaut transactions, and gives the component, as its <code>entityManagerFactory</code>, a factory for the Hibernate <code>SessionFactory</code> bean whose entity managers use the session of the current Micronaut transaction. As a result:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>jpa</code> endpoints, for example <code>to("jpa:com.example.horses.Horse")</code>, join the transaction of a transacted route or of Micronaut code, such as a <code>@Transactional</code> method, and roll back with it</p>
+</li>
+<li>
+<p>outside of a transaction, each operation of an endpoint runs in a Micronaut transaction of its own. A producer with <code>useExecuteUpdate=true</code> is the exception and needs a transacted route, as the component creates its query before that transaction starts</p>
+</li>
+<li>
+<p>a <code>jpa</code> consumer polls in a Micronaut transaction, which a transacted route joins. With <code>transacted=true</code> on the consumer, an exchange that fails rolls back the poll, so the entities it consumed are not deleted</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Endpoints need no <code>sharedEntityManager</code> option, and Micronaut code that injects the <code>SessionFactory</code> or an <code>EntityManager</code> still gets the Micronaut beans. Set <code>micronaut.camel.jpa.enabled</code> to <code>false</code> to leave the <code>jpa</code> component as Camel configures it.</p>
+</div>
+<div class="paragraph">
+<p>When there are several Hibernate transaction managers, the component uses the primary one. To use other transaction settings, declare a <code>MicronautJpaTransactionStrategy</code> bean and refer to it with <code>camel.component.jpa.transaction-strategy</code>. To use another transaction manager, for example the one of the <code>orders</code> data source, create the strategy with its <code>@Named("orders") TransactionOperations&lt;Session&gt;</code>, and also give the component the entity manager factory of the same data source:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.component.jpa.transaction-strategy=#bean:ordersTransactionStrategy
+camel.component.jpa.entity-manager-factory=#orders</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  component:
+    jpa:
+      transaction-strategy: "#bean:ordersTransactionStrategy"
+      entity-manager-factory: "#orders"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.component.jpa]
+transaction-strategy = "#bean:ordersTransactionStrategy"
+entity-manager-factory = "#orders"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  component {
+    jpa {
+      transactionStrategy = "#bean:ordersTransactionStrategy"
+      entityManagerFactory = "#orders"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    component {
+      jpa {
+        transaction-strategy = "#bean:ordersTransactionStrategy"
+        entity-manager-factory = "#orders"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "component": {
+      "jpa": {
+        "transaction-strategy": "#bean:ordersTransactionStrategy",
+        "entity-manager-factory": "#orders"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The two options are independent: with only the first one, the endpoints use entity managers of the primary data source, which are not in the transactions of the strategy. Refer to the entity manager factory with <code>#orders</code> rather than <code>#bean:orders</code>, as the data source and other beans have the same name, and only the first form looks for a bean of the type of the option.</p>
+</div>
+<div class="sect3">
+<h4 id="_with_spring_transactions">With Spring transactions</h4>
+<div class="paragraph">
+<p>The <code>jpa</code> component also joins transactions that Spring&#8217;s <code>HibernateTransactionManager</code> started, through a shared entity manager. To run Micronaut transactions on that transaction manager, use Micronaut Data Spring JPA instead of <code>micronaut-data-tx-hibernate</code>, with <code>transaction-manager: springHibernate</code> on the data source:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.data:micronaut-data-spring-jpa")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.data&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-data-spring-jpa&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.data:micronaut-data-spring-jpa"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Then set <code>sharedEntityManager=true</code> on the <code>jpa</code> endpoints, for example <code>to("jpa:com.example.horses.Horse?sharedEntityManager=true")</code>. The component finds the Spring transaction manager in the registry, and the Micronaut Camel JPA module leaves it as it is, as Micronaut then runs no Hibernate transactions of its own.</p>
+</div>
+</div>
+</div>
+
+<h1 id="integrations"><a class="anchor" href="#integrations"></a>10 Micronaut Integrations</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/integrations.adoc"'>
@@ -3416,7 +4461,7 @@ public class IntegrationRoutes extends RouteBuilder {
 </div>
 </div>
 
-<h1 id="operations"><a class="anchor" href="#operations"></a>10 Health, Management and Observability</h1>
+<h1 id="operations"><a class="anchor" href="#operations"></a>11 Health, Management and Observability</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/operations.adoc"'>
@@ -4160,7 +5205,7 @@ exclude-patterns = "log*"</code></pre>
 </div>
 </div>
 
-<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>11 Lifecycle</h1>
+<h1 id="lifecycle"><a class="anchor" href="#lifecycle"></a>12 Lifecycle</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/lifecycle.adoc"'>
@@ -4216,7 +5261,7 @@ exclude-patterns = "log*"</code></pre>
 <p>An application that runs Camel without an HTTP server is kept running until it is stopped, as an HTTP server would be.</p>
 </div>
 
-<h1 id="testing"><a class="anchor" href="#testing"></a>12 Testing</h1>
+<h1 id="testing"><a class="anchor" href="#testing"></a>13 Testing</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/testing.adoc"'>
@@ -4410,7 +5455,7 @@ class MockGreetingsTest extends Specification {
 </tbody>
 </table>
 
-<h1 id="native"><a class="anchor" href="#native"></a>13 GraalVM Native Image</h1>
+<h1 id="native"><a class="anchor" href="#native"></a>14 GraalVM Native Image</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/native.adoc"'>
@@ -4490,7 +5535,7 @@ public class PriceService {
 </div>
 </div>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>14 Repository</h1>
+<h1 id="repository"><a class="anchor" href="#repository"></a>15 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -4506,7 +5551,7 @@ public class PriceService {
 <p><a href="https://github.com/micronaut-projects/micronaut-camel">https://github.com/micronaut-projects/micronaut-camel</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>15 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>16 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/releaseHistory.adoc"'>

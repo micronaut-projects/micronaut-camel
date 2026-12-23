@@ -70,23 +70,28 @@ the primary one when there are several.</div>
 <div class="block">Turns Camel's annotations on Micronaut beans into Micronaut metadata at compile time, so Camel's
 reflective bean post-processor is not needed.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/properties/CamelComponentOptions.html" title="class in io.micronaut.camel.properties">CamelComponentOptions</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="io/micronaut/camel/registry/CamelBeanAdapter.html" title="interface in io.micronaut.camel.registry">CamelBeanAdapter</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
+<div class="block">Adapts a Micronaut bean before the Camel registry returns it, for beans that Camel must use
+differently from Micronaut code.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/properties/CamelComponentOptions.html" title="class in io.micronaut.camel.properties">CamelComponentOptions</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Tells whether an option of a Camel component is set in the Micronaut configuration, so that the
 integrations with Micronaut modules never override a <code>camel.component.&lt;name&gt;.&lt;option&gt;</code> setting, or
 the <code>camel.beans.&lt;name&gt;.&lt;option&gt;</code> setting of a component declared as a bean.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/annotation/CamelConfig.html" title="annotation interface in io.micronaut.camel.annotation">CamelConfig</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/annotation/CamelConfig.html" title="annotation interface in io.micronaut.camel.annotation">CamelConfig</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Generates code from the Camel catalog into the package of the annotated class, with the
 <code>micronaut-camel-processor</code> annotation processor.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab3"><a href="io/micronaut/camel/annotation/CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab3">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab3"><a href="io/micronaut/camel/annotation/CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab3">
 <div class="block">A kind of Camel extension.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/processor/CamelConfigVisitor.html" title="class in io.micronaut.camel.processor">CamelConfigVisitor</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/processor/CamelConfigVisitor.html" title="class in io.micronaut.camel.processor">CamelConfigVisitor</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Generates code from the Camel catalog for classes annotated with
 <code>io.micronaut.camel.annotation.CamelConfig</code>:
 
@@ -99,66 +104,66 @@ the <code>camel.beans.&lt;name&gt;.&lt;option&gt;</code> setting of a component 
     <code>CamelMainConfiguration</code> for <code>camel.main</code>
 </div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelConsume.html" title="annotation interface in io.micronaut.camel.inject">CamelConsume</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelConsume.html" title="annotation interface in io.micronaut.camel.inject">CamelConsume</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Marks a method annotated with Camel's <code>@Consume</code>, which the annotation processor makes
 executable so that the method is subscribed to its endpoint when Camel starts.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/inject/CamelConsumeMethods.html" title="class in io.micronaut.camel.inject">CamelConsumeMethods</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/inject/CamelConsumeMethods.html" title="class in io.micronaut.camel.inject">CamelConsumeMethods</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Collects the methods annotated with Camel's <code>@Consume</code> at startup, and subscribes them to
 their endpoints before Camel starts.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/convert/CamelConverters.html" title="annotation interface in io.micronaut.camel.convert">CamelConverters</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/convert/CamelConverters.html" title="annotation interface in io.micronaut.camel.convert">CamelConverters</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Marks a <code>@Converter</code> class whose methods Camel registers by reflection.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelEndpoint.html" title="annotation interface in io.micronaut.camel.inject">CamelEndpoint</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelEndpoint.html" title="annotation interface in io.micronaut.camel.inject">CamelEndpoint</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
 <div class="block">The endpoint of an injection point that Camel's <code>@EndpointInject</code> or <code>@Produce</code>
 declares, copied there by the annotation processor.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires">CamelExtension</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires">CamelExtension</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Names the Camel extension a generated requirement annotation, such as <code>@RequiresCamelKafka</code>,
 depends on, so that <a href="io/micronaut/camel/requires/CamelExtensionCondition.html" title="class in io.micronaut.camel.requires"><code>CamelExtensionCondition</code></a> applies camel-main's enabled switches to it.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/requires/CamelExtensionCondition.html" title="class in io.micronaut.camel.requires">CamelExtensionCondition</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/requires/CamelExtensionCondition.html" title="class in io.micronaut.camel.requires">CamelExtensionCondition</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Applies camel-main's enabled switches to the Camel extensions of a <a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires"><code>CamelExtension</code></a>: an
 extension is disabled by its own switch, such as <code>camel.component.kafka.enabled=false</code>, or,
 when that switch is not set, by the switch of its group, such as <code>camel.component.enabled=false</code>.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/requires/CamelExtensions.html" title="annotation interface in io.micronaut.camel.requires">CamelExtensions</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/requires/CamelExtensions.html" title="annotation interface in io.micronaut.camel.requires">CamelExtensions</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
 <div class="block">The <a href="io/micronaut/camel/requires/CamelExtension.html" title="annotation interface in io.micronaut.camel.requires"><code>CamelExtension</code></a> annotations of an element that depends on several Camel extensions.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelInject.html" title="annotation interface in io.micronaut.camel.inject">CamelInject</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelInject.html" title="annotation interface in io.micronaut.camel.inject">CamelInject</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Qualifies an injection point that Camel's <code>@EndpointInject</code> or <code>@Produce</code> declares.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/inject/CamelInjections.html" title="class in io.micronaut.camel.inject">CamelInjections</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/inject/CamelInjections.html" title="class in io.micronaut.camel.inject">CamelInjections</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Creates the values of the injection points that Camel's <code>@EndpointInject</code> and
 <code>@Produce</code> declare, with Camel's own rules: an endpoint, a producer or consumer template, a
 producer, a polling consumer, or a proxy of an interface that sends to the endpoint.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/registry/CamelInternal.html" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/registry/CamelInternal.html" title="annotation interface in io.micronaut.camel.registry">CamelInternal</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Marks a bean that bootstraps Camel, which the Camel registry never returns.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html" title="class in io.micronaut.camel.jms.connection">CamelJmsConfiguration</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html" title="class in io.micronaut.camel.jms.connection">CamelJmsConfiguration</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Configures which connection factory of Micronaut JMS the Camel JMS, Simple JMS and AMQP components are
 given.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab1"><a href="io/micronaut/camel/CamelMainInitializer.html" title="interface in io.micronaut.camel">CamelMainInitializer</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab1">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="io/micronaut/camel/CamelMainInitializer.html" title="interface in io.micronaut.camel">CamelMainInitializer</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
 <div class="block">Prepares the camel-main bootstrap when it is created, before it is returned as a bean, so before any
 bean listener or camel-main listener can reach it.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/graal/CamelNativeFeature.html" title="class in io.micronaut.camel.graal">CamelNativeFeature</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/graal/CamelNativeFeature.html" title="class in io.micronaut.camel.graal">CamelNativeFeature</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Registers what Camel needs at runtime in a native image, when the image is built:
 
 
@@ -175,42 +180,44 @@ bean listener or camel-main listener can reach it.</div>
     when the YAML DSL is present, the UTF-32 charsets its parser detects, rather than every charset
 </div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelPostProcess.html" title="annotation interface in io.micronaut.camel.inject">CamelPostProcess</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/inject/CamelPostProcess.html" title="annotation interface in io.micronaut.camel.inject">CamelPostProcess</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Marks a bean whose Camel annotations Camel's own bean post-processor applies at runtime.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/ExcludeRoutes.html" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab6">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/ExcludeRoutes.html" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab6">
 <div class="block">Excludes route builders from the Camel context of the test.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html" title="class in io.micronaut.camel.convert">GeneratedTypeConverterLoader</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/convert/GeneratedTypeConverterLoader.html" title="class in io.micronaut.camel.convert">GeneratedTypeConverterLoader</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">The base class of the type converter loaders that the annotation processor generates for classes
 annotated with Camel's <code>@Converter</code>.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/jms/connection/JmsConnectionFactories.html" title="class in io.micronaut.camel.jms.connection">JmsConnectionFactories</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/jms/connection/JmsConnectionFactories.html" title="class in io.micronaut.camel.jms.connection">JmsConnectionFactories</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Selects the <code>ConnectionFactory</code> bean of a Camel JMS component.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/registry/MicronautBeanRepository.html" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/registry/MicronautBeanRepository.html" title="class in io.micronaut.camel.registry">MicronautBeanRepository</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">A Camel <code>BeanRepository</code> that looks beans up in the Micronaut <code>BeanContext</code>.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html" title="class in io.micronaut.camel.cache">MicronautCacheIdempotentRepository</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/cache/MicronautCacheIdempotentRepository.html" title="class in io.micronaut.camel.cache">MicronautCacheIdempotentRepository</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">A Camel <code>IdempotentRepository</code>, for the idempotent consumer EIP or the <code>file</code>
 consumer, that stores the keys in a Micronaut cache: Caffeine, Redis, Hazelcast, Infinispan and
 the other micronaut-cache implementations.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelAmqpModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelAmqpModuleInfo</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelComponentsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelComponentsModuleInfo</a></div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelAmqpModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelAmqpModuleInfo</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelComponentsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelComponentsModuleInfo</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelHttpModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelHttpModuleInfo</a></div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelCoreModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelCoreModuleInfo</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelJmsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelJmsModuleInfo</a></div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelHttpModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelHttpModuleInfo</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelJmsModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelJmsModuleInfo</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelJpaModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelJpaModuleInfo</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
 <div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelKafkaModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelKafkaModuleInfo</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
@@ -238,13 +245,21 @@ that the options also apply in a native image.</div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
 <div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelTestModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelTestModuleInfo</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/event/MicronautEventComponent.html" title="class in io.micronaut.camel.event">MicronautEventComponent</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/info/MicronautCamelTransactionModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelTransactionModuleInfo</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">&nbsp;</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/event/MicronautEventComponent.html" title="class in io.micronaut.camel.event">MicronautEventComponent</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">The <code>micronaut-event</code> Camel component.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">An endpoint of the <code>micronaut-event</code> component.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html" title="class in io.micronaut.camel.jpa">MicronautJpaTransactionStrategy</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="block">A <code>TransactionStrategy</code> of the Camel <code>jpa</code> component that runs its operations in Micronaut
+transactions, so that they join the current Micronaut transaction, for example of a transacted route
+or a <code>@Transactional</code> method, and roll back with it.</div>
 </div>
 <div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
@@ -282,6 +297,15 @@ and therefore the REST DSL, serves its endpoints with the Micronaut HTTP server.
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Schedules a Camel polling consumer, such as the <code>file</code> or <code>sql</code> consumer, on the
 Micronaut task scheduler.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/transaction/MicronautTransactionErrorHandlerDefinition.html" title="class in io.micronaut.camel.transaction">MicronautTransactionErrorHandlerDefinition</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="block">The error handler of transacted routes that run in Micronaut transactions.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html" title="class in io.micronaut.camel.transaction">MicronautTransactionPolicy&lt;C&gt;</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="block">A Camel <code>TransactedPolicy</code> that runs the rest of a route in a Micronaut transaction, so that
+<code>transacted()</code> routes and Micronaut <code>@Transactional</code> code share transactions.</div>
 </div>
 <div class="col-first odd-row-color all-classes-table all-classes-table-tab6"><a href="io/micronaut/camel/test/MockEndpoints.html" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab6">

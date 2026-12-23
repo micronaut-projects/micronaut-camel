@@ -8,6 +8,7 @@ io.micronaut.camel.http
 io.micronaut.camel.info
 io.micronaut.camel.inject
 io.micronaut.camel.jms.connection
+io.micronaut.camel.jpa
 io.micronaut.camel.json
 io.micronaut.camel.kafka
 io.micronaut.camel.micrometer
@@ -17,3 +18,4 @@ io.micronaut.camel.registry
 io.micronaut.camel.requires
 io.micronaut.camel.scheduling
 io.micronaut.camel.test
+io.micronaut.camel.transaction
