@@ -17,6 +17,7 @@ dependencies {
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelTest)
     testImplementation(projects.micronautCamelHttp)
+    testImplementation(projects.micronautCamelRabbitmq)
     testImplementation(libs.camel.rest)
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.http.client)

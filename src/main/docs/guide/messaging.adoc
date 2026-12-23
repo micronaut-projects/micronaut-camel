@@ -1,5 +1,7 @@
 Camel's messaging components are configured with `+camel.component.<name>.*+`, like any other component. When the application also uses the Micronaut module for the same broker, Micronaut Camel configures the component from that module's configuration, so the broker is configured once and Camel's routes and the module's listeners and clients connect to the same place.
 
+For RabbitMQ there is also a component without Spring, `micronaut-rabbitmq`: see <<_rabbitmq,RabbitMQ>>.
+
 Each integration is a module, `micronaut-camel-<component>`, which adds the Camel component itself, such as `micronaut-camel-kafka` for `camel-kafka`; add it instead of the Camel artifact. The module does not add the Micronaut module: the integration applies when the application adds that too. It never overrides an option that is set with `+camel.component.<name>.*+`, and an endpoint's own options still take precedence over the component's. Each integration can be disabled with `micronaut.camel.<integration>.enabled: false`.
 
 [cols="1,1,1,2,1"]
@@ -103,11 +105,15 @@ The ActiveMQ components (`activemq`, `activemq6`) create their own connection fa
 
 === RabbitMQ
 
-The RabbitMQ component of Camel 4 is `spring-rabbitmq`, built on Spring AMQP. Add its module and Micronaut RabbitMQ:
+There are two components for RabbitMQ. `micronaut-rabbitmq`, a component of Micronaut Camel, uses the connections of Micronaut RabbitMQ and needs no Spring. `spring-rabbitmq`, the component of Camel 4, is built on Spring AMQP; use it for its options that `micronaut-rabbitmq` does not have, or to keep existing routes.
 
-dependency:io.micronaut.camel:micronaut-camel-spring-rabbitmq[]
+==== The micronaut-rabbitmq component
 
-dependency:io.micronaut.rabbitmq:micronaut-rabbitmq[]
+Add its module, which adds Micronaut RabbitMQ:
+
+dependency:io.micronaut.camel:micronaut-camel-rabbitmq[]
+
+RabbitMQ is configured once, with the `+rabbitmq.*+` properties of Micronaut RabbitMQ:
 
 [configuration]
 ----
@@ -117,6 +123,93 @@ rabbitmq:
   username: guest
   password: guest
 ----
+
+snippet::io.micronaut.camel.docs.messaging.rabbitmq.ShippingRoutes[tags="routes", indent=0, title="Routes using RabbitMQ"]
+
+<1> A producer sends to the exchange `orders`, with a routing key. The exchange completes once the broker has confirmed the message.
+<2> A consumer consumes the queue `shipping`. With `autoDeclare`, it declares the exchange and the queue, and binds the queue with the routing key.
+
+The path of the URI is the exchange, or `default` for the default exchange, which sends a message to the queue named by the routing key. The routes work with the listeners and clients of Micronaut RabbitMQ, on the same connections, and with any other RabbitMQ application.
+
+.Options of the micronaut-rabbitmq endpoints
+[cols="1,1,3"]
+|===
+|Option |Default |Description
+
+|`connection`
+|
+|The name of the Micronaut RabbitMQ connection, configured with `+rabbitmq.servers.<name>.*+`. By default the only one, the primary one, or the one named `default`. It can also be set for all endpoints, with `camel.component.micronaut-rabbitmq.connection`.
+
+|`queues`
+|
+|The queues that a consumer consumes, separated by commas. A producer with `autoDeclare` declares them too.
+
+|`routingKey`
+|
+|The routing key of the messages that a producer sends, and of the bindings that are declared.
+
+|`autoDeclare`
+|`false`
+|Whether to declare the exchange, the queues and the bindings between them. It can also be set for all endpoints, with `camel.component.micronaut-rabbitmq.auto-declare`.
+
+|`exchangeType`, `durable`, `autoDelete`
+|`direct`, `true`, `false`
+|The settings of the exchange, and of the queues for the last two, that are declared.
+
+|`+arg.exchange.*+`, `+arg.queue.*+`, `+arg.binding.*+`, `+arg.consumer.*+`
+|
+|The arguments of what is declared and of the consumers, such as `arg.queue.x-message-ttl=60000`.
+
+|`acknowledgeMode`
+|`auto`
+|Whether a consumer acknowledges a message once the route has processed it, `auto`, or the broker takes it for acknowledged when it sends it, `none`.
+
+|`requeue`
+|`false`
+|Whether a message that the route fails to process goes back to its queue, to be delivered again at once. Otherwise it goes to the dead letter exchange of the queue, if there is one, and is discarded if not.
+
+|`concurrentConsumers`, `prefetchCount`, `exclusive`
+|`1`, `250`, `false`
+|How many messages of each queue are processed at the same time, how many unacknowledged messages the broker sends to each of these consumers, and whether the queue has no other consumers.
+
+|`disableReplyTo`
+|`false`
+|Whether a consumer sends no reply to a message that asks for one.
+
+|`confirm`, `confirmTimeout`
+|`true`, the `confirm-timeout` of the connection
+|Whether a producer waits until the broker confirms a message, and for how long. Without it, a message that the broker refuses is lost without an error.
+
+|`mandatory`
+|`false`
+|Whether a message that reaches no queue fails the exchange. It needs `confirm`.
+
+|`persistent`
+|`true`
+|Whether messages survive a restart of the broker, in a durable queue.
+
+|`replyTimeout`
+|the `rpc.timeout` of the connection
+|How long a producer waits for a reply.
+|===
+
+A message is acknowledged once the route has processed it, and rejected when the route fails or marks the exchange for rollback. When the connection is lost meanwhile, the broker delivers the message again, so a route must be able to process a message twice. To keep failed messages, declare the queue with a dead letter exchange: `arg.queue.x-dead-letter-exchange=failed-orders`.
+
+A consumer replies to a message that has a `replyTo` property, with the message at the end of the route. A producer sends a request and waits for its reply when the exchange expects one, as with `ProducerTemplate.requestBody` or `to(ExchangePattern.InOut, ...)`. It uses the direct reply-to queue of RabbitMQ, so there is no reply queue to declare. A request that reaches no queue fails at once.
+
+The properties of a message, and of its delivery, are the headers of `MicronautRabbitmqHeaders`, such as `CamelRabbitmqRoutingKey` or `CamelRabbitmqContentType`. A producer sends to another exchange or with another routing key when the message has the headers `CamelRabbitmqExchangeOverrideName` and `CamelRabbitmqRoutingOverrideKey`. Other headers whose name starts with `Camel` are neither sent nor received.
+
+The routes start when the broker is down, and consume their queues once it is up. A consumer that loses its connection, its channel or its queue tries to consume again at the `network-recovery-interval` of the connection, and declares its queue again with `autoDeclare`. As for the listeners of Micronaut RabbitMQ, this needs the automatic and the topology recovery of the connection, which are enabled by default. Messages are processed on the `consumer-executor` of the connection.
+
+NOTE: Micronaut RabbitMQ, Micronaut Kafka and Micronaut NATS each declare the executor named `consumer`. An application with more than one of them configures it, for example with `micronaut.executors.consumer.type: fixed`, as Micronaut cannot choose among them otherwise.
+
+==== The spring-rabbitmq component
+
+Add its module and Micronaut RabbitMQ, which is configured as above:
+
+dependency:io.micronaut.camel:micronaut-camel-spring-rabbitmq[]
+
+dependency:io.micronaut.rabbitmq:micronaut-rabbitmq[]
 
 For each connection of Micronaut RabbitMQ, Micronaut Camel creates a Spring AMQP `CachingConnectionFactory`, which the component autowires as its `connectionFactory`. Spring AMQP recovers connections itself, so the automatic recovery of the RabbitMQ client is disabled for these connections only. An application that defines its own Spring AMQP connection factory marks it `@Primary`, or disables the integration. No `amqpAdmin` is created: Camel declares exchanges, queues and bindings with the connection factory of each endpoint, so on the broker that the endpoint uses.
 

@@ -1,0 +1,22 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+    annotationProcessor(mn.micronaut.graal)
+
+    api(projects.micronautCamelCore)
+    api(mnRabbitmq.micronaut.rabbitmq)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testImplementation(libs.camel.mock)
+    testImplementation(platform(mnTest.boms.testcontainers))
+    testImplementation(libs.testcontainers.rabbitmq)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+    testRuntimeOnly(mn.micronaut.jackson.databind)
+}

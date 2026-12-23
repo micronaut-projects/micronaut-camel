@@ -15,6 +15,7 @@ dependencies {
     testImplementation(libs.camel.endpointdsl)
     testImplementation(libs.camel.jackson3)
     testImplementation(projects.micronautCamelKafka)
+    testImplementation(projects.micronautCamelRabbitmq)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.health)
@@ -29,6 +30,7 @@ dependencies {
     testImplementation(mnKafka.micronaut.kafka)
     testImplementation(platform(mnTest.boms.testcontainers))
     testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.testcontainers.rabbitmq)
     testImplementation(mnTest.micronaut.test.spock)
     testRuntimeOnly(mnLogging.logback.classic)
 }
