@@ -18,6 +18,7 @@ package io.micronaut.camel.amqp;
 import io.micronaut.camel.jms.connection.JmsConnectionFactories;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelAmqp;
+import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
 import io.micronaut.jms.pool.JMSConnectionPool;
@@ -46,14 +47,19 @@ import org.apache.qpid.jms.JmsConnectionFactory;
 final class AmqpComponentCustomizer implements ComponentCustomizer {
 
     private final JmsConnectionFactories connectionFactories;
+    private final BeanProvider<JmsConnectionFactory> amqpConnectionFactories;
     private final Environment environment;
 
     /**
-     * @param connectionFactories Selects the connection factory
-     * @param environment         The environment
+     * @param connectionFactories     Selects the connection factory
+     * @param amqpConnectionFactories The AMQP 1.0 connection factories
+     * @param environment             The environment
      */
-    AmqpComponentCustomizer(JmsConnectionFactories connectionFactories, Environment environment) {
+    AmqpComponentCustomizer(JmsConnectionFactories connectionFactories,
+                            BeanProvider<JmsConnectionFactory> amqpConnectionFactories,
+                            Environment environment) {
         this.connectionFactories = connectionFactories;
+        this.amqpConnectionFactories = amqpConnectionFactories;
         this.environment = environment;
     }
 
@@ -69,7 +75,7 @@ final class AmqpComponentCustomizer implements ComponentCustomizer {
         if (configuration.getConnectionFactory() == null && !hasConnectionOptions(component)
             && !CamelComponentOptions.isSet(environment, name, "connectionFactory", "brokerUrl", "host", "port",
             "username", "password", "useSsl", "useTopicPrefix")) {
-            JmsConnectionFactory connectionFactory = connectionFactories.select(JmsConnectionFactory.class);
+            JmsConnectionFactory connectionFactory = connectionFactories.select(amqpConnectionFactories);
             if (connectionFactory != null) {
                 configuration.setConnectionFactory(connectionFactory);
             }

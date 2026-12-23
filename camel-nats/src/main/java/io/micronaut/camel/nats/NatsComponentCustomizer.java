@@ -18,7 +18,7 @@ package io.micronaut.camel.nats;
 import io.micronaut.camel.BeanProviders;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelNats;
-import io.micronaut.context.BeanContext;
+import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
 import io.micronaut.core.util.StringUtils;
@@ -65,17 +65,17 @@ final class NatsComponentCustomizer implements ComponentCustomizer {
      */
     static final String ENABLED = "micronaut.camel.nats.enabled";
 
-    private final BeanContext beanContext;
+    private final BeanProvider<Connection> connections;
     private final Environment environment;
     private final Map<Component, Connection> given = Collections.synchronizedMap(new WeakHashMap<>());
     private final Set<CamelContext> contexts = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     /**
-     * @param beanContext The bean context, which has the NATS connections
+     * @param connections The NATS connections
      * @param environment The environment
      */
-    NatsComponentCustomizer(BeanContext beanContext, Environment environment) {
-        this.beanContext = beanContext;
+    NatsComponentCustomizer(BeanProvider<Connection> connections, Environment environment) {
+        this.connections = connections;
         this.environment = environment;
     }
 
@@ -91,7 +91,7 @@ final class NatsComponentCustomizer implements ComponentCustomizer {
         if (configuration.getConnection() == null && configuration.getServers() == null
             && !CamelComponentOptions.isSet(environment, name, "connection", "servers")) {
             // with several connections and none primary, the routes choose
-            BeanProviders.findSingle(beanContext, Connection.class).ifPresent(connection -> {
+            BeanProviders.findSingle(connections, null).ifPresent(connection -> {
                 configuration.setConnection(connection);
                 given.put(component, connection);
                 CamelContext camelContext = component.getCamelContext();

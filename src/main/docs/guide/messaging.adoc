@@ -95,16 +95,9 @@ micronaut:
 
 Micronaut JMS registers two `ConnectionFactory` beans per broker, the factory of the JMS client and a connection pool that decorates it, so Camel cannot autowire one. Micronaut Camel gives the `jms` and `sjms` components the factory of the JMS client: Spring JMS, on which the `jms` component is built, manages connections and sessions itself.
 
-[cols="1,2"]
-|===
-|Property |Effect
+These properties change which connection factory the components are given:
 
-|`micronaut.camel.jms.connection-factory`
-|The name of the connection factory to use when there are several brokers, such as `activeMqArtemisConnectionFactory`; for the `amqp` component, the name of the Qpid JMS connection factory to use when there are several
-
-|`micronaut.camel.jms.pooled`
-|`true` to use the connection pool of Micronaut JMS instead
-|===
+include::{includedir}configurationProperties/io.micronaut.camel.jms.connection.CamelJmsConfiguration.adoc[]
 
 The ActiveMQ components (`activemq`, `activemq6`) create their own connection factory and are left unchanged. The three integrations select the connection factory the same way, so the `micronaut.camel.jms.*` properties apply to `micronaut-camel-sjms` and `micronaut-camel-amqp` too. `micronaut-camel-sjms` does not depend on camel-jms or Spring JMS. The `amqp` component needs an AMQP 1.0 connection factory, so it is given a Qpid JMS `JmsConnectionFactory` bean of the application: the one named by `micronaut.camel.jms.connection-factory`, if there is one with that name, otherwise the only one, or the primary one among several, unless the component's own connection options, such as `camel.component.amqp.host`, are set.
 

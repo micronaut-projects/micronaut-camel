@@ -15,10 +15,8 @@
  */
 package io.micronaut.camel.mqtt;
 
-import io.micronaut.camel.BeanProviders;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelPahoMqtt5;
-import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
 import io.micronaut.core.util.StringUtils;
@@ -69,17 +67,17 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
     private static final String SSL_CLIENT_PROPS = "sslClientProps";
 
     private final Environment environment;
-    private final BeanContext beanContext;
+    private final @Nullable MqttSslSettings sslSettings;
     private final Map<Component, Applied> applied = Collections.synchronizedMap(new WeakHashMap<>());
     private final Set<CamelContext> contexts = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     /**
      * @param environment The environment
-     * @param beanContext The bean context
+     * @param sslSettings The SSL settings of the Micronaut MQTT client, when it is on the classpath
      */
-    PahoMqtt5ComponentCustomizer(Environment environment, BeanContext beanContext) {
+    PahoMqtt5ComponentCustomizer(Environment environment, @Nullable MqttSslSettings sslSettings) {
         this.environment = environment;
-        this.beanContext = beanContext;
+        this.sslSettings = sslSettings;
     }
 
     @Override
@@ -101,7 +99,7 @@ final class PahoMqtt5ComponentCustomizer implements ComponentCustomizer {
             && MqttClientSettings.apply(environment, "mqtt.client.user-name", configuration::setUserName);
         boolean password = configuration.getPassword() == null && !CamelComponentOptions.isSet(environment, name, "password")
             && MqttClientSettings.apply(environment, "mqtt.client.password", configuration::setPassword);
-        MqttSslSettings.Ssl ssl = BeanProviders.findSingle(beanContext, MqttSslSettings.class).map(MqttSslSettings::get).orElse(null);
+        MqttSslSettings.Ssl ssl = sslSettings == null ? null : sslSettings.get();
         boolean socketFactory = false;
         Properties sslProperties = null;
         Properties sslDefaults = new Properties();
