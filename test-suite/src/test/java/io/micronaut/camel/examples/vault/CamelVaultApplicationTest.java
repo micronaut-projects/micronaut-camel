@@ -15,6 +15,8 @@
  */
 package io.micronaut.camel.examples.vault;
 
+import io.micronaut.core.annotation.Introspected;
+import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.client.HttpClient;
@@ -30,6 +32,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.vault.VaultContainer;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,26 +84,30 @@ class CamelVaultApplicationTest implements TestPropertyProvider {
     @Test
     void carsArePersisted() throws Exception {
         // the table is created by a timer route when Camel starts
-        assertEquals("[]", awaitCars());
+        assertEquals(List.of(), awaitCars());
 
         client.toBlocking().exchange(HttpRequest.POST("/api/cars", "{\"brand\": \"Ford\", \"model\": \"Mustang\", \"year\": 2024}")
             .contentType(MediaType.APPLICATION_JSON_TYPE));
 
-        assertEquals("[{\"brand\":\"Ford\",\"model\":\"Mustang\",\"year\":2024}]", awaitCars());
+        assertEquals(List.of(new Car("Ford", "Mustang", 2024)), awaitCars());
 
         // the values are statement parameters, so a quote is stored as it is rather than ending the SQL string
         client.toBlocking().exchange(HttpRequest.POST("/api/cars", "{\"brand\": \"O'Reilly\", \"model\": \"T\", \"year\": 1908}")
             .contentType(MediaType.APPLICATION_JSON_TYPE));
 
-        assertEquals("[{\"brand\":\"Ford\",\"model\":\"Mustang\",\"year\":2024},"
-            + "{\"brand\":\"O'Reilly\",\"model\":\"T\",\"year\":1908}]", awaitCars());
+        assertEquals(List.of(new Car("Ford", "Mustang", 2024), new Car("O'Reilly", "T", 1908)), awaitCars());
     }
 
-    private String awaitCars() throws InterruptedException {
+    /**
+     * @return The cars by brand, as the query of the route does not order them
+     */
+    private List<Car> awaitCars() throws InterruptedException {
         long deadline = System.currentTimeMillis() + 15_000;
         while (true) {
             try {
-                return client.toBlocking().retrieve(HttpRequest.GET("/api/cars"));
+                return client.toBlocking().retrieve(HttpRequest.GET("/api/cars"), Argument.listOf(Car.class)).stream()
+                    .sorted(Comparator.comparing(Car::brand))
+                    .toList();
             } catch (HttpClientResponseException e) {
                 if (System.currentTimeMillis() > deadline) {
                     throw e;
@@ -107,5 +115,9 @@ class CamelVaultApplicationTest implements TestPropertyProvider {
                 Thread.sleep(200);
             }
         }
+    }
+
+    @Introspected
+    record Car(String brand, String model, int year) {
     }
 }

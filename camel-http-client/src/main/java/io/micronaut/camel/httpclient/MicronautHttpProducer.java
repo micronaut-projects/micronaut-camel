@@ -94,10 +94,13 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
             try {
                 executor.execute(() -> complete(exchange, callback, request, context, result, error));
             } catch (RejectedExecutionException e) {
-                // the exchange fails rather than continuing its route on the I/O thread of the HTTP client
-                exchange.setException(new RejectedExecutionException(
-                    "The executor that continues the exchanges once their responses are received rejected the exchange", e));
-                callback.done(false);
+                // the exchange fails rather than continuing its route on the I/O thread of the HTTP client, and its
+                // error handler, which may run on this thread, has the context of the caller as well
+                try (PropagatedContext.Scope ignored = context.propagate()) {
+                    exchange.setException(new RejectedExecutionException(
+                        "The executor that continues the exchanges once their responses are received rejected the exchange", e));
+                    callback.done(false);
+                }
             }
         });
         return false;

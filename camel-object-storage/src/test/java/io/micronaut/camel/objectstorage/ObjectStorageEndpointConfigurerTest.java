@@ -34,7 +34,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -80,6 +82,23 @@ class ObjectStorageEndpointConfigurerTest {
         assertTrue(endpoint.isStreaming());
         assertTrue(endpoint.isLazyStartProducer());
         assertSame(recording, endpoint.getOperations());
+    }
+
+    @Test
+    void aNameInAnotherCaseOnlyMatchesWhenTheCaseIsIgnored() {
+        var configurer = new ObjectStorageEndpointConfigurer();
+        ObjectStorageEndpoint endpoint = assertInstanceOf(ObjectStorageEndpoint.class,
+            camelContext.getEndpoint("object-storage:files?key=case.txt"));
+
+        assertFalse(configurer.configure(camelContext, endpoint, "KEY", "other.txt", false));
+        assertEquals("case.txt", endpoint.getKey());
+        assertNull(configurer.getOptionType("KEY", false));
+        assertNull(configurer.getOptionValue(endpoint, "KEY", false));
+
+        assertTrue(configurer.configure(camelContext, endpoint, "KEY", "other.txt", true));
+        assertEquals("other.txt", endpoint.getKey());
+        assertEquals(String.class, configurer.getOptionType("KEY", true));
+        assertEquals("other.txt", configurer.getOptionValue(endpoint, "KEY", true));
     }
 
     @Test

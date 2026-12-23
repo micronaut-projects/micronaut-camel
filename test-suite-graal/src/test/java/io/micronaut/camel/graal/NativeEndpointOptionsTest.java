@@ -19,8 +19,10 @@ import io.micronaut.context.annotation.Property;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import org.apache.camel.Exchange;
 import org.apache.camel.FluentProducerTemplate;
+import org.apache.camel.builder.RouteBuilder;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -44,12 +46,17 @@ class NativeEndpointOptionsTest {
 
     @Test
     void theOptionsOfTheHttpEndpointsAreBound() {
-        // throwExceptionOnFailure=false: the error response is the reply rather than an exception
-        Exchange exchange = producer.to("micronaut-http:" + server.getURL() + "/native/missing?throwExceptionOnFailure=false&httpMethod=GET")
-            .send();
+        // without the httpMethod option, a request without a body is a GET
+        Exchange method = producer.to("micronaut-http:" + server.getURL() + "/native-options/method?httpMethod=PUT").send();
 
-        assertNull(exchange.getException());
-        assertEquals(404, exchange.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE));
+        assertNull(method.getException());
+        assertEquals("PUT", method.getMessage().getBody(String.class));
+
+        // without the throwExceptionOnFailure option, the error response is an exception
+        Exchange missing = producer.to("micronaut-http:" + server.getURL() + "/native-options/missing?throwExceptionOnFailure=false").send();
+
+        assertNull(missing.getException());
+        assertEquals(404, missing.getMessage().getHeader(Exchange.HTTP_RESPONSE_CODE));
     }
 
     @Test
@@ -61,5 +68,13 @@ class NativeEndpointOptionsTest {
 
         assertNull(retrieved.getException());
         assertEquals("Hello native", new String(retrieved.getMessage().getBody(byte[].class), StandardCharsets.UTF_8));
+    }
+
+    @Singleton
+    public static class MethodRoutes extends RouteBuilder {
+        @Override
+        public void configure() {
+            from("platform-http:/native-options/method").setBody(simple("${header.CamelHttpMethod}"));
+        }
     }
 }
