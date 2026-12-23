@@ -26,7 +26,9 @@ import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -111,6 +113,27 @@ class CurrentConnectionTest {
         inTransaction((current, camelDataSource) -> {
             assertFalse(camelDataSource.getConnection().isClosed());
             assertThrows(SQLException.class, handles.getFirst()::createStatement);
+        });
+    }
+
+    @Test
+    void closingAHandleClosesItsStatements() {
+        inTransaction((current, camelDataSource) -> {
+            Connection connection = camelDataSource.getConnection();
+            Statement closed = connection.createStatement();
+            closed.close();
+            Statement statement = connection.createStatement();
+            PreparedStatement prepared = connection.prepareStatement("select 1");
+            try (Statement other = camelDataSource.getConnection().createStatement()) {
+
+                connection.close();
+
+                assertTrue(statement.isClosed());
+                assertThrows(SQLException.class, () -> statement.execute("select 1"));
+                assertThrows(SQLException.class, prepared::executeQuery);
+                // the one of another handle of the same transaction
+                assertTrue(other.execute("select 1"));
+            }
         });
     }
 

@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 /**
  * Implements the methods of a {@link CurrentConnection} with the ones of its connection.
@@ -40,13 +41,18 @@ final class CurrentConnectionInterceptor implements MethodInterceptor<Connection
 
     @Override
     public @Nullable Object intercept(MethodInvocationContext<Connection, Object> context) {
+        CurrentConnection handle = (CurrentConnection) context.getTarget();
         Connection connection;
         try {
-            connection = ((CurrentConnection) context.getTarget()).openConnection();
+            connection = handle.openConnection();
         } catch (SQLException e) {
             throw sneakyThrow(e);
         }
-        return context.getExecutableMethod().invoke(connection, context.getParameterValues());
+        Object result = context.getExecutableMethod().invoke(connection, context.getParameterValues());
+        if (result instanceof Statement statement) {
+            handle.addStatement(statement);
+        }
+        return result;
     }
 
     // the intercepted methods declare it, unlike this interceptor

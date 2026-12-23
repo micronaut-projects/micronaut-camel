@@ -23,12 +23,15 @@ import io.micronaut.core.annotation.Internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The handle that Camel gets for the connection of the current Micronaut transaction or connection.
  *
- * <p>Closing it only closes the handle, as the transaction closes its connection once it completes, and
- * unwrapping it to {@link Connection} returns the handle rather than the connection of the transaction.
+ * <p>Closing it only closes the handle and the statements created with it, as the transaction closes its
+ * connection once it completes, and unwrapping it to {@link Connection} returns the handle rather than the connection of the transaction.
  * {@link CurrentConnectionInterceptor} implements the other methods, which delegate to the connection.</p>
  *
  * <p>The {@code Connection} bean of Micronaut Data also delegates to the current connection, but there is
@@ -46,6 +49,7 @@ import java.sql.SQLException;
 abstract class CurrentConnection implements Connection {
 
     private final Connection connection;
+    private final List<Statement> statements = new ArrayList<>();
     private volatile boolean closed;
 
     /**
@@ -66,9 +70,50 @@ abstract class CurrentConnection implements Connection {
         return connection;
     }
 
+    /**
+     * Remembers a statement created with this handle, to close it with the handle.
+     *
+     * @param statement The statement
+     */
+    final void addStatement(Statement statement) {
+        synchronized (statements) {
+            // a handle that is used for long only keeps the statements that are still open
+            statements.removeIf(CurrentConnection::isClosed);
+            statements.add(statement);
+        }
+    }
+
+    private static boolean isClosed(Statement statement) {
+        try {
+            return statement.isClosed();
+        } catch (SQLException _) {
+            return false;
+        }
+    }
+
     @Override
-    public void close() {
+    public void close() throws SQLException {
         closed = true;
+        List<Statement> open;
+        synchronized (statements) {
+            open = List.copyOf(statements);
+            statements.clear();
+        }
+        SQLException failure = null;
+        for (Statement statement : open) {
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
     }
 
     @Override
