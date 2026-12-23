@@ -34,6 +34,7 @@ micronaut-rabbitmq = "5.1.0"
 micronaut-mqtt = "4.2.0"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
+stringtemplate = "4.3.4"
 
 # Managed versions appear in the BOM
 managed-camel = "4.22.1"
@@ -116,6 +117,9 @@ testcontainers-activemq = { module = "org.testcontainers:testcontainers-activemq
 testcontainers-hivemq = { module = "org.testcontainers:testcontainers-hivemq" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-rabbitmq = { module = "org.testcontainers:testcontainers-rabbitmq" }
+
+# Referenced by the ANTLR code generator in the Groovy JAR, for the native test suite
+stringtemplate = { module = "org.antlr:ST4", version.ref = "stringtemplate" }
 
 [bundles]
 
