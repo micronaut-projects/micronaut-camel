@@ -22,10 +22,8 @@ import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
-import io.micronaut.context.exceptions.BeanInstantiationException;
 import io.micronaut.core.type.Argument;
 import io.micronaut.data.connection.ConnectionOperations;
-import io.micronaut.data.connection.jdbc.advice.ContextualConnection;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.qualifiers.Qualifiers;
@@ -44,7 +42,6 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * A primary data source that is not the one named {@code default} has connection operations of its own.
@@ -73,26 +70,13 @@ class PrimaryDataSourceTest {
 
     @Test
     void eachDataSourceGetsItsCurrentConnectionWithANamedPrimary() {
-        assertCurrentConnectionsAreUsed("named", "other");
+        assertCurrentConnectionsAreUsed("named", "default");
     }
 
     @Test
     void eachDataSourceGetsItsCurrentConnectionWithAnUnnamedPrimary() {
+        // not next to the default data source, which is primary as well: Micronaut would take it for the unnamed one
         assertCurrentConnectionsAreUsed("unnamed", "other");
-    }
-
-    @Test
-    void thereIsNoCurrentConnectionOfAnotherPrimaryNextToTheDefaultDataSource() {
-        try (ApplicationContext context = run("named", "default")) {
-            // the default data source is primary as well, and Micronaut Data cannot create the connection of the other
-            assertThrows(BeanInstantiationException.class,
-                () -> context.getBean(ContextualConnection.class, Qualifiers.byName("reports")));
-
-            assertCurrentConnectionIsUsed(context, "DEFAULTDB", definition -> isNamed(definition, "default"));
-            // it fails, rather than using a connection outside of the transaction
-            assertThrows(BeanInstantiationException.class,
-                () -> assertCurrentConnectionIsUsed(context, "REPORTSDB", definition -> !isNamed(definition, "default")));
-        }
     }
 
     private static void assertDefaultTransactionIsNotUsed(String primary) {

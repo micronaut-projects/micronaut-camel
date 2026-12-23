@@ -17,6 +17,7 @@ package io.micronaut.camel.jdbc;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.data.connection.ConnectionOperations;
+import io.micronaut.data.connection.ConnectionStatus;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
 import org.jspecify.annotations.Nullable;
 
@@ -26,13 +27,14 @@ import java.sql.SQLException;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * A {@link DataSource} for Camel that returns the connection of the current Micronaut transaction
  * or connection when there is one, and a new connection from the target data source otherwise.
  *
- * <p>The current connection is the {@code Connection} bean that Micronaut Data declares for the data
- * source. Closing it does nothing, as the transaction closes the connection once it completes.</p>
+ * <p>Closing the connection of a transaction does nothing but close the handle that Camel got, as the
+ * transaction closes the connection once it completes.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -40,55 +42,49 @@ import java.util.function.Supplier;
 @Internal
 final class TransactionAwareDataSource extends DelegatingDataSource {
 
-    private final Supplier<Optional<CurrentConnection>> currentConnectionSupplier;
-    private final AtomicReference<@Nullable CurrentConnection> currentConnection = new AtomicReference<>();
+    private final Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier;
+    private final UnaryOperator<Connection> handles;
+    private final AtomicReference<@Nullable ConnectionOperations<Connection>> connectionOperations = new AtomicReference<>();
 
     /**
-     * @param targetDataSource          The data source that opens new connections
-     * @param currentConnectionSupplier Finds the current connection of the data source
+     * @param targetDataSource             The data source that opens new connections
+     * @param connectionOperationsSupplier Finds the connection operations of the data source
+     * @param handles                      Creates a {@link CurrentConnection} for the current connection
      */
     TransactionAwareDataSource(DataSource targetDataSource,
-                               Supplier<Optional<CurrentConnection>> currentConnectionSupplier) {
+                               Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier,
+                               UnaryOperator<Connection> handles) {
         super(targetDataSource);
-        this.currentConnectionSupplier = currentConnectionSupplier;
+        this.connectionOperationsSupplier = connectionOperationsSupplier;
+        this.handles = handles;
     }
 
     @Override
     public Connection getConnection() throws SQLException {
-        CurrentConnection current = currentConnection();
-        if (current != null && current.operations().findConnectionStatus().isPresent()) {
-            return current.connection().get();
+        Optional<ConnectionStatus<Connection>> status = connectionOperations().flatMap(ConnectionOperations::findConnectionStatus);
+        if (status.isPresent()) {
+            return handles.apply(status.get().getConnection());
         }
         return getTargetDataSource().getConnection();
     }
 
     /**
-     * Finds the connection beans once they exist, without remembering that they are missing, as
+     * Finds the connection operations once they exist, without remembering that they are missing, as
      * a lookup made while the application starts may miss them.
      *
-     * @return The current connection of the data source, if Micronaut Data declares one
+     * @return The connection operations of the data source, if any
      */
-    private @Nullable CurrentConnection currentConnection() {
-        CurrentConnection current = currentConnection.get();
-        if (current == null) {
-            current = currentConnectionSupplier.get().orElse(null);
-            currentConnection.set(current);
+    private Optional<ConnectionOperations<Connection>> connectionOperations() {
+        ConnectionOperations<Connection> operations = connectionOperations.get();
+        if (operations == null) {
+            operations = connectionOperationsSupplier.get().orElse(null);
+            connectionOperations.set(operations);
         }
-        return current;
+        return Optional.ofNullable(operations);
     }
 
     @Override
     public String toString() {
         return "TransactionAwareDataSource[" + getTargetDataSource() + "]";
-    }
-
-    /**
-     * The current connection of a data source bean.
-     *
-     * @param operations Knows whether there is a current connection
-     * @param connection Gets the connection bean of Micronaut Data, which delegates to the current
-     *                   connection and ignores {@link Connection#close()}
-     */
-    record CurrentConnection(ConnectionOperations<Connection> operations, Supplier<? extends Connection> connection) {
     }
 }

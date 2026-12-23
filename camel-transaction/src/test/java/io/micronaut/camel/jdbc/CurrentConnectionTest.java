@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.jdbc;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.data.connection.jdbc.advice.ContextualConnection;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -26,17 +27,19 @@ import org.junit.jupiter.api.Test;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The connection of the current transaction that Camel gets.
+ * The handle that Camel gets for the connection of the current transaction.
  */
 @MicronautTest(transactional = false)
 @Property(name = "datasources.default.url", value = "jdbc:h2:mem:connectionHandle;DB_CLOSE_DELAY=-1")
@@ -44,6 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Property(name = "datasources.default.password", value = "")
 @Property(name = "datasources.default.driver-class-name", value = "org.h2.Driver")
 class CurrentConnectionTest {
+
+    @Inject
+    BeanContext beanContext;
 
     @Inject
     DataSource dataSource;
@@ -55,21 +61,26 @@ class CurrentConnectionTest {
     TransactionOperations<Connection> transactionOperations;
 
     @Test
-    void closingTheConnectionLeavesTheTransactionOpen() {
+    void aHandleHasItsOwnIdentity() {
         inTransaction((current, camelDataSource) -> {
             Connection connection = camelDataSource.getConnection();
-            // the one of Micronaut, rather than a proxy of Camel
-            assertInstanceOf(ContextualConnection.class, connection);
+            Connection other = camelDataSource.getConnection();
 
+            assertEquals(connection, connection);
+            assertNotEquals(connection, other);
+            assertEquals(connection.hashCode(), connection.hashCode());
+            assertTrue(connection.toString().startsWith("Current connection ["), connection.toString());
+
+            // closing a handle leaves the others, and the transaction, open
             connection.close();
-
+            assertTrue(connection.isClosed());
+            assertFalse(other.isClosed());
             assertFalse(current.isClosed());
-            assertFalse(camelDataSource.getConnection().isClosed());
         });
     }
 
     @Test
-    void theConnectionUnwrapsToTheOneOfTheDriver() {
+    void aHandleUnwrapsToTheConnectionOfTheDriver() {
         inTransaction((current, camelDataSource) -> {
             Connection connection = camelDataSource.getConnection();
 
@@ -86,6 +97,28 @@ class CurrentConnectionTest {
 
             assertThrows(SQLException.class, () -> connection.prepareStatement("not a statement"));
         });
+    }
+
+    @Test
+    void aClosedHandleDoesNotReachALaterTransaction() {
+        List<Connection> handles = new ArrayList<>();
+        inTransaction((current, camelDataSource) -> {
+            try (Connection connection = camelDataSource.getConnection()) {
+                handles.add(connection);
+            }
+        });
+
+        inTransaction((current, camelDataSource) -> {
+            assertFalse(camelDataSource.getConnection().isClosed());
+            assertThrows(SQLException.class, handles.getFirst()::createStatement);
+        });
+    }
+
+    @Test
+    void theHandleIsNotAConnectionBean() {
+        // the one of Micronaut Data is injected
+        assertInstanceOf(ContextualConnection.class, beanContext.getBean(Connection.class));
+        assertEquals(1, beanContext.getBeansOfType(Connection.class).size());
     }
 
     @Test
