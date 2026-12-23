@@ -83,7 +83,7 @@ public final class ObjectStorageEndpointConfigurer extends PropertyConfigurerSup
             case "key" -> target.getKey();
             case "lazystartproducer" -> target.isLazyStartProducer();
             case "operation" -> target.getOperation().name().toLowerCase(Locale.ROOT);
-            case "operations" -> target.getOperations();
+            case "operations" -> target.operationsOption();
             case "streaming" -> target.isStreaming();
             default -> null;
         };

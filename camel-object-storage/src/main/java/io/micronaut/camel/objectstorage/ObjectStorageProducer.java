@@ -20,6 +20,7 @@ import io.micronaut.objectstorage.ObjectStorageOperations;
 import io.micronaut.objectstorage.request.UploadRequest;
 import io.micronaut.objectstorage.response.UploadResponse;
 import org.apache.camel.Exchange;
+import org.apache.camel.InvalidPayloadException;
 import org.apache.camel.Message;
 import org.apache.camel.WrappedFile;
 import org.apache.camel.support.DefaultProducer;
@@ -28,6 +29,7 @@ import org.apache.camel.util.IOHelper;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,6 +37,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Performs the operation of an {@code object-storage} endpoint.
@@ -44,8 +47,15 @@ import java.util.Optional;
  */
 final class ObjectStorageProducer extends DefaultProducer {
 
-    ObjectStorageProducer(ObjectStorageEndpoint endpoint) {
+    private final Supplier<ObjectStorageOperations<?, ?, ?>> operationsSupplier;
+
+    /**
+     * @param endpoint           The endpoint
+     * @param operationsSupplier The object storage operations of the endpoint
+     */
+    ObjectStorageProducer(ObjectStorageEndpoint endpoint, Supplier<ObjectStorageOperations<?, ?, ?>> operationsSupplier) {
         super(endpoint);
+        this.operationsSupplier = operationsSupplier;
     }
 
     @Override
@@ -56,7 +66,7 @@ final class ObjectStorageProducer extends DefaultProducer {
     @Override
     public void process(Exchange exchange) throws Exception {
         Message message = exchange.getMessage();
-        ObjectStorageOperations<?, ?, ?> operations = getEndpoint().getOperations();
+        ObjectStorageOperations<?, ?, ?> operations = operationsSupplier.get();
         switch (operation(message)) {
             case UPLOAD -> upload(operations, message);
             case RETRIEVE -> retrieve(operations, exchange);
@@ -102,7 +112,8 @@ final class ObjectStorageProducer extends DefaultProducer {
         return ObjectKeys.check(key);
     }
 
-    private void upload(ObjectStorageOperations<?, ?, ?> operations, Message message) throws Exception {
+    private void upload(ObjectStorageOperations<?, ?, ?> operations, Message message)
+        throws IOException, InvalidPayloadException {
         String key = key(message);
         String contentType = message.getHeader(ObjectStorageConstants.CONTENT_TYPE, String.class);
         if (contentType == null) {
@@ -143,11 +154,15 @@ final class ObjectStorageProducer extends DefaultProducer {
      */
     private static @Nullable Path file(@Nullable Object body) {
         Object value = body instanceof WrappedFile<?> wrapped ? wrapped.getFile() : body;
-        Path path = value instanceof Path p ? p : value instanceof File f ? f.toPath() : null;
+        Path path = switch (value) {
+            case Path p -> p;
+            case File f -> f.toPath();
+            case null, default -> null;
+        };
         return path != null && Files.isRegularFile(path) ? path : null;
     }
 
-    private void retrieve(ObjectStorageOperations<?, ?, ?> operations, Exchange exchange) throws Exception {
+    private void retrieve(ObjectStorageOperations<?, ?, ?> operations, Exchange exchange) throws IOException {
         Message message = exchange.getMessage();
         Optional<ObjectStorageEntry<?>> entry = operations.retrieve(key(message));
         // the headers describe the retrieved object only: not an object that the exchange retrieved before

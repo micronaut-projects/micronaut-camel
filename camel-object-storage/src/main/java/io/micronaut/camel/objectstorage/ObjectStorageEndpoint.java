@@ -24,6 +24,8 @@ import org.apache.camel.spi.UriEndpoint;
 import org.apache.camel.support.DefaultEndpoint;
 import org.jspecify.annotations.Nullable;
 
+import java.util.function.Supplier;
+
 /**
  * An endpoint of the {@code object-storage} component.
  *
@@ -38,16 +40,20 @@ public class ObjectStorageEndpoint extends DefaultEndpoint {
     private ObjectStorageOperation operation = ObjectStorageOperation.UPLOAD;
     private @Nullable String key;
     private boolean streaming;
+    private final Supplier<ObjectStorageOperations<?, ?, ?>> namedOperations;
     private @Nullable ObjectStorageOperations<?, ?, ?> operations;
 
     /**
-     * @param uri       The URI
-     * @param component The component
-     * @param name      The name of the object storage
+     * @param uri             The URI
+     * @param component       The component
+     * @param name            The name of the object storage
+     * @param namedOperations Finds the operations of the object storage of the name
      */
-    ObjectStorageEndpoint(String uri, ObjectStorageComponent component, String name) {
+    ObjectStorageEndpoint(String uri, ObjectStorageComponent component, String name,
+                          Supplier<ObjectStorageOperations<?, ?, ?>> namedOperations) {
         super(uri, component);
         this.name = name;
+        this.namedOperations = namedOperations;
     }
 
     @Override
@@ -109,12 +115,17 @@ public class ObjectStorageEndpoint extends DefaultEndpoint {
     }
 
     /**
-     * @return The object storage operations, those of the object storage of the name by default
+     * @return The value of the {@code operations} option, or the operations of the object storage of the name once the
+     * endpoint uses them
      */
-    public ObjectStorageOperations<?, ?, ?> getOperations() {
+    @Nullable Object operationsOption() {
+        return operations;
+    }
+
+    private ObjectStorageOperations<?, ?, ?> resolveOperations() {
         ObjectStorageOperations<?, ?, ?> result = operations;
         if (result == null) {
-            result = getComponent().operations(name);
+            result = namedOperations.get();
             operations = result;
         }
         return result;
@@ -129,7 +140,7 @@ public class ObjectStorageEndpoint extends DefaultEndpoint {
 
     @Override
     public Producer createProducer() {
-        return new ObjectStorageProducer(this);
+        return new ObjectStorageProducer(this, this::resolveOperations);
     }
 
     @Override
@@ -141,6 +152,6 @@ public class ObjectStorageEndpoint extends DefaultEndpoint {
     protected void doStart() throws Exception {
         super.doStart();
         // fail fast on an unknown object storage
-        getOperations();
+        resolveOperations();
     }
 }

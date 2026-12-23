@@ -81,7 +81,7 @@ class ObjectStorageEndpointConfigurerTest {
         assertEquals("reports/2026.txt", endpoint.getKey());
         assertTrue(endpoint.isStreaming());
         assertTrue(endpoint.isLazyStartProducer());
-        assertSame(recording, endpoint.getOperations());
+        assertSame(recording, new ObjectStorageEndpointConfigurer().getOptionValue(endpoint, "operations", false));
     }
 
     @Test

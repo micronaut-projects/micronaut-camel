@@ -27,6 +27,9 @@ import org.apache.camel.support.DefaultEndpoint;
 import org.apache.camel.support.DefaultHeaderFilterStrategy;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * An endpoint of the {@code micronaut-http} component.
  *
@@ -44,7 +47,7 @@ public class MicronautHttpEndpoint extends DefaultEndpoint implements HeaderFilt
     private boolean throwExceptionOnFailure = true;
     private boolean forwardCredentialHeaders;
     private HeaderFilterStrategy headerFilterStrategy = defaultHeaderFilterStrategy();
-    private volatile @Nullable HttpClient client;
+    private final AtomicReference<@Nullable HttpClient> client = new AtomicReference<>();
 
     /**
      * @param uri       The URI
@@ -152,10 +155,10 @@ public class MicronautHttpEndpoint extends DefaultEndpoint implements HeaderFilt
      * @return The HTTP client of the service or URL
      */
     HttpClient client() {
-        HttpClient result = client;
+        HttpClient result = client.get();
         if (result == null) {
             result = getComponent().client(clientId);
-            client = result;
+            client.set(result);
         }
         return result;
     }
@@ -182,7 +185,7 @@ public class MicronautHttpEndpoint extends DefaultEndpoint implements HeaderFilt
         strategy.setInFilterStartsWith(DefaultHeaderFilterStrategy.CAMEL_FILTER_STARTS_WITH);
         strategy.setLowerCase(true);
         // headers that the client sets from the request itself
-        strategy.getOutFilter().addAll(java.util.List.of("content-length", "content-type", "host", "connection",
+        strategy.getOutFilter().addAll(List.of("content-length", "content-type", "host", "connection",
             "transfer-encoding", "keep-alive", "upgrade", "te", "trailer", "proxy-connection", "accept-encoding"));
         return strategy;
     }

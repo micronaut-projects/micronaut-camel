@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /**
@@ -66,7 +67,7 @@ public class MicronautHttpComponent extends DefaultComponent {
 
     private final HttpClientRegistry<HttpClient> clientRegistry;
     private final BeanProvider<Executor> blockingExecutor;
-    private volatile @Nullable Executor continuationExecutor;
+    private final AtomicReference<@Nullable Executor> continuationExecutor = new AtomicReference<>();
 
     /**
      * @param clientRegistry   The registry of the HTTP clients
@@ -124,10 +125,10 @@ public class MicronautHttpComponent extends DefaultComponent {
      * HTTP client
      */
     Executor continuationExecutor() {
-        Executor result = continuationExecutor;
+        Executor result = continuationExecutor.get();
         if (result == null) {
             result = blockingExecutor.get();
-            continuationExecutor = result;
+            continuationExecutor.set(result);
         }
         return result;
     }

@@ -26,6 +26,7 @@ import org.apache.camel.spi.PropertyConfigurer;
 import org.apache.camel.support.DefaultComponent;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The {@code object-storage} Camel component: a producer that uploads, retrieves, deletes, checks and lists
@@ -77,7 +78,7 @@ public class ObjectStorageComponent extends DefaultComponent {
     @Override
     protected Endpoint createEndpoint(String uri, String remaining, Map<String, Object> parameters) throws Exception {
         String name = remaining.isEmpty() ? DEFAULT_NAME : remaining;
-        ObjectStorageEndpoint endpoint = new ObjectStorageEndpoint(uri, this, name);
+        ObjectStorageEndpoint endpoint = new ObjectStorageEndpoint(uri, this, name, () -> operations(name));
         setProperties(endpoint, parameters);
         return endpoint;
     }
@@ -88,9 +89,9 @@ public class ObjectStorageComponent extends DefaultComponent {
      * @param name The name of the object storage configuration
      * @return The operations
      */
-    ObjectStorageOperations<?, ?, ?> operations(String name) {
+    private ObjectStorageOperations<?, ?, ?> operations(String name) {
         return beanContext.findBean(ObjectStorageOperations.class, Qualifiers.byName(name))
-            .or(() -> DEFAULT_NAME.equals(name) ? beanContext.findBean(ObjectStorageOperations.class) : java.util.Optional.empty())
+            .or(() -> DEFAULT_NAME.equals(name) ? beanContext.findBean(ObjectStorageOperations.class) : Optional.empty())
             .orElseThrow(() -> new IllegalArgumentException("No object storage named " + name
                 + ": configure micronaut.object-storage.<provider>." + name));
     }

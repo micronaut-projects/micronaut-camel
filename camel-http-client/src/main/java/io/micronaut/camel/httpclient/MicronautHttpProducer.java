@@ -25,6 +25,7 @@ import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import org.apache.camel.AsyncCallback;
 import org.apache.camel.Exchange;
+import org.apache.camel.InvalidPayloadException;
 import org.apache.camel.Message;
 import org.apache.camel.spi.HeaderFilterStrategy;
 import org.apache.camel.support.DefaultAsyncProducer;
@@ -34,11 +35,11 @@ import org.jspecify.annotations.Nullable;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -118,7 +119,7 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
                         exchange.setException(cause);
                     }
                 } else {
-                    readResponse(exchange, request, result);
+                    readResponse(exchange, request, Objects.requireNonNull(result, "response"));
                 }
             } catch (Exception e) {
                 exchange.setException(e);
@@ -128,17 +129,10 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         }
     }
 
-    private MutableHttpRequest<?> createRequest(Exchange exchange) throws Exception {
+    private MutableHttpRequest<?> createRequest(Exchange exchange) throws InvalidPayloadException {
         Message message = exchange.getMessage();
         MicronautHttpEndpoint endpoint = getEndpoint();
-        String methodName = message.getHeader(Exchange.HTTP_METHOD, String.class);
-        if (methodName == null || methodName.isBlank()) {
-            methodName = endpoint.getHttpMethod();
-        }
-        if (methodName == null || methodName.isBlank()) {
-            methodName = message.getBody() == null ? "GET" : "POST";
-        }
-        methodName = methodName.trim();
+        String methodName = methodName(message);
         HttpMethod method = HttpMethod.parse(methodName.toUpperCase(Locale.ROOT));
         String query = message.getHeader(Exchange.HTTP_QUERY, String.class);
         if (query == null) {
@@ -149,25 +143,7 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         MutableHttpRequest<Object> request = method == HttpMethod.CUSTOM
             ? HttpRequest.create(method, uri, methodName)
             : HttpRequest.create(method, uri);
-        HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
-        HopByHopHeaders hopByHop = HopByHopHeaders.of(values(message.getHeader(CONNECTION)));
-        boolean forwardCredentials = endpoint.isForwardCredentialHeaders();
-        for (Map.Entry<String, Object> header : message.getHeaders().entrySet()) {
-            String name = header.getKey();
-            if (hopByHop.contains(name) || !forwardCredentials && CREDENTIAL_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            Iterator<?> values = ObjectHelper.createIterator(header.getValue(), null, true);
-            while (values.hasNext()) {
-                Object value = values.next();
-                if (value != null && !filter.applyFilterToCamelHeaders(name, value, exchange)) {
-                    String text = exchange.getContext().getTypeConverter().convertTo(String.class, exchange, value);
-                    if (text != null) {
-                        request.getHeaders().add(name, text);
-                    }
-                }
-            }
-        }
+        addHeaders(request, exchange);
         // the body of a GET or HEAD request is not converted, nor sent
         if (message.getBody() != null && request.getMethod().permitsRequestBody()) {
             byte[] body = message.getMandatoryBody(byte[].class);
@@ -180,7 +156,53 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
         return request;
     }
 
-    private void readResponse(Exchange exchange, HttpRequest<?> request, HttpResponse<?> response) throws Exception {
+    /**
+     * @param message The message
+     * @return The method of the header, else of the endpoint, else the one that suits the body
+     */
+    private String methodName(Message message) {
+        String methodName = message.getHeader(Exchange.HTTP_METHOD, String.class);
+        if (methodName == null || methodName.isBlank()) {
+            methodName = getEndpoint().getHttpMethod();
+        }
+        if (methodName == null || methodName.isBlank()) {
+            return message.getBody() == null ? "GET" : "POST";
+        }
+        return methodName.trim();
+    }
+
+    /**
+     * Adds the headers of the message that are sent to the service.
+     *
+     * @param request  The request
+     * @param exchange The exchange
+     */
+    private void addHeaders(MutableHttpRequest<?> request, Exchange exchange) {
+        Map<String, Object> headers = exchange.getMessage().getHeaders();
+        HeaderFilterStrategy filter = getEndpoint().getHeaderFilterStrategy();
+        HopByHopHeaders hopByHop = HopByHopHeaders.of(values(exchange.getMessage().getHeader(CONNECTION)));
+        boolean forwardCredentials = getEndpoint().isForwardCredentialHeaders();
+        for (Map.Entry<String, Object> header : headers.entrySet()) {
+            String name = header.getKey();
+            boolean credentials = CREDENTIAL_HEADERS.contains(name.toLowerCase(Locale.ROOT));
+            if (!hopByHop.contains(name) && (forwardCredentials || !credentials)) {
+                for (Object value : values(header.getValue())) {
+                    if (value != null && !filter.applyFilterToCamelHeaders(name, value, exchange)) {
+                        addHeader(request, exchange, name, value);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void addHeader(MutableHttpRequest<?> request, Exchange exchange, String name, Object value) {
+        String text = exchange.getContext().getTypeConverter().convertTo(String.class, exchange, value);
+        if (text != null) {
+            request.getHeaders().add(name, text);
+        }
+    }
+
+    private void readResponse(Exchange exchange, HttpRequest<?> request, HttpResponse<?> response) {
         int status = response.code();
         HopByHopHeaders hopByHop = HopByHopHeaders.of(response.getHeaders().getAll(CONNECTION));
         Map<String, List<String>> headers = new LinkedHashMap<>();
@@ -220,7 +242,7 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
     private static Charset charset(HttpResponse<?> response) {
         try {
             return response.getContentType().flatMap(MediaType::getCharset).orElse(StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return StandardCharsets.UTF_8;
         }
     }
