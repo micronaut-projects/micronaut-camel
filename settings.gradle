@@ -32,6 +32,7 @@ include 'camel-core'
 include 'camel-http'
 include 'camel-jms'
 include 'camel-kafka'
+include 'camel-jpa'
 include 'camel-management'
 include 'camel-nats'
 include 'camel-paho-mqtt5'
@@ -39,6 +40,7 @@ include 'camel-processor'
 include 'camel-sjms'
 include 'camel-spring-rabbitmq'
 include 'camel-test'
+include 'camel-transaction'
 
 include 'test-suite'
 include 'test-suite-graal'
@@ -62,4 +64,6 @@ micronautBuild {
     importMicronautCatalog("micronaut-nats")
     importMicronautCatalog("micronaut-rabbitmq")
     importMicronautCatalog("micronaut-mqtt")
+    importMicronautCatalog("micronaut-data")
+    importMicronautCatalog("micronaut-sql")
 }
