@@ -72,6 +72,7 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     // Micronaut ecosystem integrations
     testImplementation(projects.micronautCamelSecurity)
+    testImplementation(projects.micronautCamelRedis)
     testImplementation(projects.micronautCamelSpringRedis)
     testImplementation(mnRedis.micronaut.redis.lettuce.core)
     testImplementation(mnValidation.micronaut.validation)

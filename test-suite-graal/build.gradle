@@ -19,6 +19,7 @@ dependencies {
     testImplementation(projects.micronautCamelHttp)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelObjectStorage)
+    testImplementation(projects.micronautCamelRedis)
     testImplementation(mnObjectStorage.micronaut.object.storage.local)
     testImplementation(libs.camel.rest)
     testImplementation(mn.micronaut.http.server.netty)

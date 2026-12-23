@@ -82,6 +82,54 @@ The policy finds the authentication in the `CamelAuthentication` header (an `Aut
 
 === Redis
 
+The `micronaut-redis` component runs Redis commands and consumes Redis messages with https://micronaut-projects.github.io/micronaut-redis/latest/guide/[Micronaut Redis], without Spring:
+
+dependency:io.micronaut.camel:micronaut-camel-redis[]
+
+[configuration]
+----
+redis:
+  uri: redis://localhost:6379
+----
+
+snippet::io.micronaut.camel.docs.integrations.OrderCacheRoutes[tags="routes", indent=0, title="Routes using Redis"]
+
+<1> The URI names the command, in any case. `setex` stores the message body under the key of the `CamelRedis.Key` header, for the seconds of the `CamelRedis.Timeout` header.
+<2> A command that returns no data leaves the body as it is, so this publishes the order.
+<3> A command that returns data sets the body to it: the order, or `null`.
+<4> `subscribe` consumes the messages of channels, and `psubscribe` those of the channels that match patterns such as `orders.*`.
+<5> The `key` option replaces the `CamelRedis.Key` header.
+
+The component uses the client of `redis.uri`, or of the cluster of `redis.uris`, or the `redis.servers.*` one that the `server` option names. It opens its own connections with that client: one that the commands share, one for each consumer, and one for each `blpop`, `brpop` or `brpoplpush` while it waits. Commands go to the primary server: `redis.read-from` does not apply.
+
+[cols="1,1,3"]
+.Options of a `micronaut-redis` endpoint
+|===
+|Option |Default |Description
+
+|`server` | |The name of a `redis.servers.*` server
+|`key` | |The key, instead of the `CamelRedis.Key` header
+|`channels` | |The channels to consume from or publish to, or the patterns of `psubscribe`, separated by commas. A producer uses the `CamelRedis.Channel` header without it.
+|`binary` |`false` |Whether values are returned as bytes, rather than as UTF-8 text
+|`concurrentConsumers` |`1` |How many messages of a consumer are processed at the same time. With more than one, their order may change.
+|`queueSize` |`1000` |How many messages of a consumer wait to be processed. Redis cannot be asked to wait, so those received beyond are dropped, with a warning.
+|===
+
+Values are the `CamelRedis.Value` header or, without it, the message body. Text and numbers are stored as UTF-8 text, as `@Inject StatefulRedisConnection<String, String>` reads and writes them, and other bodies as the bytes that Camel converts them to. Marshal objects first, for example to JSON.
+
+Redis delivers a message to the consumers that are subscribed when it is published, and does not keep it: a consumer misses those published while its route is suspended or its connection is lost. It subscribes again once the connection is back. A route that consumes from Redis cannot start while Redis is down, and neither can the application, unless `camel.routecontroller.enabled` is `true`: Camel then starts the route once Redis is up.
+
+==== Moving from spring-redis
+
+The headers of `micronaut-redis` have the names of those of Camel's `spring-redis` component, and its commands use the same ones. These differ:
+
+* The command is part of the URI, `micronaut-redis:get` instead of `spring-redis://localhost:6379?command=GET`, and the `CamelRedis.Command` header is ignored. Use `toD("micronaut-redis:${header.command}")` for a command that depends on the message.
+* Values are text or bytes, rather than Java serialized objects, so neither component reads the values that the other stores with its default settings.
+* `msetnx` returns whether it set the keys. With `CamelRedis.WithScore`, `zrange` and `zrevrange` return a `Map` of the scores by element. The `geo*` commands return the types of Lettuce, and a distance as a `Double` in meters.
+* `zscore` is supported. `quit` and the transaction commands `multi`, `exec`, `discard`, `watch` and `unwatch` are not, as they would affect every route that shares the connection.
+
+==== The spring-redis component
+
 Camel's `spring-redis` component needs a Spring Data Redis `RedisTemplate`. Add the Redis module of Micronaut Camel, which adds `camel-spring-redis`, and https://micronaut-projects.github.io/micronaut-redis/latest/guide/[Micronaut Redis]:
 
 dependency:io.micronaut.camel:micronaut-camel-spring-redis[]
