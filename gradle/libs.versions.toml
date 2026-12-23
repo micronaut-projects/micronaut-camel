@@ -100,6 +100,7 @@ camel-jsonpath = { module = "org.apache.camel:camel-jsonpath" }
 camel-langchain4j-chat = { module = "org.apache.camel:camel-langchain4j-chat" }
 camel-langchain4j-embeddings = { module = "org.apache.camel:camel-langchain4j-embeddings" }
 camel-mcp-server-api = { module = "org.apache.camel:camel-mcp-server-api" }
+camel-controlbus = { module = "org.apache.camel:camel-controlbus" }
 camel-qdrant = { module = "org.apache.camel:camel-qdrant" }
 camel-spring-redis = { module = "org.apache.camel:camel-spring-redis" }
 camel-bean = { module = "org.apache.camel:camel-bean" }
