@@ -7,7 +7,9 @@ io.micronaut.camel.graal
 io.micronaut.camel.http
 io.micronaut.camel.info
 io.micronaut.camel.inject
+io.micronaut.camel.jms.connection
 io.micronaut.camel.json
+io.micronaut.camel.kafka
 io.micronaut.camel.micrometer
 io.micronaut.camel.processor
 io.micronaut.camel.properties

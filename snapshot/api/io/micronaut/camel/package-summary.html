@@ -117,33 +117,37 @@ feature in this package registers when the image is built.</div>
 <div class="col-last even-row-color">
 <div class="block">A Camel data format on the Micronaut JSON mapper, which is reflection-free with Micronaut Serialization.</div>
 </div>
-<div class="col-first odd-row-color"><a href="micrometer/package-summary.html">io.micronaut.camel.micrometer</a></div>
+<div class="col-first odd-row-color"><a href="kafka/package-summary.html">io.micronaut.camel.kafka</a></div>
 <div class="col-last odd-row-color">
+<div class="block">Configures the Camel Kafka component from the configuration of Micronaut Kafka.</div>
+</div>
+<div class="col-first even-row-color"><a href="micrometer/package-summary.html">io.micronaut.camel.micrometer</a></div>
+<div class="col-last even-row-color">
 <div class="block">Records Camel metrics in the Micronaut <code>MeterRegistry</code>, when <code>micronaut-micrometer-core</code>
 and <code>camel-micrometer</code> are on the classpath.</div>
 </div>
-<div class="col-first even-row-color"><a href="processor/package-summary.html">io.micronaut.camel.processor</a></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><a href="processor/package-summary.html">io.micronaut.camel.processor</a></div>
+<div class="col-last odd-row-color">
 <div class="block">The annotation processor that generates configuration and requirements from the Camel catalog.</div>
 </div>
-<div class="col-first odd-row-color"><a href="properties/package-summary.html">io.micronaut.camel.properties</a></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><a href="properties/package-summary.html">io.micronaut.camel.properties</a></div>
+<div class="col-last even-row-color">
 <div class="block">Resolves Camel property placeholders and configuration from the Micronaut environment.</div>
 </div>
-<div class="col-first even-row-color"><a href="registry/package-summary.html">io.micronaut.camel.registry</a></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><a href="registry/package-summary.html">io.micronaut.camel.registry</a></div>
+<div class="col-last odd-row-color">
 <div class="block">Exposes the Micronaut bean context as a Camel registry.</div>
 </div>
-<div class="col-first odd-row-color"><a href="requires/package-summary.html">io.micronaut.camel.requires</a></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><a href="requires/package-summary.html">io.micronaut.camel.requires</a></div>
+<div class="col-last even-row-color">
 <div class="block">Requirement annotations, generated from the Camel catalog, such as <code>@RequiresCamelKafka</code>: a bean annotated with one applies when the Camel extension is on the classpath and not disabled.</div>
 </div>
-<div class="col-first even-row-color"><a href="scheduling/package-summary.html">io.micronaut.camel.scheduling</a></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><a href="scheduling/package-summary.html">io.micronaut.camel.scheduling</a></div>
+<div class="col-last odd-row-color">
 <div class="block">A Camel scheduler for polling consumers on the Micronaut task scheduler, selected with <code>scheduler=micronaut</code>.</div>
 </div>
-<div class="col-first odd-row-color"><a href="test/package-summary.html">io.micronaut.camel.test</a></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><a href="test/package-summary.html">io.micronaut.camel.test</a></div>
+<div class="col-last even-row-color">
 <div class="block">Testing support for Camel routes in Micronaut tests.</div>
 </div>
 </div>
@@ -151,14 +155,22 @@ and <code>camel-micrometer</code> are on the classpath.</div>
 </li>
 <li>
 <div id="class-summary">
-<div class="caption"><span>Interfaces</span></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="class-summary-tab0" role="tab" aria-selected="true" aria-controls="class-summary.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="class-summary-tab1" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab1', 2)" class="table-tab">Interfaces</button><button id="class-summary-tab2" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab2', 2)" class="table-tab">Classes</button></div>
+<div id="class-summary.tabpanel" role="tabpanel" aria-labelledby="class-summary-tab0">
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color class-summary class-summary-tab1"><a href="CamelMainInitializer.html" title="interface in io.micronaut.camel">CamelMainInitializer</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="BeanProviders.html" title="class in io.micronaut.camel">BeanProviders</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Finds the one bean that an integration gives a Camel component, such as the connection factory of
+a Micronaut messaging module: the one that an injection point would get, so the only candidate, or
+the primary one when there are several.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="CamelMainInitializer.html" title="interface in io.micronaut.camel">CamelMainInitializer</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab1">
 <div class="block">Prepares the camel-main bootstrap when it is created, before it is returned as a bean, so before any
 bean listener or camel-main listener can reach it.</div>
+</div>
 </div>
 </div>
 </div>
