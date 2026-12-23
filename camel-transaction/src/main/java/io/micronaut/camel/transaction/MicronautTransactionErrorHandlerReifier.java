@@ -27,7 +27,6 @@ import org.apache.camel.spi.CamelLogger;
 import org.apache.camel.spi.ExecutorServiceManager;
 import org.apache.camel.spi.Language;
 import org.apache.camel.spi.ThreadPoolProfile;
-import org.apache.camel.util.ObjectHelper;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
@@ -54,7 +53,9 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
     @Override
     public Processor createErrorHandler(Processor processor) throws Exception {
         MicronautTransactionPolicy policy = resolveTransactionPolicy();
-        ObjectHelper.notNull(policy, "transactionPolicy", this);
+        if (policy == null) {
+            throw new IllegalArgumentException("transactionPolicy must be specified on: " + this);
+        }
         MicronautTransactionErrorHandler answer = new MicronautTransactionErrorHandler(
             camelContext,
             processor,
@@ -111,9 +112,13 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
     }
 
     private RedeliveryPolicy resolveRedeliveryPolicy() {
-        RedeliveryPolicyDefinition policyDefinition = definition.getRedeliveryPolicy();
         String ref = definition.getRedeliveryPolicyRef();
-        if (policyDefinition == null && ref != null) {
+        // getRedeliveryPolicy() creates a policy when there is none
+        RedeliveryPolicyDefinition policyDefinition = definition.hasRedeliveryPolicy() ? definition.getRedeliveryPolicy() : null;
+        if (policyDefinition != null && ref != null) {
+            throw new IllegalArgumentException("Cannot have both redeliveryPolicy and redeliveryPolicyRef set at the same time.");
+        }
+        if (ref != null) {
             // the reference may be to a definition
             policyDefinition = lookupByNameAndType(ref, RedeliveryPolicyDefinition.class);
         }

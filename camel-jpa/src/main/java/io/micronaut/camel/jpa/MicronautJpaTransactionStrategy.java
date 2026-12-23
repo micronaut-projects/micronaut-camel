@@ -69,6 +69,7 @@ public final class MicronautJpaTransactionStrategy implements TransactionStrateg
     /**
      * @return The transaction operations
      */
+    @SuppressWarnings("java:S1452") // a strategy is for the transactions of any type of connection
     public TransactionOperations<?> getTransactionOperations() {
         return transactionOperations;
     }

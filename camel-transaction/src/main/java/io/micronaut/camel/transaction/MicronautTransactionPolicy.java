@@ -28,6 +28,7 @@ import org.apache.camel.model.RouteDefinition;
 import org.apache.camel.model.errorhandler.ErrorHandlerHelper;
 import org.apache.camel.model.errorhandler.RefErrorHandlerDefinition;
 import org.apache.camel.spi.TransactedPolicy;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -80,6 +81,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
     /**
      * @return The transaction operations
      */
+    @SuppressWarnings("java:S1452") // a policy is for the transactions of any type of connection
     public TransactionOperations<?> getTransactionOperations() {
         return transactionOperations;
     }
@@ -96,9 +98,9 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      *
      * @param callback The callback
      * @param <R>      The result type
-     * @return The result of the callback
+     * @return The result of the callback, {@code null} if it has none
      */
-    public <R> R execute(TransactionCallback<?, R> callback) {
+    public <R> @Nullable R execute(TransactionCallback<?, R> callback) {
         return execute(transactionDefinition, callback);
     }
 
@@ -109,11 +111,16 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param definition The definition of the transaction
      * @param callback   The callback
      * @param <R>        The result type
-     * @return The result of the callback
+     * @return The result of the callback, {@code null} if it has none
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    <R> R execute(TransactionDefinition definition, TransactionCallback<?, R> callback) {
-        return (R) ((TransactionOperations) transactionOperations).execute(definition, (TransactionCallback) callback);
+    final <R> @Nullable R execute(TransactionDefinition definition, TransactionCallback<?, R> callback) {
+        return execute(transactionOperations, definition, callback);
+    }
+
+    @SuppressWarnings("unchecked") // the callback gets the status of the transaction of the operations, whatever its connection
+    private static <C, R> @Nullable R execute(TransactionOperations<C> operations, TransactionDefinition definition,
+                                              TransactionCallback<?, R> callback) {
+        return operations.execute(definition, (TransactionCallback<C, R>) callback);
     }
 
     @Override

@@ -29,6 +29,7 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -45,7 +46,7 @@ import java.util.function.Supplier;
 final class TransactionAwareDataSource extends DelegatingDataSource {
 
     private final Supplier<Optional<ConnectionOperations<Connection>>> connectionOperationsSupplier;
-    private volatile @Nullable ConnectionOperations<Connection> connectionOperations;
+    private final AtomicReference<@Nullable ConnectionOperations<Connection>> connectionOperations = new AtomicReference<>();
 
     /**
      * @param targetDataSource             The data source that opens new connections
@@ -73,10 +74,10 @@ final class TransactionAwareDataSource extends DelegatingDataSource {
      * @return The connection operations of the data source, if any
      */
     private Optional<ConnectionOperations<Connection>> connectionOperations() {
-        ConnectionOperations<Connection> operations = connectionOperations;
+        ConnectionOperations<Connection> operations = connectionOperations.get();
         if (operations == null) {
             operations = connectionOperationsSupplier.get().orElse(null);
-            connectionOperations = operations;
+            connectionOperations.set(operations);
         }
         return Optional.ofNullable(operations);
     }
@@ -140,6 +141,8 @@ final class TransactionAwareDataSource extends DelegatingDataSource {
             }
         }
 
+        // throws what the method of the connection throws, like an invocation handler
+        @SuppressWarnings("java:S112")
         private @Nullable Object invokeOnConnection(Method method, @Nullable Object @Nullable [] args) throws Throwable {
             if (closed) {
                 throw new SQLException("Connection handle already closed");

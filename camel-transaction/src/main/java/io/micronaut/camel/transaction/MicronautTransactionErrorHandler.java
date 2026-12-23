@@ -59,6 +59,7 @@ import java.util.concurrent.ScheduledExecutorService;
  * @since 1.0.0
  */
 @Internal
+@SuppressWarnings("java:S110") // Camel's error handlers have this hierarchy
 final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicronautTransactionErrorHandler.class);
@@ -173,12 +174,12 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     }
 
     @Override
+    @SuppressWarnings("java:S1181") // an error must complete the exchange too, or the caller waits for it forever
     public boolean process(Exchange exchange, AsyncCallback callback) {
         // a transaction is bound to the thread, so the exchange is processed synchronously
         try {
             process(exchange);
         } catch (Throwable e) {
-            // an error must complete the exchange too, or the caller waits for it forever
             exchange.setException(e);
         } finally {
             callback.done(true);
@@ -222,6 +223,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
         return "MicronautTransactionErrorHandler:" + transactionPolicy.getTransactionDefinition().getPropagationBehavior() + "[" + getOutput() + "]";
     }
 
+    @SuppressWarnings("java:S1181") // an error of the transaction manager fails the exchange, and must end the scope
     private void processInTransaction(Exchange exchange) {
         String redelivered = Boolean.toString(exchange.isExternalRedelivered());
         String ids = ExchangeHelper.logIds(exchange);

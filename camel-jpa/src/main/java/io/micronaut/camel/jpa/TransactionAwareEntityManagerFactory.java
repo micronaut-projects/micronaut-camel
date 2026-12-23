@@ -28,6 +28,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -69,6 +70,8 @@ final class TransactionAwareEntityManagerFactory {
         return entityManagerFactory instanceof TransactionAware;
     }
 
+    // throws what the method of the target throws, like an invocation handler
+    @SuppressWarnings("java:S112")
     private static @Nullable Object invoke(Object target, Method method, @Nullable Object @Nullable [] args) throws Throwable {
         try {
             return method.invoke(target, args);
@@ -195,7 +198,8 @@ final class TransactionAwareEntityManagerFactory {
         private synchronized EntityManager ownEntityManager() throws Throwable {
             EntityManager entityManager = ownEntityManager;
             if (entityManager == null) {
-                entityManager = (EntityManager) TransactionAwareEntityManagerFactory.invoke(sessionFactory, createMethod, createArguments);
+                entityManager = (EntityManager) Objects.requireNonNull(
+                    TransactionAwareEntityManagerFactory.invoke(sessionFactory, createMethod, createArguments));
                 ownEntityManager = entityManager;
             }
             return entityManager;

@@ -37,7 +37,9 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -68,16 +70,17 @@ class PrimaryDataSourceTest {
 
     @Test
     void eachDataSourceGetsItsCurrentConnectionWithANamedPrimary() {
-        assertCurrentConnectionsAreUsed("named");
+        assertCurrentConnectionsAreUsed("named", "default");
     }
 
     @Test
     void eachDataSourceGetsItsCurrentConnectionWithAnUnnamedPrimary() {
-        assertCurrentConnectionsAreUsed("unnamed");
+        // not next to the default data source, which is primary as well: Micronaut would take it for the unnamed one
+        assertCurrentConnectionsAreUsed("unnamed", "other");
     }
 
     private static void assertDefaultTransactionIsNotUsed(String primary) {
-        try (ApplicationContext context = run(primary)) {
+        try (ApplicationContext context = run(primary, "default")) {
             DataSource camelReports = camelDataSource(context, "REPORTSDB");
 
             String database = context.getBean(TRANSACTION_OPERATIONS, Qualifiers.byName("default"))
@@ -87,36 +90,44 @@ class PrimaryDataSourceTest {
         }
     }
 
-    private static void assertCurrentConnectionsAreUsed(String primary) {
-        try (ApplicationContext context = run(primary)) {
-            assertCurrentConnectionIsUsed(context, "DEFAULTDB", true);
-            assertCurrentConnectionIsUsed(context, "REPORTSDB", false);
+    private static void assertCurrentConnectionsAreUsed(String primary, String configured) {
+        try (ApplicationContext context = run(primary, configured)) {
+            assertCurrentConnectionIsUsed(context, databaseOf(configured), definition -> isNamed(definition, configured));
+            assertCurrentConnectionIsUsed(context, "REPORTSDB", definition -> !isNamed(definition, configured));
         }
     }
 
-    private static void assertCurrentConnectionIsUsed(ApplicationContext context, String database, boolean defaultDataSource) {
+    private static void assertCurrentConnectionIsUsed(ApplicationContext context, String database,
+                                                      Predicate<BeanDefinition<?>> dataSource) {
         DataSource camelDataSource = camelDataSource(context, database);
         // looked up by definition: a lookup of the primary one also finds the one of the default data source
         BeanDefinition<ConnectionOperations<Connection>> operations = context.getBeanDefinitions(CONNECTION_OPERATIONS).stream()
-            .filter(definition -> Qualifiers.byName("default").equals(definition.getDeclaredQualifier()) == defaultDataSource)
+            .filter(dataSource)
             .findFirst()
             .orElseThrow();
-        // compared with the connection of the operations, and not with the database: Micronaut may connect
-        // the operations of an unnamed primary data source to the default one
         context.getBean(operations).executeRead(status -> {
-            assertEquals(query(status.getConnection(), SESSION), query(camelDataSource, SESSION), database);
+            assertEquals(database, query(status.getConnection(), "select database()"));
+            assertEquals(query(status.getConnection(), SESSION), query(camelDataSource, SESSION));
             return null;
         });
     }
 
-    private static ApplicationContext run(String primary) {
+    private static boolean isNamed(BeanDefinition<?> definition, String name) {
+        return Qualifiers.byName(name).equals(definition.getDeclaredQualifier());
+    }
+
+    private static String databaseOf(String dataSource) {
+        return dataSource.toUpperCase(Locale.ROOT) + "DB";
+    }
+
+    private static ApplicationContext run(String primary, String configured) {
         return ApplicationContext.run(Map.of(
             "spec.name", "PrimaryDataSourceTest",
             "reports", primary,
-            "datasources.default.url", "jdbc:h2:mem:defaultdb;DB_CLOSE_DELAY=-1",
-            "datasources.default.username", "sa",
-            "datasources.default.password", "",
-            "datasources.default.driver-class-name", "org.h2.Driver"));
+            "datasources." + configured + ".url", "jdbc:h2:mem:" + configured + "db;DB_CLOSE_DELAY=-1",
+            "datasources." + configured + ".username", "sa",
+            "datasources." + configured + ".password", "",
+            "datasources." + configured + ".driver-class-name", "org.h2.Driver"));
     }
 
     private static DataSource camelDataSource(ApplicationContext context, String database) {
