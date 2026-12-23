@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Ports the {@code rest-openapi} example of camel-spring-boot-examples.
  * <p>
  * The REST DSL uses the {@code platform-http} component, served by the Micronaut HTTP server through
- * {@code micronaut-camel-http}, instead of the {@code servlet} component, so the {@code /api} context path of the
+ * {@code micronaut-camel-platform-http}, instead of the {@code servlet} component, so the {@code /api} context path of the
  * Camel servlet became the context path of the REST configuration, read from {@code api.context-path}, and the
  * REST configuration no longer sets the port. The actuator, Micrometer and Prometheus parts were dropped. The
  * example has no test: this one makes the requests of its README and reads the OpenAPI document.

@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Ports the {@code vault} example of camel-spring-boot-examples.
  * <p>
- * The YAML routes and REST services are unchanged, and served by micronaut-camel-http. Camel's HashiCorp
+ * The YAML routes and REST services are unchanged, and served by micronaut-camel-platform-http. Camel's HashiCorp
  * Vault support is configured from the Micronaut Vault client configuration ({@code vault.client.uri} and
  * {@code vault.client.token}) instead of {@code camel.vault.hashicorp.*}. The {@code datasource} bean of
  * the YAML is the PostgreSQL driver's {@code PGSimpleDataSource} instead of Spring's
