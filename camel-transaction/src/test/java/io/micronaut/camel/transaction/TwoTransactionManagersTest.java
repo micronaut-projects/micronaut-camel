@@ -124,7 +124,7 @@ class TwoTransactionManagersTest {
 
         @Override
         public void configure() {
-            MicronautTransactionPolicy otherNotSupported = new MicronautTransactionPolicy(other,
+            MicronautTransactionPolicy<Connection> otherNotSupported = new MicronautTransactionPolicy<>(other,
                 TransactionDefinition.of(TransactionDefinition.Propagation.NOT_SUPPORTED));
 
             from("direct:default-outer")

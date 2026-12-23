@@ -65,7 +65,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     private static final Logger LOG = LoggerFactory.getLogger(MicronautTransactionErrorHandler.class);
     private static final int MAX_DELEGATE_DEPTH = 5;
 
-    private final MicronautTransactionPolicy transactionPolicy;
+    private final MicronautTransactionPolicy<?> transactionPolicy;
     private final String transactionKey;
     private final LoggingLevel rollbackLoggingLevel;
     private final Set<Exchange> inflightTransactedExchanges = ConcurrentHashMap.newKeySet();
@@ -77,7 +77,7 @@ final class MicronautTransactionErrorHandler extends RedeliveryErrorHandler {
     @SuppressWarnings("java:S107") // mirrors the constructor of RedeliveryErrorHandler
     MicronautTransactionErrorHandler(CamelContext camelContext, Processor output, CamelLogger logger,
                                      @Nullable Processor redeliveryProcessor, RedeliveryPolicy redeliveryPolicy,
-                                     MicronautTransactionPolicy transactionPolicy, @Nullable Predicate retryWhile,
+                                     MicronautTransactionPolicy<?> transactionPolicy, @Nullable Predicate retryWhile,
                                      @Nullable ScheduledExecutorService executorService,
                                      LoggingLevel rollbackLoggingLevel, @Nullable Processor onExceptionOccurredProcessor) {
         super(camelContext, output, logger, redeliveryProcessor, redeliveryPolicy, null, null, false, false, false,

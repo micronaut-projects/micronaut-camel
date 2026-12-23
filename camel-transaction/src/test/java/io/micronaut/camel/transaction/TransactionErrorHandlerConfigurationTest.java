@@ -339,11 +339,13 @@ class TransactionErrorHandlerConfigurationTest {
 
     @Test
     void aPolicyRunsCallbacks() {
-        MicronautTransactionPolicy policy = new MicronautTransactionPolicy(transactionOperations);
+        MicronautTransactionPolicy<Connection> policy = new MicronautTransactionPolicy<>(transactionOperations);
 
         assertSame(transactionOperations, policy.getTransactionOperations());
         assertEquals("MicronautTransactionPolicy[REQUIRED]", policy.toString());
         assertEquals(true, policy.execute(status -> transactionOperations.findTransactionStatus().isPresent()));
+        // the callback has the connection type of the transaction operations
+        assertEquals(false, policy.execute(status -> status.getConnection().getAutoCommit()));
     }
 
     private static Throwable rootCause(Throwable e) {

@@ -30,7 +30,6 @@ import org.apache.camel.spi.ThreadPoolProfile;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
-import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 
 /**
@@ -52,7 +51,7 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
 
     @Override
     public Processor createErrorHandler(Processor processor) throws Exception {
-        MicronautTransactionPolicy policy = resolveTransactionPolicy();
+        MicronautTransactionPolicy<?> policy = resolveTransactionPolicy();
         if (policy == null) {
             throw new IllegalArgumentException("transactionPolicy must be specified on: " + this);
         }
@@ -72,18 +71,18 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
         return answer;
     }
 
-    private @Nullable MicronautTransactionPolicy resolveTransactionPolicy() {
-        if (definition.getTransactedPolicy() instanceof MicronautTransactionPolicy policy) {
+    private @Nullable MicronautTransactionPolicy<?> resolveTransactionPolicy() {
+        if (definition.getTransactedPolicy() instanceof MicronautTransactionPolicy<?> policy) {
             return policy;
         }
         if (definition.getTransactedPolicyRef() != null) {
             return mandatoryLookup(definition.getTransactedPolicyRef(), MicronautTransactionPolicy.class);
         }
-        Map<String, MicronautTransactionPolicy> policies = findByTypeWithName(MicronautTransactionPolicy.class);
+        var policies = findByTypeWithName(MicronautTransactionPolicy.class);
         if (policies.size() == 1) {
             return policies.values().iterator().next();
         }
-        MicronautTransactionPolicy policy = findSingleByType(MicronautTransactionPolicy.class);
+        MicronautTransactionPolicy<?> policy = findSingleByType(MicronautTransactionPolicy.class);
         if (policy != null) {
             return policy;
         }

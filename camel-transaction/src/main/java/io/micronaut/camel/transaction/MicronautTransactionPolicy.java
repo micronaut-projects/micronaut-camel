@@ -50,14 +50,15 @@ import java.util.Objects;
  * {@code rollback()} or {@code markRollbackOnly()}. Redeliveries happen in the same transaction, and
  * an exception handled by {@code onException} does not roll the transaction back.</p>
  *
+ * @param <C> The connection type of the transactions
  * @author Graeme Rocher
  * @since 1.0.0
  */
-public class MicronautTransactionPolicy implements TransactedPolicy {
+public class MicronautTransactionPolicy<C> implements TransactedPolicy {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicronautTransactionPolicy.class);
 
-    private final TransactionOperations<?> transactionOperations;
+    private final TransactionOperations<C> transactionOperations;
     private final TransactionDefinition transactionDefinition;
 
     /**
@@ -65,7 +66,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      *
      * @param transactionOperations The transaction operations
      */
-    public MicronautTransactionPolicy(TransactionOperations<?> transactionOperations) {
+    public MicronautTransactionPolicy(TransactionOperations<C> transactionOperations) {
         this(transactionOperations, TransactionDefinition.DEFAULT);
     }
 
@@ -73,7 +74,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param transactionOperations The transaction operations
      * @param transactionDefinition The definition of the transactions
      */
-    public MicronautTransactionPolicy(TransactionOperations<?> transactionOperations, TransactionDefinition transactionDefinition) {
+    public MicronautTransactionPolicy(TransactionOperations<C> transactionOperations, TransactionDefinition transactionDefinition) {
         this.transactionOperations = Objects.requireNonNull(transactionOperations, "transactionOperations");
         this.transactionDefinition = Objects.requireNonNull(transactionDefinition, "transactionDefinition");
     }
@@ -81,8 +82,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
     /**
      * @return The transaction operations
      */
-    @SuppressWarnings("java:S1452") // a policy is for the transactions of any type of connection
-    public TransactionOperations<?> getTransactionOperations() {
+    public TransactionOperations<C> getTransactionOperations() {
         return transactionOperations;
     }
 
@@ -100,7 +100,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param <R>      The result type
      * @return The result of the callback, {@code null} if it has none
      */
-    public <R> @Nullable R execute(TransactionCallback<?, R> callback) {
+    public <R> @Nullable R execute(TransactionCallback<C, R> callback) {
         return execute(transactionDefinition, callback);
     }
 
@@ -113,14 +113,8 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param <R>        The result type
      * @return The result of the callback, {@code null} if it has none
      */
-    final <R> @Nullable R execute(TransactionDefinition definition, TransactionCallback<?, R> callback) {
-        return execute(transactionOperations, definition, callback);
-    }
-
-    @SuppressWarnings("unchecked") // the callback gets the status of the transaction of the operations, whatever its connection
-    private static <C, R> @Nullable R execute(TransactionOperations<C> operations, TransactionDefinition definition,
-                                              TransactionCallback<?, R> callback) {
-        return operations.execute(definition, (TransactionCallback<C, R>) callback);
+    final <R> @Nullable R execute(TransactionDefinition definition, TransactionCallback<C, R> callback) {
+        return transactionOperations.execute(definition, callback);
     }
 
     @Override
