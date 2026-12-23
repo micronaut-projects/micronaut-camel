@@ -160,7 +160,7 @@ micronaut:
 
 snippet::io.micronaut.camel.docs.integrations.InventoryRoutes[tags="routes", indent=0, title="Calling a service", languages="java"]
 
-<1> The URI is the service ID and a path, `inventory/stock`, to which the `CamelHttpPath` header is appended. A URL, such as `micronaut-http:https://example.com/stock`, also works. The parameters that are not options of the endpoint are the query of the request, unless the `CamelHttpQuery` header sets one.
+<1> The URI is the service ID and a path, `inventory/stock`, to which the `CamelHttpPath` header is appended. A URL, such as `micronaut-http:https://example.com/stock`, also works. The parameters that are not options of the endpoint are the query of the request, after the one of the `query` option if it is set, unless the `CamelHttpQuery` header sets one.
 
 The method is the `CamelHttpMethod` header, the `httpMethod` option, or `POST` when the message has a body and `GET` otherwise; an extension method, such as `PROPFIND`, is sent with its name. The body is sent as bytes, with the `Content-Type` header, except with the methods that have no body, such as `GET` and `HEAD`, which ignore it. The other headers are request headers, except the `Camel*` headers, the hop-by-hop headers (`Connection`, `Keep-Alive`, `Proxy-Authorization`, `TE`, `Transfer-Encoding`, `Upgrade`... and the headers that `Connection` names), and the `Authorization` and `Cookie` headers, which may hold the credentials of the caller of the route: add the credentials of a service with an HTTP client filter, or set `forwardCredentialHeaders=true` to send those headers.
 

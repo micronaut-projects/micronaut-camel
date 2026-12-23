@@ -88,7 +88,8 @@ public class MicronautHttpEndpoint extends DefaultEndpoint implements HeaderFilt
     }
 
     /**
-     * @param query The query of the requests, unless the {@code CamelHttpQuery} header sets one
+     * @param query The query of the requests, unless the {@code CamelHttpQuery} header sets one. The parameters of the
+     *              endpoint URI that are not options are added to it.
      */
     public void setQuery(@Nullable String query) {
         this.query = query;

@@ -67,6 +67,13 @@ class MicronautHttpRequestTest implements TestPropertyProvider {
     }
 
     @Test
+    void theParametersAreAddedToTheQueryOption() {
+        producer.to("micronaut-http:inventory/stock?query=item%3Dbook&warehouse=north").send();
+
+        assertEquals("/stock?item=book&warehouse=north", service.last().uri());
+    }
+
+    @Test
     void anErrorBodyIsDecodedWithTheCharsetOfTheResponse() {
         service.respond(500, Map.of("Content-Type", "text/plain; charset=ISO-8859-1"), "Caf\u00e9 ferm\u00e9".getBytes(StandardCharsets.ISO_8859_1));
 

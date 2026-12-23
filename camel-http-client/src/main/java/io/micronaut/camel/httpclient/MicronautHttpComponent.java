@@ -105,8 +105,10 @@ public class MicronautHttpComponent extends DefaultComponent {
         MicronautHttpEndpoint endpoint = new MicronautHttpEndpoint(uri, this, clientId, path);
         setProperties(endpoint, parameters);
         if (!parameters.isEmpty()) {
-            // the remaining parameters are the query of the request
-            endpoint.setQuery(URISupport.createQueryString(parameters));
+            // the remaining parameters are the query of the request, after the one of the query option
+            String remainingQuery = URISupport.createQueryString(parameters);
+            String query = endpoint.getQuery();
+            endpoint.setQuery(query == null || query.isEmpty() ? remainingQuery : query + '&' + remainingQuery);
             parameters.clear();
         }
         return endpoint;
