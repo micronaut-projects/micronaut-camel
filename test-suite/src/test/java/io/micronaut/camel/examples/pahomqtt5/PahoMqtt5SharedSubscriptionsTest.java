@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -88,6 +89,8 @@ class PahoMqtt5SharedSubscriptionsTest implements TestPropertyProvider {
         List<String> sent = IntStream.range(0, MESSAGES).mapToObj(i -> i + " - hello world").sorted().toList();
 
         assertTrue(consumedMessages.received.await(30, TimeUnit.SECONDS), () -> "only received " + consumedMessages.messages);
+        // a duplicate may still arrive after the last message
+        assertFalse(consumedMessages.additional.await(2, TimeUnit.SECONDS), () -> "duplicates in " + consumedMessages.messages);
         assertEquals(sent, consumedMessages.messages.stream().sorted().toList());
     }
 
@@ -100,6 +103,7 @@ class PahoMqtt5SharedSubscriptionsTest implements TestPropertyProvider {
 
         final List<String> messages = new CopyOnWriteArrayList<>();
         final CountDownLatch received = new CountDownLatch(MESSAGES);
+        final CountDownLatch additional = new CountDownLatch(MESSAGES + 1);
 
         @Override
         public boolean isEnabled(CamelEvent event) {
@@ -111,6 +115,7 @@ class PahoMqtt5SharedSubscriptionsTest implements TestPropertyProvider {
         public void notify(CamelEvent event) {
             messages.add(((ExchangeCompletedEvent) event).getExchange().getIn().getBody(String.class));
             received.countDown();
+            additional.countDown();
         }
     }
 }
