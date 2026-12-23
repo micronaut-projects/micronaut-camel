@@ -25,6 +25,7 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.type.Argument;
 import io.micronaut.data.connection.ConnectionOperations;
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource;
+import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.transaction.TransactionOperations;
 import jakarta.inject.Named;
@@ -45,6 +46,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class PrimaryDataSourceTest {
 
+    private static final String SESSION = "select database() || ' ' || session_id()";
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static final Argument<TransactionOperations<Connection>> TRANSACTION_OPERATIONS =
         (Argument) Argument.of(TransactionOperations.class, Connection.class);
@@ -64,20 +67,13 @@ class PrimaryDataSourceTest {
     }
 
     @Test
-    void eachDataSourceGetsItsCurrentConnection() {
-        try (ApplicationContext context = run("named")) {
-            int verified = 0;
-            for (ConnectionOperations<Connection> operations : context.getBeansOfType(CONNECTION_OPERATIONS)) {
-                operations.executeRead(status -> {
-                    String database = query(status.getConnection(), "select database()");
-                    assertEquals(query(status.getConnection(), "select session_id()"),
-                        query(camelDataSource(context, database), "select session_id()"), database);
-                    return null;
-                });
-                verified++;
-            }
-            assertEquals(2, verified);
-        }
+    void eachDataSourceGetsItsCurrentConnectionWithANamedPrimary() {
+        assertCurrentConnectionsAreUsed("named");
+    }
+
+    @Test
+    void eachDataSourceGetsItsCurrentConnectionWithAnUnnamedPrimary() {
+        assertCurrentConnectionsAreUsed("unnamed");
     }
 
     private static void assertDefaultTransactionIsNotUsed(String primary) {
@@ -89,6 +85,28 @@ class PrimaryDataSourceTest {
 
             assertEquals("REPORTSDB", database);
         }
+    }
+
+    private static void assertCurrentConnectionsAreUsed(String primary) {
+        try (ApplicationContext context = run(primary)) {
+            assertCurrentConnectionIsUsed(context, "DEFAULTDB", true);
+            assertCurrentConnectionIsUsed(context, "REPORTSDB", false);
+        }
+    }
+
+    private static void assertCurrentConnectionIsUsed(ApplicationContext context, String database, boolean defaultDataSource) {
+        DataSource camelDataSource = camelDataSource(context, database);
+        // looked up by definition: a lookup of the primary one also finds the one of the default data source
+        BeanDefinition<ConnectionOperations<Connection>> operations = context.getBeanDefinitions(CONNECTION_OPERATIONS).stream()
+            .filter(definition -> Qualifiers.byName("default").equals(definition.getDeclaredQualifier()) == defaultDataSource)
+            .findFirst()
+            .orElseThrow();
+        // compared with the connection of the operations, and not with the database: Micronaut may connect
+        // the operations of an unnamed primary data source to the default one
+        context.getBean(operations).executeRead(status -> {
+            assertEquals(query(status.getConnection(), SESSION), query(camelDataSource, SESSION), database);
+            return null;
+        });
     }
 
     private static ApplicationContext run(String primary) {
