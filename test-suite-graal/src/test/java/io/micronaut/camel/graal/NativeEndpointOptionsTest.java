@@ -26,6 +26,7 @@ import org.apache.camel.builder.RouteBuilder;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -61,10 +62,12 @@ class NativeEndpointOptionsTest {
 
     @Test
     void theOptionsOfTheObjectStorageEndpointsAreBound() {
-        Exchange upload = producer.to("object-storage:files?key=native/greeting.txt").withBody("Hello native").send();
+        // a new key, as the storage keeps the objects of earlier runs
+        String key = "native/greeting-" + UUID.randomUUID() + ".txt";
+        Exchange upload = producer.to("object-storage:files?key=" + key).withBody("Hello native").send();
         assertNull(upload.getException());
 
-        Exchange retrieved = producer.to("object-storage:files?operation=get&key=native/greeting.txt").send();
+        Exchange retrieved = producer.to("object-storage:files?operation=get&key=" + key).send();
 
         assertNull(retrieved.getException());
         assertEquals("Hello native", new String(retrieved.getMessage().getBody(byte[].class), StandardCharsets.UTF_8));
