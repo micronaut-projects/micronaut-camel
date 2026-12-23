@@ -35,6 +35,7 @@ import org.jspecify.annotations.Nullable;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -186,7 +187,9 @@ final class MicronautHttpProducer extends DefaultAsyncProducer {
             String name = header.getKey();
             boolean credentials = CREDENTIAL_HEADERS.contains(name.toLowerCase(Locale.ROOT));
             if (!hopByHop.contains(name) && (forwardCredentials || !credentials)) {
-                for (Object value : values(header.getValue())) {
+                Iterator<?> values = ObjectHelper.createIterator(header.getValue(), null, true);
+                while (values.hasNext()) {
+                    Object value = values.next();
                     if (value != null && !filter.applyFilterToCamelHeaders(name, value, exchange)) {
                         addHeader(request, exchange, name, value);
                     }
