@@ -42,17 +42,15 @@ final class CurrentConnectionInterceptor implements MethodInterceptor<Connection
     @Override
     public @Nullable Object intercept(MethodInvocationContext<Connection, Object> context) {
         CurrentConnection handle = (CurrentConnection) context.getTarget();
-        Connection connection;
         try {
-            connection = handle.openConnection();
+            Object result = context.getExecutableMethod().invoke(handle.openConnection(), context.getParameterValues());
+            if (result instanceof Statement statement) {
+                handle.addStatement(statement);
+            }
+            return result;
         } catch (SQLException e) {
             throw sneakyThrow(e);
         }
-        Object result = context.getExecutableMethod().invoke(connection, context.getParameterValues());
-        if (result instanceof Statement statement) {
-            handle.addStatement(statement);
-        }
-        return result;
     }
 
     // the intercepted methods declare it, unlike this interceptor

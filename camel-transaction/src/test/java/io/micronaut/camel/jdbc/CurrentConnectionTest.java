@@ -138,6 +138,21 @@ class CurrentConnectionTest {
     }
 
     @Test
+    void aStatementCreatedWhileTheHandleClosesIsClosed() {
+        inTransaction((current, camelDataSource) -> {
+            CurrentConnection connection = assertInstanceOf(CurrentConnection.class, camelDataSource.getConnection());
+            // another thread closes the handle after its connection created the statement
+            Statement late = current.createStatement();
+            connection.close();
+
+            assertThrows(SQLException.class, () -> connection.addStatement(late));
+
+            assertTrue(late.isClosed());
+            assertFalse(current.isClosed());
+        });
+    }
+
+    @Test
     void theHandleIsNotAConnectionBean() {
         // the one of Micronaut Data is injected
         assertInstanceOf(ContextualConnection.class, beanContext.getBean(Connection.class));

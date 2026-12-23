@@ -65,7 +65,7 @@ abstract class CurrentConnection implements Connection {
      */
     final Connection openConnection() throws SQLException {
         if (closed) {
-            throw new SQLException("Connection handle already closed");
+            throw alreadyClosed();
         }
         return connection;
     }
@@ -74,13 +74,23 @@ abstract class CurrentConnection implements Connection {
      * Remembers a statement created with this handle, to close it with the handle.
      *
      * @param statement The statement
+     * @throws SQLException If the handle was closed while the statement was created, which closes the statement
      */
-    final void addStatement(Statement statement) {
+    final void addStatement(Statement statement) throws SQLException {
         synchronized (statements) {
-            // a handle that is used for long only keeps the statements that are still open
-            statements.removeIf(CurrentConnection::isClosed);
-            statements.add(statement);
+            if (!closed) {
+                // a handle that is used for long only keeps the statements that are still open
+                statements.removeIf(CurrentConnection::isClosed);
+                statements.add(statement);
+                return;
+            }
         }
+        statement.close();
+        throw alreadyClosed();
+    }
+
+    private static SQLException alreadyClosed() {
+        return new SQLException("Connection handle already closed");
     }
 
     private static boolean isClosed(Statement statement) {
@@ -93,9 +103,9 @@ abstract class CurrentConnection implements Connection {
 
     @Override
     public void close() throws SQLException {
-        closed = true;
         List<Statement> open;
         synchronized (statements) {
+            closed = true;
             open = List.copyOf(statements);
             statements.clear();
         }
