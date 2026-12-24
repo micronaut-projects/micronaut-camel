@@ -324,6 +324,23 @@ public class GreetingRoutes extends RouteBuilder {
 <div class="listingblock multi-language-sample">
 <div class="title">A route</div>
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton  # <b class="conum">(1)</b>
+class GreetingRoutes(RouteBuilder):
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:greet")  # <b class="conum">(2)</b>
+            .routeId("greet")
+            .setBody(self.simple("Hello ${body}"))
+            .to("log:greetings"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route</div>
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
 import org.apache.camel.builder.RouteBuilder
 
@@ -370,6 +387,18 @@ class GreetingRoutes extends RouteBuilder {
 </tr>
 </table>
 </div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+A route builder written in Python extends <code>RouteBuilder</code> like any other Java class. <code>from</code> is a Python keyword, so the <code>from</code> method of the DSL is called as <code>from_</code>.
+</td>
+</tr>
+</table>
+</div>
 <div class="paragraph">
 <p>Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down. The Camel templates are beans, so a test, or any other bean, can send messages to the route:</p>
 </div>
@@ -396,6 +425,30 @@ class GreetingRoutesTest {
         assertEquals("Hello Fred", greeting);
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the route</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from typing import Annotated
+
+from jakarta.inject import Inject
+from java.lang import String
+from micronaut.test.extensions.junit5.annotation import MicronautTest
+from org.apache.camel import ProducerTemplate
+from org.junit.jupiter.api import Test
+
+
+@MicronautTest
+class GreetingRoutesTest:
+
+    producer_template: Annotated[ProducerTemplate, Inject]  # <b class="conum">(1)</b>
+
+    @Test
+    def greets(self) -&gt; None:
+        greeting = self.producer_template.requestBody("direct:greet", "Fred", String)
+
+        assert greeting == "Hello Fred"</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -564,6 +617,19 @@ public class PriceService {
 <div class="listingblock multi-language-sample">
 <div class="title">A service</div>
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+
+
+@Singleton
+class PriceService:
+
+    def price_of(self, item: str) -&gt; int:
+        return len(item) * 10</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A service</div>
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
 
 @Singleton
@@ -613,6 +679,25 @@ public class PriceRoutes extends RouteBuilder {
 <div class="listingblock multi-language-sample">
 <div class="title">A route calling the service</div>
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from micronaut.camel.docs.routes.PriceService import PriceService
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton
+class PriceRoutes(RouteBuilder):
+
+    def __init__(self, price_service: PriceService):  # <b class="conum">(1)</b>
+        self.price_service = price_service
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:price")
+            .bean(self.price_service, "price_of"))  # <b class="conum">(2)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route calling the service</div>
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
 import org.apache.camel.builder.RouteBuilder
 
@@ -657,7 +742,7 @@ class PriceRoutes extends RouteBuilder {
 </tr>
 <tr>
 <td><i class="conum" data-value="2"></i><b>2</b></td>
-<td>The route invokes the <code>priceOf</code> method of the service.</td>
+<td>The route invokes the <code>priceOf</code> method of the service (<code>price_of</code> in Python).</td>
 </tr>
 </table>
 </div>
@@ -1174,6 +1259,26 @@ public class QueueMonitor {
 <div class="listingblock multi-language-sample">
 <div class="title">A bean that requires the SEDA component</div>
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from io.micronaut.camel.requires import RequiresCamelSeda
+from jakarta.inject import Singleton
+from org.apache.camel import CamelContext
+from org.apache.camel.component.seda import SedaComponent
+
+
+@Singleton
+@RequiresCamelSeda  # <b class="conum">(1)</b>
+class QueueMonitor:
+
+    def __init__(self, camel_context: CamelContext):
+        self.camel_context = camel_context
+
+    def queue_size(self) -&gt; int:
+        return self.camel_context.getComponent("seda", SedaComponent).getQueueSize()  # <b class="conum">(2)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A bean that requires the SEDA component</div>
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.requires.RequiresCamelSeda
 import jakarta.inject.Singleton
 import org.apache.camel.CamelContext
@@ -1245,6 +1350,21 @@ public class WelcomeRoutes extends RouteBuilder {
             .setBody(simple("{{shop.welcome:Welcome}} ${body}")); // <b class="conum">(1)</b>
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a property placeholder</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton
+class WelcomeRoutes(RouteBuilder):
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:welcome")
+            .setBody(self.simple("{{shop.welcome:Welcome}} ${body}")))  # <b class="conum">(1)</b></code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -1343,6 +1463,20 @@ public class Greeter {
 <div class="listingblock multi-language-sample">
 <div class="title">A named bean</div>
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Named, Singleton
+
+
+@Singleton
+@Named("greeter")  # <b class="conum">(1)</b>
+class Greeter:
+
+    def greet(self, name: str) -&gt; str:
+        return "Hi " + name</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A named bean</div>
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Named
 import jakarta.inject.Singleton
 
@@ -1393,6 +1527,21 @@ public class GreeterRoutes extends RouteBuilder {
             .to("bean:welcome?method=greet"); // <b class="conum">(1)</b>
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling the bean by name</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton
+class GreeterRoutes(RouteBuilder):
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:hi")
+            .to("bean:greeter?method=greet"))  # <b class="conum">(1)</b></code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -6266,6 +6415,36 @@ class MockGreetingsTest {
         greetings.assertIsSatisfied();
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Mocking endpoints</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from typing import Annotated
+
+from io.micronaut.camel.test import MockEndpoints
+from jakarta.inject import Inject
+from micronaut.test.extensions.junit5.annotation import MicronautTest
+from org.apache.camel import CamelContext, ProducerTemplate
+from org.apache.camel.component.mock import MockEndpoint
+from org.junit.jupiter.api import Test
+
+
+@MicronautTest
+@MockEndpoints("log:*")  # <b class="conum">(1)</b>
+class MockGreetingsTest:
+
+    camel_context: Annotated[CamelContext, Inject]
+    producer_template: Annotated[ProducerTemplate, Inject]
+
+    @Test
+    def greetings_are_logged(self) -&gt; None:
+        greetings = self.camel_context.getEndpoint("mock:log:greetings", MockEndpoint)  # <b class="conum">(2)</b>
+        greetings.expectedBodiesReceived("Hello Fred")
+
+        self.producer_template.sendBody("direct:greet", "Fred")
+
+        greetings.assertIsSatisfied()</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
