@@ -1,6 +1,9 @@
-Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java, Kotlin and Python, the Micronaut Camel annotation processor turns them into Micronaut injection points and executable methods at compile time, so Camel does not inspect beans by reflection at runtime. Add it to the annotation processor path of your build:
+Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java, Kotlin, Python and TypeScript, the Micronaut Camel annotation processor turns them into Micronaut injection points and executable methods at compile time, so Camel does not inspect beans by reflection at runtime. Add it to the annotation processor path of your build:
 
 dependency:io.micronaut.camel:micronaut-camel-processor[scope="annotationProcessor"]
+
+[.lang-typescript]
+NOTE: For TypeScript, put `micronaut-camel-processor` on the classpath of the TypeScript compile tool instead, see https://docs.micronaut.io/latest/guide/#tsBuilding[Building an Application].
 
 [cols="1,2"]
 |===
@@ -64,3 +67,5 @@ NOTE: The processor generates a factory for the values that `@EndpointInject` an
 NOTE: In Groovy, the annotation processor cannot generate code, so Camel applies its annotations to the beans that use them at runtime, by reflection, as in Spring Boot. Add `micronaut-camel-processor` to the `compileOnly` configuration, and `micronaut-camel-test` for the annotations of Spock specifications. Since Spock creates a specification instance per feature method, Camel applies the annotations to each instance before its feature, and the consumers and templates created for it are stopped after the feature, so the `@Consume` methods of the next instance receive the messages. Features that run at the same time keep their consumers and templates until they have all finished.
 
 NOTE: In Python, Camel's annotations are written as decorators and, on attributes, as `Annotated[...]` metadata, such as `Annotated[OrderSender, Produce("direct:orders")]`, which makes the attribute an injected property. Add `micronaut-camel-processor` to the `implementation` dependencies (in Gradle, `testImplementation` for tests): the compile classpath is the annotation processor path of the Python compiler. The code it generates is Java, compiled with the Java classes of the Python sources.
+
+NOTE: In TypeScript, Camel's annotations are written as decorators. A field that they inject also needs `@Inject`, such as `@Inject @Produce("direct:orders") private readonly orders!: OrderSender`. A bean has an instance per event loop, so a bean whose `@Consume` method keeps state that other methods read is annotated with `@OneObject`, as in the sample. The method runs on the event loop of the bean, and Camel waits for it.

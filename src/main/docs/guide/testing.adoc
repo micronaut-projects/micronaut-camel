@@ -35,7 +35,7 @@ snippet::io.micronaut.camel.docs.testing.MockGreetingsTest[tags="test", indent=0
 |The route coverage of the test is written to a file when Camel stops, as described below
 |===
 
-The annotations are read from the annotation metadata of the test class, so they also apply to Python tests.
+The annotations are read from the annotation metadata of the test class, so they also apply to Python and TypeScript tests.
 
 ==== Route coverage
 
