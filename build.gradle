@@ -25,7 +25,7 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
                   groovy: [file('test-suite-groovy'), 'groovy', 'groovy'],
                   python: [file('test-suite-python'), 'python', 'py'],
                   typescript: [file('test-suite-typescript'), 'typescript', 'ts']]
-    def defaultLanguages = ['java', 'kotlin', 'groovy']
+    def defaultLanguages = ['java', 'kotlin', 'groovy', 'python', 'typescript']
     inputs.dir(guide)
     suites.values().each { suite -> inputs.files(fileTree(new File(suite[0], 'src/test'))) }
     // the attributes of a snippet macro, separated by the commas outside quotes, with their values unquoted, as the
