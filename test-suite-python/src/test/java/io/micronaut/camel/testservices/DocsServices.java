@@ -29,10 +29,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Supplies the services of the Python guide samples to the tests that select their environment, as
+ * Supplies the services of the Python and TypeScript guide samples to the tests that select their environment, as
  * {@code TestPropertyProvider} does in the Java, Kotlin and Groovy suites: Micronaut Test calls a
- * {@code TestPropertyProvider} before the application context, and with it the GraalPy runtime, exists,
- * so a Python test class cannot provide the properties of the services it starts.
+ * {@code TestPropertyProvider} before the application context, and with it the GraalPy or GraalJS runtime, exists,
+ * so a Python or TypeScript test class cannot provide the properties of the services it starts.
  *
  * <ul>
  *     <li>{@code docs-kafka}: a Kafka broker, for Micronaut Kafka</li>
