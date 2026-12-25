@@ -1,3 +1,5 @@
+// declares the types of the routes, so that the compiler checks what follows transacted() (see the guide)
+import type { ProcessorDefinition } from "java:org.apache.camel.model";
 // tag::routes[]
 import { Singleton } from "java:jakarta.inject";
 import { RouteBuilder } from "java:org.apache.camel.builder";
