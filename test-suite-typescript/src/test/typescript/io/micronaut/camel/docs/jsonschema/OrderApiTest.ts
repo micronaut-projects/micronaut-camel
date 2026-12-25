@@ -12,10 +12,10 @@ export class OrderApiTest {
 
     @Test
     async theOrderComponentIsTheGeneratedSchema(): Promise<void> {
-        const document = (await this.client.retrieve("/api-doc"))!.replaceAll(" ", "");
+        const document = (await this.client.retrieve("/api-doc"))!;
+        const order = JSON.parse(document).components.schemas.Order;
 
-        Assertions.assertTrue(document.includes('"Order":{'), document);
         // the exclusive minimum of @Positive, which the schema of Camel leaves out
-        Assertions.assertTrue(document.includes('"exclusiveMinimum":true'), document);
+        Assertions.assertEquals(true, order.properties.quantity.exclusiveMinimum, document);
     }
 }
