@@ -134,7 +134,7 @@ With Micronaut Micrometer and Camel's Micrometer component on the classpath, Cam
 
 dependency:io.micronaut.micrometer:micronaut-micrometer-core[]
 
-dependency:org.apache.camel:camel-micrometer[]
+dependency:io.micronaut.camel:micronaut-camel-micrometer[]
 
 As with Camel Main, route and exchange metrics are enabled with `camel.metrics.enabled`, and configured with the other `camel.metrics.*` options:
 

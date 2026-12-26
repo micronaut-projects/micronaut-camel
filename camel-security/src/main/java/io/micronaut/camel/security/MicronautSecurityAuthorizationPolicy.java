@@ -64,7 +64,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MicronautSecurityAuthorizationPolicy implements AuthorizationPolicy {
 
     /**
-     * The header of the Micronaut {@link HttpRequest} that micronaut-camel-http's {@code platform-http}
+     * The header of the Micronaut {@link HttpRequest} that micronaut-camel-platform-http's {@code platform-http}
      * engine adds to the message.
      */
     static final String HTTP_REQUEST_HEADER = "CamelMicronautHttpRequest";

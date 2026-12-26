@@ -7,7 +7,7 @@
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=micronaut-projects_micronaut-camel&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=micronaut-projects_micronaut-camel)
 [![Revved up by Develocity](https://img.shields.io/badge/Revved%20up%20by-Develocity-06A0CE?logo=Gradle&labelColor=02303A)](https://develocity.micronaut.io/scans)
 
-Micronaut Camel integrates [Apache Camel](https://camel.apache.org) with Micronaut. Routes are written in the Java or YAML DSL, and Camel components are configured through Micronaut configuration without a separate starter per component.
+Micronaut Camel integrates [Apache Camel](https://camel.apache.org) with Micronaut. Routes are written in the Java or YAML DSL, and Camel components are configured through Micronaut configuration. Each Camel artifact with components, data formats or languages has a module, such as `micronaut-camel-kafka` for `camel-kafka`, which adds the artifact and the configuration metadata of its components for IDE completion.
 
 The project publishes `micronaut-camel-core`, the integration; `micronaut-camel-test`, Camel's test annotations for `@MicronautTest` tests; and `micronaut-camel-bom`, a BOM that imports the Camel BOM. A Camel component is added as its plain `org.apache.camel` dependency.
 

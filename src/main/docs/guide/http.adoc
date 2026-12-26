@@ -1,6 +1,6 @@
-The `micronaut-camel-http` module serves Camel's https://camel.apache.org/components/next/platform-http-component.html[platform-http] component with the Micronaut HTTP server. Camel routes that consume from `platform-http:` endpoints, and the services of the https://camel.apache.org/manual/rest-dsl.html[REST DSL], are served on the port of the application, next to its controllers.
+The `micronaut-camel-platform-http` module serves Camel's https://camel.apache.org/components/next/platform-http-component.html[platform-http] component with the Micronaut HTTP server. Camel routes that consume from `platform-http:` endpoints, and the services of the https://camel.apache.org/manual/rest-dsl.html[REST DSL], are served on the port of the application, next to its controllers.
 
-dependency:io.micronaut.camel:micronaut-camel-http[]
+dependency:io.micronaut.camel:micronaut-camel-platform-http[]
 
 The application also needs a Micronaut HTTP server, such as the default Netty server:
 
@@ -41,11 +41,11 @@ One trailing slash of the request path is ignored, as the `intercept-url-map` ru
 
 === REST services
 
-The REST DSL uses the `platform-http` component when it is the only REST component of the application. Add `camel-rest`, and a JSON data format such as `camel-jackson` or `camel-jackson3` to bind JSON bodies to objects:
+The REST DSL uses the `platform-http` component when it is the only REST component of the application. Add `micronaut-camel-rest`, and a JSON data format such as `micronaut-camel-jackson` (or `camel-jackson3`, which has no module as the Camel catalog lists its data format under `camel-jackson`), to bind JSON bodies to objects:
 
-dependency:org.apache.camel:camel-rest[]
+dependency:io.micronaut.camel:micronaut-camel-rest[]
 
-dependency:org.apache.camel:camel-jackson[]
+dependency:io.micronaut.camel:micronaut-camel-jackson[]
 
 snippet::io.micronaut.camel.docs.http.Book[tags="book", indent=0, title="A type exchanged as JSON", languages="java,kotlin,groovy"]
 

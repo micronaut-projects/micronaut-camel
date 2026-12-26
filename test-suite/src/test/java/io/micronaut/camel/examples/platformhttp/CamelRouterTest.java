@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Ports the {@code platform-http} example of camel-spring-boot-examples.
  * <p>
- * The REST DSL routes are served by the Micronaut HTTP server through {@code micronaut-camel-http} instead of
+ * The REST DSL routes are served by the Micronaut HTTP server through {@code micronaut-camel-platform-http} instead of
  * Spring MVC through {@code camel-platform-http-starter}. The {@code todoService} Spring service is a named
  * Micronaut singleton. The example has no test: this one makes the requests of its README with the Micronaut
  * HTTP client.

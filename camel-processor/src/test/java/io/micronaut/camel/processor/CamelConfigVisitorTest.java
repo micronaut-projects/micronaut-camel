@@ -102,6 +102,25 @@ class CamelConfigVisitorTest {
     }
 
     @Test
+    void generatesOnlyTheExtensionsOfTheSelectedArtifacts() {
+        // camel-avro has the avro data format, and camel-avro-rpc an avro component
+        Map<String, String> sources = generate("""
+            package test;
+
+            import io.micronaut.camel.annotation.CamelConfig;
+
+            @CamelConfig(configurations = {CamelConfig.Kind.COMPONENT, CamelConfig.Kind.DATAFORMAT}, include = "avro", artifacts = "camel-avro")
+            final class Marker {
+            }
+            """);
+
+        String dataFormat = sources.get("AvroDataFormatConfiguration.java");
+        assertTrue(dataFormat != null && dataFormat.contains("@ConfigurationProperties(\"camel.dataformat.avro\")"), sources::toString);
+        assertFalse(sources.containsKey("AvroComponentConfiguration.java"), sources::toString);
+        assertEquals(1, sources.size(), sources::toString);
+    }
+
+    @Test
     void mapsOptionTypes() {
         Map<String, String> sources = generate("""
             package test;
