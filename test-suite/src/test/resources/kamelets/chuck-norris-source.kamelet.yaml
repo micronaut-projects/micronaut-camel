@@ -17,7 +17,7 @@ spec:
   definition:
     title: "Chuck Norris Source"
     description: |-
-      Gets periodically Chuck Norris jokes from http://www.icndb.com/
+      Gets periodically Chuck Norris jokes from the configured URL
     type: object
     properties:
       period:
