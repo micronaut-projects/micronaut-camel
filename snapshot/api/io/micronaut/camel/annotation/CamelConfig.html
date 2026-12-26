@@ -61,6 +61,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#requirements()" tabindex="0">requirements</a></li>
 <li><a href="#configurations()" tabindex="0">configurations</a></li>
 <li><a href="#include()" tabindex="0">include</a></li>
+<li><a href="#artifacts()" tabindex="0">artifacts</a></li>
 <li><a href="#exclude()" tabindex="0">exclude</a></li>
 </ol>
 </li>
@@ -117,31 +118,37 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Optional Element</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code><a href="CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a>[]</code></div>
-<div class="col-second even-row-color"><code><a href="#configurations()" class="member-name-link">configurations</a></code></div>
+<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
+<div class="col-second even-row-color"><code><a href="#artifacts()" class="member-name-link">artifacts</a></code></div>
 <div class="col-last even-row-color">
+<div class="block">The Maven artifacts of the Camel extensions to generate code for, such as <code>camel-kafka</code>, all of
+them by default.</div>
+</div>
+<div class="col-first odd-row-color"><code><a href="CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a>[]</code></div>
+<div class="col-second odd-row-color"><code><a href="#configurations()" class="member-name-link">configurations</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">The kinds of Camel extension to generate <code>@ConfigurationProperties</code> for, such as
 <code>KafkaComponentConfiguration</code> for <code>camel.component.kafka</code>.</div>
 </div>
-<div class="col-first odd-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
-<div class="col-second odd-row-color"><code><a href="#exclude()" class="member-name-link">exclude</a></code></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
+<div class="col-second even-row-color"><code><a href="#exclude()" class="member-name-link">exclude</a></code></div>
+<div class="col-last even-row-color">
 <div class="block">The names of the Camel extensions to skip.</div>
 </div>
-<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
-<div class="col-second even-row-color"><code><a href="#include()" class="member-name-link">include</a></code></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
+<div class="col-second odd-row-color"><code><a href="#include()" class="member-name-link">include</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">The names of the Camel extensions to generate code for, all of them by default.</div>
 </div>
-<div class="col-first odd-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
-<div class="col-second odd-row-color"><code><a href="#main()" class="member-name-link">main</a></code></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</code></div>
+<div class="col-second even-row-color"><code><a href="#main()" class="member-name-link">main</a></code></div>
+<div class="col-last even-row-color">
 <div class="block">The camel-main configuration groups to generate <code>@ConfigurationProperties</code> for, such as
 <code>camel.main</code> or <code>camel.vault.*</code>.</div>
 </div>
-<div class="col-first even-row-color"><code><a href="CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a>[]</code></div>
-<div class="col-second even-row-color"><code><a href="#requirements()" class="member-name-link">requirements</a></code></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><code><a href="CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a>[]</code></div>
+<div class="col-second odd-row-color"><code><a href="#requirements()" class="member-name-link">requirements</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">The kinds of Camel extension to generate a requirement annotation for, such as
 <code>@RequiresCamelKafka</code> for the <code>kafka</code> component.</div>
 </div>
@@ -221,6 +228,25 @@ matches any characters.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>The name patterns</dd>
+</dl>
+<dl class="notes">
+<dt>Default:</dt>
+<dd><code>{}</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="artifacts()">
+<h3>artifacts</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]</span>&nbsp;<span class="element-name">artifacts</span></div>
+<div class="block">The Maven artifacts of the Camel extensions to generate code for, such as <code>camel-kafka</code>, all of
+them by default. An artifact may hold several extensions: <code>camel-http</code> has the <code>http</code>
+and <code>https</code> components.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>The artifact IDs</dd>
 </dl>
 <dl class="notes">
 <dt>Default:</dt>
