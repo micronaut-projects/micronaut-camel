@@ -15,6 +15,19 @@ dependencies {
     testImplementation(projects.micronautCamelCore)
     testImplementation(projects.micronautCamelRabbitmq)
     testImplementation(projects.micronautCamelTest)
+    // the integrations of the guide's inline samples
+    testImplementation(projects.micronautCamelHazelcast)
+    testImplementation(mnCache.micronaut.cache.hazelcast)
+    testImplementation(projects.micronautCamelEhcache)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(projects.micronautCamelGcp)
+    testImplementation(libs.camel.google.pubsub)
+    testImplementation(projects.micronautCamelServlet)
+    testImplementation(mnServlet.servlet.api)
+    testImplementation(libs.camel.master)
+    testImplementation(libs.camel.timer)
+    testImplementation(libs.camel.file)
+    testImplementation(libs.camel.rest)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
     testImplementation(libs.camel.log)
@@ -25,6 +38,7 @@ dependencies {
     testImplementation(platform(mnTest.boms.testcontainers))
     testImplementation(libs.testcontainers.rabbitmq)
     testRuntimeOnly(mnLogging.logback.classic)
+    testRuntimeOnly(mn.snakeyaml)
 }
 
 tasks.withType(Test).configureEach {

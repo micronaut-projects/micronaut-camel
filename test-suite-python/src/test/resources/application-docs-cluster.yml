@@ -1,0 +1,3 @@
+# the configuration of micronaut.camel.docs.operations.ClusterTest: the lock files in a new directory of the build
+cluster:
+  root: build/tmp/docs-cluster-${random.shortuuid}
