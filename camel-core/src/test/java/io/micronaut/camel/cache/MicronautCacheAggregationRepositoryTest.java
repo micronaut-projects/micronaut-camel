@@ -440,6 +440,23 @@ class MicronautCacheAggregationRepositoryTest {
     }
 
     @Test
+    void unlistsTheKeysWithoutAnExchangeTogetherAfterARestart() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository previous = new MicronautCacheAggregationRepository("failing", cache, codec);
+        for (int i = 0; i < 5; i++) {
+            previous.add(camelContext, "k" + i, exchange("v" + i));
+        }
+        cache.entries.keySet().removeAll(Set.of("failing:aggregate:k0", "failing:aggregate:k2", "failing:aggregate:k4"));
+        int writes = cache.puts.get("failing:keys");
+
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        restarted.scan(camelContext);
+
+        assertEquals(Set.of("k1", "k3"), restarted.getKeys());
+        assertEquals(writes + 1, cache.puts.get("failing:keys"), "one write of the list");
+    }
+
+    @Test
     void aRemovalCanBeRetriedAfterAReplacementThatIsNotStored() {
         SlowCache cache = new SlowCache();
         JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 2000, JsonExchangeCodec.DEFAULT_MAX_DEPTH);

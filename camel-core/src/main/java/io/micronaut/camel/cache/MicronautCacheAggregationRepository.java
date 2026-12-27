@@ -316,12 +316,14 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             for (String exchangeId : completedKeys.snapshot()) {
                 reconcile(exchangeId);
             }
-            for (String key : keys.snapshot()) {
-                if (cache.get(aggregateKey(key), String.class).isEmpty()) {
-                    Removal removal = new Removal(key, 0, null, true);
-                    removals.put(key, removal);
-                    endRecovered(removal);
-                }
+            Set<String> absent = new LinkedHashSet<>(keys.snapshot());
+            absent.removeIf(key -> cache.get(aggregateKey(key), String.class).isPresent());
+            try {
+                keys.removeAll(absent);
+            } catch (RuntimeException e) {
+                LOG.debug("Failed to remove the keys without an exchange from the list of keys: {}", e.getMessage(), e);
+                // the next scan tries again
+                absent.forEach(key -> removals.put(key, new Removal(key, 0, null, true)));
             }
             reconciled = true;
         }
@@ -655,11 +657,13 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             }
         }
 
-        synchronized void remove(String key) {
-            Set<String> current = load();
-            if (current.contains(key)) {
-                Set<String> next = new LinkedHashSet<>(current);
-                next.remove(key);
+        void remove(String key) {
+            removeAll(Set.of(key));
+        }
+
+        synchronized void removeAll(Set<String> removed) {
+            Set<String> next = new LinkedHashSet<>(load());
+            if (next.removeAll(removed)) {
                 write(next);
                 keys = next;
             }
