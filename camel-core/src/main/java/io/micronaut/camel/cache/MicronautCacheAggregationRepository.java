@@ -64,7 +64,8 @@ import java.util.concurrent.TimeUnit;
  * stored, and removed from the list after its exchange: when a cache write fails, the list may have a key without an
  * exchange, which the repository ignores, but never misses an exchange, and the operation can be retried. When the
  * exchange of a completed aggregation cannot be removed, the aggregation continues and the exchange is not recovered.
- * Recovery waits while an exchange is being removed.</p>
+ * Recovery waits while an exchange is being removed. After a restart, the repository finds the exchanges that were being
+ * removed before its first change.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -92,6 +93,8 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     private final KeyIndex completedKeys;
     // the removals that the cache failed to finish, by key: changed with the lock of the key
     private final Map<String, Removal> removals = new ConcurrentHashMap<>();
+    private final Object reconciliationLock = new Object();
+    private volatile boolean reconciled;
     private volatile boolean useRecovery = true;
     private volatile long recoveryInterval = 5000;
     private volatile int maximumRedeliveries;
@@ -133,6 +136,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     @Override
     public @Nullable Exchange add(CamelContext camelContext, String key, Exchange exchange) {
+        reconcile();
         String cacheKey = aggregateKey(key);
         synchronized (lock(key)) {
             Stored current = stored(cacheKey);
@@ -150,6 +154,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     @Override
     public @Nullable Exchange add(CamelContext camelContext, String key, @Nullable Exchange oldExchange, Exchange newExchange)
         throws OptimisticLockingException {
+        reconcile();
         String cacheKey = aggregateKey(key);
         synchronized (lock(key)) {
             Stored current = stored(cacheKey);
@@ -174,6 +179,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     @Override
     public void remove(CamelContext camelContext, String key, Exchange exchange) throws OptimisticLockingException {
+        reconcile();
         String cacheKey = aggregateKey(key);
         synchronized (lock(key)) {
             Stored current = stored(cacheKey);
@@ -199,10 +205,10 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             if (exchangeId != null && json != null) {
                 // recovery waits until the exchange is either removed or still aggregated
                 synchronized (completedLock(exchangeId)) {
-                    complete(key, exchangeId, json);
+                    complete(key, current, exchangeId, json);
                 }
             } else {
-                complete(key, null, null);
+                complete(key, current, null, null);
             }
             finishRemoval(key);
         }
@@ -212,13 +218,15 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
      * Stores the completed exchange of a removal, if any, and then removes the aggregated one. When the cache fails, the
      * removal stays pending, unless the exchange is still aggregated: it is then not completed.
      */
-    private void complete(String key, @Nullable String exchangeId, @Nullable String json) {
+    private void complete(String key, @Nullable Stored removed, @Nullable String exchangeId, @Nullable String json) {
         String cacheKey = aggregateKey(key);
         try {
             if (exchangeId != null && json != null) {
                 completedKeys.add(exchangeId);
-                // the exchange keeps the version it was read with, so that a failed removal can be retried
-                store(completedKey(exchangeId), null, json);
+                // with the key and version that it removes, by which a restarted application finds a removal that did not
+                // finish; the exchange keeps the version it was read with, so that a failed removal can be retried
+                long version = removed != null ? removed.version() : newVersion();
+                cache.put(completedKey(exchangeId), version + ":" + KeyIndex.escape(key) + "\n" + json);
             }
             // the exchange before its key: a failure then leaves a listed key without an exchange
             cache.invalidate(cacheKey);
@@ -248,7 +256,9 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     private void undoRemoval(String key, @Nullable Stored current) {
         Removal pending = removals.get(key);
         if (pending != null && pending.isUndone(current)) {
-            forgetCompleted(pending);
+            if (pending.exchangeId() != null) {
+                forgetCompleted(pending.exchangeId());
+            }
             removals.remove(key);
         }
     }
@@ -283,14 +293,56 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         return null;
     }
 
-    private void forgetCompleted(Removal removal) {
-        String exchangeId = removal.exchangeId();
-        if (exchangeId != null) {
-            synchronized (completedLock(exchangeId)) {
-                cache.invalidate(completedKey(exchangeId));
-                completedKeys.remove(exchangeId);
-            }
+    private void forgetCompleted(String exchangeId) {
+        synchronized (completedLock(exchangeId)) {
+            cache.invalidate(completedKey(exchangeId));
+            completedKeys.remove(exchangeId);
         }
+    }
+
+    /**
+     * Finds, before the first change of the repository, the removals that did not finish before the application was
+     * restarted: a completed exchange that is still aggregated, with the version that was to be removed, is not completed.
+     */
+    private void reconcile() {
+        if (reconciled) {
+            return;
+        }
+        synchronized (reconciliationLock) {
+            if (reconciled) {
+                return;
+            }
+            for (String exchangeId : completedKeys.snapshot()) {
+                if (isStillAggregated(completedKey(exchangeId))) {
+                    forgetCompleted(exchangeId);
+                }
+            }
+            reconciled = true;
+        }
+    }
+
+    private boolean isStillAggregated(String completedKey) {
+        String completed = cache.get(completedKey, String.class).orElse(null);
+        if (completed == null) {
+            return false;
+        }
+        String key;
+        long version;
+        try {
+            Stored stored = parse(completedKey, completed);
+            key = stored.key();
+            version = stored.version();
+        } catch (RuntimeCamelException e) {
+            // recovering that exchange fails, not the use of the others
+            LOG.debug("Cannot read the completed exchange {}: {}", completedKey, e.getMessage(), e);
+            return false;
+        }
+        if (key == null) {
+            return false;
+        }
+        String cacheKey = aggregateKey(key);
+        String current = cache.get(cacheKey, String.class).orElse(null);
+        return current != null && current.startsWith(version + "\n");
     }
 
     @Override
@@ -318,6 +370,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     @Override
     public Set<String> scan(CamelContext camelContext) {
+        reconcile();
         for (Removal removal : removals.values()) {
             if (removal.recovered()) {
                 endRecovered(removal);
@@ -328,6 +381,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     @Override
     public @Nullable Exchange recover(CamelContext camelContext, String exchangeId) {
+        reconcile();
         while (true) {
             Removal pending = pendingRemoval(exchangeId);
             if (pending != null) {
@@ -472,20 +526,30 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
      * @return The version of the stored exchange
      */
     private long store(String cacheKey, @Nullable Stored current, String json) {
-        long version = current != null ? current.version() + 1 : ThreadLocalRandom.current().nextLong(1, FIRST_VERSIONS);
+        long version = current != null ? current.version() + 1 : newVersion();
         cache.put(cacheKey, version + "\n" + json);
         return version;
     }
 
+    private static long newVersion() {
+        return ThreadLocalRandom.current().nextLong(1, FIRST_VERSIONS);
+    }
+
     private @Nullable Stored stored(String cacheKey) {
         String value = cache.get(cacheKey, String.class).orElse(null);
-        if (value == null) {
-            return null;
-        }
+        return value != null ? parse(cacheKey, value) : null;
+    }
+
+    private Stored parse(String cacheKey, String value) {
         int separator = value.indexOf('\n');
         try {
             if (separator > 0) {
-                return new Stored(Long.parseLong(value, 0, separator, 10), value.substring(separator + 1));
+                String header = value.substring(0, separator);
+                String json = value.substring(separator + 1);
+                int keySeparator = header.indexOf(':');
+                return keySeparator < 0
+                    ? new Stored(Long.parseLong(header), null, json)
+                    : new Stored(Long.parseLong(header, 0, keySeparator, 10), KeyIndex.unescape(header.substring(keySeparator + 1)), json);
             }
         } catch (NumberFormatException e) {
             // not a versioned entry
@@ -522,10 +586,11 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     /**
      * A stored exchange and its version.
      *
-     * @param version The version
+     * @param version The version, or for a completed exchange that of the aggregated exchange it removes
+     * @param key     The key of a completed exchange
      * @param json    The exchange
      */
-    private record Stored(long version, String json) {
+    private record Stored(long version, @Nullable String key, String json) {
 
         boolean isVersionOf(Exchange exchange) {
             Long expected = exchange.getProperty(VERSION_PROPERTY, Long.class);
@@ -615,10 +680,18 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             } else {
                 StringBuilder index = new StringBuilder();
                 for (String key : current) {
-                    index.append(key.replace("\\", "\\\\").replace("\n", "\\n")).append('\n');
+                    index.append(escape(key)).append('\n');
                 }
                 cache.put(cacheKey, index.toString());
             }
+        }
+
+        static String escape(String key) {
+            return key.replace("\\", "\\\\").replace("\n", "\\n");
+        }
+
+        static String unescape(String escaped) {
+            return read(escaped + "\n").iterator().next();
         }
 
         private static Set<String> read(String index) {

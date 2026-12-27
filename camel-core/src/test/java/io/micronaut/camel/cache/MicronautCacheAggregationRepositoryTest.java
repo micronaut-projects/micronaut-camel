@@ -370,7 +370,7 @@ class MicronautCacheAggregationRepositoryTest {
         assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
         cache.failing = null;
         String completed = "failing:completed:" + read.getExchangeId();
-        Object json = cache.entries.put(completed, "1:not JSON");
+        Object json = cache.entries.put(completed, "1:k\nnot JSON");
         assertNotNull(json, "the entry of the completed exchange");
         assertThrows(RuntimeException.class, () -> failing.recover(camelContext, read.getExchangeId()));
         cache.entries.put(completed, json);
@@ -474,6 +474,56 @@ class MicronautCacheAggregationRepositoryTest {
         assertFalse(failing.scan(camelContext).contains(read.getExchangeId()));
         failing.remove(camelContext, "k", failing.get(camelContext, "k"));
         assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void anExchangeWhoseRemovalIsUncertainIsNotRecoveredAfterARestart() {
+        SlowCache cache = new SlowCache();
+        // a key that needs escaping in the entry of the completed exchange
+        String key = "a\\n:\nb";
+        Exchange read = uncertainRemoval(cache, key);
+
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertNull(restarted.recover(camelContext, read.getExchangeId()), "still aggregated");
+        assertFalse(restarted.scan(camelContext).contains(read.getExchangeId()));
+        restarted.remove(camelContext, key, restarted.get(camelContext, key));
+        assertEquals("v", restarted.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        assertEquals("v", new MicronautCacheAggregationRepository("failing", cache, codec)
+            .recover(camelContext, read.getExchangeId()).getMessage().getBody(), "removed, so completed after another restart too");
+    }
+
+    @Test
+    void anExchangeWhoseRemovalIsUncertainIsNotRecoveredOnceTheAggregationContinuesAfterARestart() {
+        SlowCache cache = new SlowCache();
+        Exchange read = uncertainRemoval(cache, "k");
+        // an entry that cannot be read does not prevent the use of the repository
+        cache.entries.put("failing:completed:unknown", "unknown");
+        cache.entries.put("failing:completed-keys", "unknown\n" + cache.entries.get("failing:completed-keys"));
+
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        Exchange current = restarted.get(camelContext, "k");
+        Exchange next = exchange("v+w");
+        restarted.add(camelContext, "k", current, next);
+        restarted.remove(camelContext, "k", next);
+
+        assertNull(restarted.recover(camelContext, read.getExchangeId()), "replaced by the next exchange");
+        assertEquals("v+w", restarted.recover(camelContext, next.getExchangeId()).getMessage().getBody());
+    }
+
+    /**
+     * Adds an exchange, and removes it with a cache that fails to remove the entry, and then to tell whether it did.
+     */
+    private Exchange uncertainRemoval(SlowCache cache, String key) {
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, key, exchange("v"));
+        Exchange read = failing.get(camelContext, key);
+        cache.failing = "failing:aggregate:" + key;
+        cache.beforeInvalidate = invalidated -> cache.failReads = true;
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, key, read));
+        cache.failing = null;
+        cache.beforeInvalidate = null;
+        cache.failReads = false;
+        return read;
     }
 
     @Test
