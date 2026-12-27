@@ -172,8 +172,11 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
                 }
             }, _ -> publication.outcome().completeExceptionally(new IOException("The broker cancelled the consumer of the reply")));
             channel.basicPublish(target.exchange(), target.routingKey(), true, request, body);
-            Delivery reply = publication.outcome().get(current.replyTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            @Nullable Delivery reply = publication.outcome().get(current.replyTimeout().toMillis(), TimeUnit.MILLISECONDS);
             channel.basicCancel(consumerTag);
+            if (reply == null) {
+                throw new CamelExchangeException("RabbitMQ returned no reply to the message to " + target, exchange);
+            }
             return reply;
         } catch (ExecutionException e) {
             throw failure(exchange, target, e.getCause());

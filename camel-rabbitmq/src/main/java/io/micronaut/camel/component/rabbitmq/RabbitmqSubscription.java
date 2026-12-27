@@ -308,7 +308,9 @@ final class RabbitmqSubscription {
             if (released.compareAndSet(false, true)) {
                 RabbitmqChannels.close(getChannel(), channels);
                 // still handles what is left, and wakes up if there is nothing
-                events.offer(() -> { });
+                if (!events.offer(() -> { })) {
+                    LOG.trace("The subscription to the queue '{}' has deliveries left, which wake it up", queue);
+                }
                 endpoint.getCamelContext().getExecutorServiceManager().shutdown(executor);
             }
         }
