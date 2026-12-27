@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -51,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -472,6 +474,29 @@ class ExecutorServiceViewTest {
     }
 
     @Test
+    void aCompletionServiceHandsOutACompletedFutureWhenTheContextOfItsTaskFails() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var completionService = new ExecutorCompletionService<Integer>(view);
+        PropagatedContext context = PropagatedContext.empty().plus(new FailingElement(Thread.currentThread()));
+        var submitted = new CompletableFuture<List<Future<Integer>>>();
+        context.propagate(() -> submitted.complete(List.of(
+            completionService.submit(() -> 1), completionService.submit(() -> { }, 2))));
+
+        for (Future<Integer> future : submitted.get()) {
+            Future<Integer> completed = completionService.poll(10, TimeUnit.SECONDS);
+            assertSame(future, completed);
+            assertThrows(CancellationException.class, () -> completed.get(5, TimeUnit.SECONDS));
+        }
+        // the pool goes on, and a task that is not submitted does not touch the future of the previous one
+        Future<Integer> next = completionService.submit(() -> 3);
+        context.propagate(() -> view.execute(() -> { }));
+        assertSame(next, completionService.poll(10, TimeUnit.SECONDS));
+        assertEquals(3, next.get(5, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
     void shutdownNowInterruptsATaskThatRanAnotherOneInItsThread() throws Exception {
         var inline = new DelegatingExecutor(executor) {
             @Override
@@ -506,18 +531,28 @@ class ExecutorServiceViewTest {
         var second = new CountDownLatch(1);
         var secondStarted = new CountDownLatch(1);
         var reference = executeLargeTask(view, first);
+        var secondEnded = new AtomicBoolean();
         view.execute(() -> {
             secondStarted.countDown();
-            await(second);
+            try {
+                // without a timeout: the worker is not to end before the assertion
+                second.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            secondEnded.set(true);
         });
         first.countDown();
-        assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
-
-        waitUntil(() -> {
-            System.gc();
-            return reference.get() == null;
-        });
-        second.countDown();
+        try {
+            assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
+            waitUntil(() -> {
+                System.gc();
+                return reference.get() == null;
+            });
+            assertFalse(secondEnded.get(), "the worker still runs");
+        } finally {
+            second.countDown();
+        }
     }
 
     private static WeakReference<Object> executeLargeTask(ExecutorServiceView view, CountDownLatch release) {

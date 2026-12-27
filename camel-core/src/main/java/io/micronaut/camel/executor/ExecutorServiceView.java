@@ -31,9 +31,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -78,6 +80,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private final Map<Thread, Integer> threads = new HashMap<>();
     // the workers handed to the Micronaut executor that it has not started yet, in order
     private final Set<Worker> unstarted = new LinkedHashSet<>();
+    // the future that the thread has just created for a task, until it executes it: an ExecutorCompletionService executes
+    // another future, which wraps it
+    private final ThreadLocal<@Nullable Future<?>> created = new ThreadLocal<>();
     private int running;
     // the running workers that the Micronaut executor has accepted or started: only they are sure to run the waiting tasks
     private int accepted;
@@ -103,7 +108,27 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     @Override
+    protected <T> RunnableFuture<T> newTaskFor(Runnable runnable, T value) {
+        return created(super.newTaskFor(runnable, value));
+    }
+
+    @Override
+    protected <T> RunnableFuture<T> newTaskFor(Callable<T> callable) {
+        return created(super.newTaskFor(callable));
+    }
+
+    private <T> RunnableFuture<T> created(RunnableFuture<T> future) {
+        created.set(future);
+        return future;
+    }
+
+    @Override
     public void execute(Runnable task) {
+        Future<?> future = created.get();
+        created.remove();
+        if (future == null && task instanceof Future<?> executed) {
+            future = executed;
+        }
         // as any executor: a null task is rejected before it takes a slot that no task would release
         Objects.requireNonNull(task, "task");
         Worker worker = null;
@@ -114,7 +139,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
                     throw new RejectedExecutionException("The Camel thread pool on the Micronaut executor '" + executorName + "' is shut down");
                 }
                 if (running < corePoolSize) {
-                    worker = newWorker(task);
+                    worker = newWorker(task, future);
                     break;
                 }
                 if (queue.size() < queueCapacity) {
@@ -124,12 +149,12 @@ final class ExecutorServiceView extends AbstractExecutorService {
                         awaitSignal(handover);
                         continue;
                     }
-                    queue.add(new Waiting(task, PropagatedContext.getOrEmpty()));
+                    queue.add(new Waiting(task, future, PropagatedContext.getOrEmpty()));
                     return;
                 }
                 if (running < maxPoolSize) {
                     // the queue is full: grow, as a JDK thread pool
-                    worker = newWorker(task);
+                    worker = newWorker(task, future);
                     break;
                 }
                 if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
@@ -165,8 +190,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
         }
     }
 
-    private Worker newWorker(Runnable task) {
-        Worker worker = new Worker(new Waiting(task, PropagatedContext.getOrEmpty()));
+    private Worker newWorker(Runnable task, @Nullable Future<?> future) {
+        Worker worker = new Worker(new Waiting(task, future, PropagatedContext.getOrEmpty()));
         running++;
         unstarted.add(worker);
         return worker;
@@ -328,9 +353,13 @@ final class ExecutorServiceView extends AbstractExecutorService {
         } catch (Throwable e) {
             // the worker goes on with the waiting tasks, where a JDK thread pool replaces its thread
             logFailure("A task", e);
-            if (task instanceof Future<?> future) {
-                // which completes with the exceptions of its task: its context failed, so it may not have run
-                cancel(future);
+            // a future completes with the exceptions of its task: its context failed, so it may not have run
+            if (waiting.future() != null) {
+                // first the one that the submitter gets: an ExecutorCompletionService hands it out once the other ends
+                cancel(waiting.future());
+            }
+            if (task instanceof Future<?> executed && executed != waiting.future()) {
+                cancel(executed);
             }
         }
     }
@@ -502,8 +531,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
      * A waiting task and the propagated context of the thread that submitted it.
      *
      * @param task    The task
+     * @param future  The future that the submitter of the task gets, if any: the task itself, or one that the task runs
      * @param context The propagated context of the thread that submitted the task
      */
-    private record Waiting(Runnable task, PropagatedContext context) {
+    private record Waiting(Runnable task, @Nullable Future<?> future, PropagatedContext context) {
     }
 }
