@@ -175,7 +175,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`concurrentConsumers`, `prefetchCount`, `exclusive`
 |`1`, `250`, `false`
-|How many messages of each queue are processed at the same time, how many unacknowledged messages the broker sends to each of these consumers, at least 1, and whether the queue has no other consumers.
+|How many messages of each queue are processed at the same time, how many unacknowledged messages the broker sends to each of these consumers, from 1 to 65535, and whether the queue has no other consumers.
 
 |`disableReplyTo`
 |`false`
@@ -183,7 +183,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`confirm`, `confirmTimeout`
 |`true`, the `confirm-timeout` of the connection
-|Whether a producer waits until the broker confirms a message, and for how long. Without it, a message that the broker refuses is lost without an error, and a request that it refuses fails after the `replyTimeout` only.
+|Whether a producer waits until the broker confirms a message, and for how long. The `confirmTimeout` applies to the messages that expect no reply: a request waits for its confirmation and its reply together, for the `replyTimeout`. Without `confirm`, a message that the broker refuses is lost without an error, and a request that it refuses fails after the `replyTimeout` only.
 
 |`mandatory`
 |`false`
@@ -195,7 +195,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`replyTimeout`
 |the `rpc.timeout` of the connection
-|How long a producer waits for a reply.
+|How long a producer waits for a reply, including the confirmation of the request.
 |===
 
 A message is acknowledged once the route has processed it, and rejected when the route fails or marks the exchange for rollback. When the connection is lost meanwhile, the broker delivers the message again, so a route must be able to process a message twice. To keep failed messages, declare the queue with a dead letter exchange: `arg.queue.x-dead-letter-exchange=failed-orders`.
