@@ -17,6 +17,9 @@ package io.micronaut.camel.jsonschema;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.networknt.schema.InputFormat;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.dialect.Dialects;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.swagger.v3.core.util.Json;
@@ -94,9 +97,90 @@ class JsonSchemaApiDocConversionTest {
         JsonNode note = convert("3.0.3", "application/json").at("/components/schemas/Parcel/properties/note");
 
         assertFalse(note.has("type"), note::toString);
-        assertTrue(note.path("nullable").asBoolean(), note::toString);
-        assertEquals(Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")), "nullable", true),
+        assertEquals(Map.of("anyOf", List.of(Map.of("type", "string", "nullable", true), Map.of("type", "integer"))),
             Json.mapper().convertValue(note, Map.class));
+        assertTrue(accepts30(note, "null"));
+        assertTrue(accepts30(note, "\"fragile\""));
+        assertTrue(accepts30(note, "1"));
+        assertFalse(accepts30(note, "true"));
+    }
+
+    @Test
+    void convertsTheNullTypeToOpenApi30() throws Exception {
+        for (String type : List.of("\"null\"", "[\"null\"]")) {
+            JsonNode schema = convert30("{\"properties\": {\"p\": {\"anyOf\": [{\"type\": \"integer\"}, {\"type\": %s}]}}}".formatted(type))
+                .at("/components/schemas/Parcel/properties/p");
+
+            assertTrue(accepts30(schema, "null"), schema::toString);
+            assertTrue(accepts30(schema, "1"), schema::toString);
+            assertFalse(accepts30(schema, "\"text\""), schema::toString);
+        }
+    }
+
+    @Test
+    void keepsTheStricterBoundInOpenApi30() throws Exception {
+        JsonNode properties = convert30("""
+            {"properties": {
+               "inclusiveMinimum": {"minimum": 10, "exclusiveMinimum": 0},
+               "exclusiveMinimum": {"minimum": 0, "exclusiveMinimum": 10},
+               "equalMinimum": {"minimum": 10, "exclusiveMinimum": 10},
+               "inclusiveMaximum": {"maximum": 10, "exclusiveMaximum": 20},
+               "exclusiveMaximum": {"maximum": 20, "exclusiveMaximum": 10.0},
+               "onlyExclusive": {"exclusiveMinimum": 1, "exclusiveMaximum": 9}
+             }}
+            """).at("/components/schemas/Parcel/properties");
+
+        assertEquals("{\"minimum\":10}", properties.path("inclusiveMinimum").toString());
+        assertEquals("{\"minimum\":10,\"exclusiveMinimum\":true}", properties.path("exclusiveMinimum").toString());
+        assertEquals("{\"minimum\":10,\"exclusiveMinimum\":true}", properties.path("equalMinimum").toString());
+        assertEquals("{\"maximum\":10}", properties.path("inclusiveMaximum").toString());
+        assertEquals("{\"maximum\":10.0,\"exclusiveMaximum\":true}", properties.path("exclusiveMaximum").toString());
+        assertEquals(Json.mapper().readTree("{\"minimum\": 1, \"exclusiveMinimum\": true, \"maximum\": 9, \"exclusiveMaximum\": true}"),
+            properties.path("onlyExclusive"));
+    }
+
+    @Test
+    void definitionsDoNotReplaceOtherComponents() throws Exception {
+        String schema = """
+            {"properties": {"size": {"$ref": "#/$defs/size"}, "a": {"$ref": "#/$defs/a b"}, "b": {"$ref": "#/$defs/a_b"}},
+             "$defs": {"size": {"title": "generated"}, "a b": {"title": "first"}, "a_b": {"title": "second"}}}
+            """;
+        ObjectNode document = convertParcel("3.1.0", schema, ", \"Parcel_size\": {\"title\": \"unrelated\"}");
+        JsonNode schemas = document.at("/components/schemas");
+
+        assertEquals("unrelated", schemas.at("/Parcel_size/title").asText(), schemas::toString);
+        assertEquals("generated", referenced(document, "/size").path("title").asText(), schemas::toString);
+        assertEquals("first", referenced(document, "/a").path("title").asText(), schemas::toString);
+        assertEquals("second", referenced(document, "/b").path("title").asText(), schemas::toString);
+    }
+
+    @Test
+    void keepsTheBooleanDefinitions() throws Exception {
+        String schema = """
+            {"properties": {"disabled": {"$ref": "#/$defs/disabled"}, "any": {"$ref": "#/$defs/any"}, "never": false},
+             "additionalProperties": false,
+             "$defs": {"disabled": false, "any": true}}
+            """;
+
+        ObjectNode document31 = convertParcel("3.1.0", schema, "");
+        assertEquals("false", referenced(document31, "/disabled").toString());
+        assertEquals("true", referenced(document31, "/any").toString());
+        assertEquals("false", document31.at("/components/schemas/Parcel/properties/never").toString());
+
+        // a schema of OpenAPI 3.0 is an object, except that of the additional properties
+        ObjectNode document30 = convertParcel("3.0.3", schema, "");
+        assertEquals("{\"not\":{}}", referenced(document30, "/disabled").toString());
+        assertEquals("{}", referenced(document30, "/any").toString());
+        assertEquals("{\"not\":{}}", document30.at("/components/schemas/Parcel/properties/never").toString());
+        assertEquals("false", document30.at("/components/schemas/Parcel/additionalProperties").toString());
+    }
+
+    @Test
+    void keepsTheLiteralDataOfASchema() throws Exception {
+        JsonNode parcel = convert30("{\"properties\": {\"p\": {\"enum\": [{\"$ref\": \"#/$defs/size\", \"type\": [\"string\", \"null\"]}]}}}")
+            .at("/components/schemas/Parcel");
+
+        assertEquals("{\"$ref\":\"#/$defs/size\",\"type\":[\"string\",\"null\"]}", parcel.at("/properties/p/enum/0").toString());
     }
 
     @Test
@@ -104,6 +188,35 @@ class JsonSchemaApiDocConversionTest {
         ObjectNode document = convert("3.0.3", "application/YAML");
 
         assertEquals("#/components/schemas/Address", document.at("/components/schemas/Parcel/properties/to/$ref").asText());
+    }
+
+    private static JsonNode referenced(ObjectNode document, String property) {
+        String ref = document.at("/components/schemas/Parcel/properties" + property + "/$ref").asText();
+        return document.at(ref.substring(1));
+    }
+
+    /**
+     * @return Whether a schema of OpenAPI 3.0 accepts a value
+     */
+    private static boolean accepts30(JsonNode schema, String value) {
+        return SchemaRegistry.withDialect(Dialects.getOpenApi30()).getSchema(schema.toString(), InputFormat.JSON)
+            .validate(value, InputFormat.JSON).isEmpty();
+    }
+
+    private ObjectNode convert30(String schema) throws Exception {
+        return convertParcel("3.0.3", schema, "");
+    }
+
+    private ObjectNode convertParcel(String version, String schema, String otherComponents) throws Exception {
+        JsonSchemaRestApiProcessorFactory schemaFactory = assertInstanceOf(JsonSchemaRestApiProcessorFactory.class, factory);
+        String document = """
+            {"openapi": "%s", "components": {"schemas": {"Parcel": {"type": "object", "x-className": {"format": "%s"}}%s}}}
+            """.formatted(version, PARCEL, otherComponents);
+        JsonSchemaRestApiProcessorFactory.Generated generated = JsonSchemaRestApiProcessorFactory.Generated.of(List.of(
+            new JsonSchemaRestApiProcessorFactory.Schema(JsonSchemaApiDocTest.Parcel.class, null, (ObjectNode) Json.mapper().readTree(schema))));
+
+        return (ObjectNode) Json.mapper().readTree(
+            schemaFactory.replaceSchemas(document.getBytes(StandardCharsets.UTF_8), "application/json", generated));
     }
 
     private ObjectNode convert(String version, String contentType) throws Exception {

@@ -163,7 +163,7 @@ final class JsonSchemaBundler {
         /**
          * Rewrites the references of a schema of the bundle.
          *
-         * @param node   The schema, or a part of it
+         * @param node   The schema, or a subschema of it
          * @param base   The {@code $id} of the schema, which its references are relative to
          * @param prefix The pointer to the schema in the bundle, empty for the root schema
          */
@@ -177,13 +177,11 @@ final class JsonSchemaBundler {
                         changed = true;
                     }
                 }
-                object.properties().forEach(entry -> {
-                    if (!REF.equals(entry.getKey())) {
-                        rewrite(entry.getValue(), base, prefix);
-                    }
+                // the subschemas only: a $ref in the data of a keyword such as const is not a reference
+                JsonSchemaKeywords.replaceSubschemas(object, (keyword, subschema) -> {
+                    rewrite(subschema, base, prefix);
+                    return subschema;
                 });
-            } else if (node.isArray()) {
-                node.forEach(element -> rewrite(element, base, prefix));
             }
         }
 

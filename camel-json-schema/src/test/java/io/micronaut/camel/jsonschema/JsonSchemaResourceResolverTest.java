@@ -18,6 +18,7 @@ package io.micronaut.camel.jsonschema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micronaut.context.annotation.Property;
+import io.micronaut.core.io.ResourceLoader;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
@@ -28,6 +29,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,6 +43,12 @@ class JsonSchemaResourceResolverTest {
 
     @Inject
     CamelContext camelContext;
+
+    @Inject
+    JsonSchemaTypes types;
+
+    @Inject
+    ResourceLoader resourceLoader;
 
     @ParameterizedTest
     @ValueSource(strings = {
@@ -83,5 +92,30 @@ class JsonSchemaResourceResolverTest {
         assertEquals("ParcelDestination", destination.path("title").asText(), schema::toString);
         assertFalse(destination.has("$id"), schema::toString);
         assertEquals(1, destination.at("/properties/city/minLength").asInt(), schema::toString);
+    }
+
+    @Test
+    void bundlingKeepsTheLiteralDataOfASchema() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String id;
+        try (InputStream in = resourceLoader.getResourceAsStream(
+            types.find(JsonSchemaValidatorsTest.Destination.class.getName()).orElseThrow().resource()).orElseThrow()) {
+            id = mapper.readTree(in).path("$id").asText();
+        }
+        String literal = "{\"$ref\":\"" + id + "\"}";
+        // $ref is a property too, and its schema has a reference
+        String schema = """
+            {"const": %1$s, "enum": [%1$s], "default": %1$s, "examples": [%1$s],
+             "properties": {"$ref": %1$s, "list": {"items": %1$s}}, "anyOf": [%1$s]}
+            """.formatted(literal);
+
+        JsonNode bundled = mapper.readTree(JsonSchemaBundler.of(types, resourceLoader).bundle(schema.getBytes(StandardCharsets.UTF_8)));
+
+        for (String data : List.of("/const", "/enum/0", "/default", "/examples/0")) {
+            assertEquals(literal, bundled.at(data).toString(), data);
+        }
+        for (String subschema : List.of("/properties/$ref", "/properties/list/items", "/anyOf/0")) {
+            assertEquals("#/$defs/parcel-destination", bundled.at(subschema).path("$ref").asText(), subschema);
+        }
     }
 }

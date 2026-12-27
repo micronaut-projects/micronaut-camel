@@ -47,11 +47,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The API documents of the REST DSL, as camel-openapi-java renders them, with the JSON schemas that Micronaut
@@ -167,46 +168,79 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
         return extension.isTextual() ? extension.asText() : name;
     }
 
-    private static void exclusiveBound(ObjectNode schema, String exclusive, String inclusive) {
+    /**
+     * Converts an exclusive bound to OpenAPI 3.0, where it is a flag of the inclusive one. The stricter of the two
+     * bounds applies when a schema has both.
+     *
+     * @param schema    The schema
+     * @param exclusive The keyword of the exclusive bound
+     * @param inclusive The keyword of the inclusive bound
+     * @param minimum   Whether the bounds are minima
+     */
+    private static void exclusiveBound(ObjectNode schema, String exclusive, String inclusive, boolean minimum) {
         JsonNode bound = schema.get(exclusive);
-        if (bound != null && bound.isNumber()) {
-            schema.set(inclusive, bound);
-            schema.put(exclusive, true);
+        if (bound == null || !bound.isNumber()) {
+            return;
+        }
+        JsonNode other = schema.get(inclusive);
+        if (other != null && other.isNumber()) {
+            int comparison = bound.decimalValue().compareTo(other.decimalValue());
+            if (minimum ? comparison < 0 : comparison > 0) {
+                schema.remove(exclusive);
+                return;
+            }
+        }
+        schema.set(inclusive, bound);
+        schema.put(exclusive, true);
+    }
+
+    /**
+     * Converts the types of a schema to OpenAPI 3.0, which has a single type: {@code null} becomes
+     * {@code nullable}, which only applies to the type next to it, and several other types an {@code anyOf} of
+     * the types.
+     */
+    private static void singleType(ObjectNode schema) {
+        JsonNode type = schema.get(TYPE);
+        if (type == null) {
+            return;
+        }
+        Set<String> names = new LinkedHashSet<>();
+        if (type.isArray()) {
+            type.forEach(name -> names.add(name.asText()));
+        } else {
+            names.add(type.asText());
+        }
+        boolean nullable = names.remove("null");
+        if (names.size() == 1) {
+            schema.put(TYPE, names.iterator().next());
+            if (nullable) {
+                schema.put("nullable", true);
+            }
+            return;
+        }
+        schema.remove(TYPE);
+        if (!names.isEmpty()) {
+            ArrayNode anyOf = schema.arrayNode();
+            names.forEach(name -> anyOf.addObject().put(TYPE, name));
+            if (nullable) {
+                ((ObjectNode) anyOf.get(0)).put("nullable", true);
+            }
+            restrict(schema, "anyOf", anyOf);
+        } else if (nullable) {
+            // null only, for which there is no type
+            restrict(schema, "enum", schema.arrayNode().addNull());
         }
     }
 
     /**
-     * Converts the {@code type} array of a schema to OpenAPI 3.0, which has a single type: {@code null} becomes
-     * {@code nullable}, and several other types an {@code anyOf} of the types.
+     * Adds a keyword to a schema, or to its {@code allOf} when it has that keyword already: both apply.
      */
-    private static void singleType(ObjectNode schema) {
-        if (!(schema.get(TYPE) instanceof ArrayNode typeNames)) {
-            return;
-        }
-        List<String> names = new ArrayList<>();
-        typeNames.forEach(t -> {
-            if (!"null".equals(t.asText())) {
-                names.add(t.asText());
-            }
-        });
-        if (names.size() < typeNames.size()) {
-            schema.put("nullable", true);
-        }
-        if (names.size() == 1) {
-            schema.put(TYPE, names.getFirst());
-            return;
-        }
-        schema.remove(TYPE);
-        if (names.size() > 1) {
-            ArrayNode anyOf = schema.arrayNode();
-            names.forEach(name -> anyOf.addObject().put(TYPE, name));
-            if (schema.has("anyOf")) {
-                // both apply: the anyOf of the schema and that of its types
-                ArrayNode allOf = schema.get("allOf") instanceof ArrayNode existing ? existing : schema.putArray("allOf");
-                allOf.addObject().set("anyOf", anyOf);
-            } else {
-                schema.set("anyOf", anyOf);
-            }
+    private static void restrict(ObjectNode schema, String keyword, JsonNode value) {
+        if (schema.has(keyword)) {
+            ArrayNode allOf = schema.get("allOf") instanceof ArrayNode existing ? existing : schema.putArray("allOf");
+            allOf.addObject().set(keyword, value);
+        } else {
+            schema.set(keyword, value);
         }
     }
 
@@ -277,6 +311,8 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
         private final boolean openApi30;
         // the components of the types, named by camel-openapi-java after the simple or qualified name of the class
         private final Map<String, String> componentsByClass = new LinkedHashMap<>();
+        // the components of the subschemas of $defs
+        private final Map<Definition, String> definitions = new HashMap<>();
         private final Deque<String> pending = new ArrayDeque<>();
 
         Replacement(Generated generated, ObjectNode components, boolean openApi30) {
@@ -301,7 +337,7 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
                 ObjectNode replacement = schema.schema().deepCopy();
                 replacement.remove("$schema");
                 replacement.remove("$id");
-                Map<String, ObjectNode> defs = new LinkedHashMap<>();
+                Map<String, JsonNode> defs = new LinkedHashMap<>();
                 hoistDefinitions(replacement, name, defs);
                 Context context = new Context(name, schema.id());
                 convert(replacement, context);
@@ -310,7 +346,7 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
                     replacement.set(CLASS_NAME_EXTENSION, extension);
                 }
                 components.set(name, replacement);
-                defs.forEach((defName, def) -> components.set(defName, convert(def, context)));
+                defs.forEach((defName, def) -> components.set(defName, convertSchema(def, context)));
                 replaced = true;
             }
             return replaced;
@@ -318,24 +354,58 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
 
         /**
          * Moves the subschemas of the {@code $defs} of a schema, and of theirs, to components of their own, named
-         * after the component of the schema and the name of the subschema, such as {@code Order_Item}: an
-         * OpenAPI document has no {@code $defs} next to its components, and its references are relative to the
-         * document.
+         * after the component of the schema and the name of the subschema, such as {@code Order_Item}, with a
+         * number when another component has that name: an OpenAPI document has no {@code $defs} next to its
+         * components, and its references are relative to the document.
          */
-        private void hoistDefinitions(ObjectNode schema, String name, Map<String, ObjectNode> defs) {
-            if (schema.remove(DEFS) instanceof ObjectNode definitions) {
-                definitions.properties().forEach(def -> {
+        private void hoistDefinitions(ObjectNode schema, String name, Map<String, JsonNode> defs) {
+            if (schema.remove(DEFS) instanceof ObjectNode subschemas) {
+                subschemas.properties().forEach(def -> {
+                    String defName = definitionName(name, def.getKey());
+                    defs.put(defName, def.getValue());
                     if (def.getValue() instanceof ObjectNode subschema) {
-                        String defName = definitionName(name, def.getKey());
-                        defs.put(defName, subschema);
                         hoistDefinitions(subschema, defName, defs);
                     }
                 });
             }
         }
 
+        /**
+         * @return The component of a subschema of {@code $defs}, whose name is reserved when it is first needed
+         */
         private String definitionName(String owner, String def) {
-            return componentKey(owner + "_" + def);
+            Definition definition = new Definition(owner, def);
+            String name = definitions.get(definition);
+            if (name == null) {
+                String key = componentKey(owner + "_" + def);
+                name = key;
+                for (int i = 2; !isAvailable(name); i++) {
+                    name = key + "_" + i;
+                }
+                definitions.put(definition, name);
+            }
+            return name;
+        }
+
+        private boolean isAvailable(String name) {
+            return !components.has(name) && !componentsByClass.containsValue(name) && !definitions.containsValue(name);
+        }
+
+        /**
+         * Converts a schema, or a boolean schema, which OpenAPI 3.0 has no support for.
+         */
+        private JsonNode convertSchema(JsonNode schema, Context context) {
+            if (schema instanceof ObjectNode object) {
+                return convert(object, context);
+            }
+            if (openApi30 && schema.isBoolean()) {
+                ObjectNode object = components.objectNode();
+                if (!schema.booleanValue()) {
+                    object.putObject("not");
+                }
+                return object;
+            }
+            return schema;
         }
 
         /**
@@ -350,39 +420,17 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
                 }
             }
             if (openApi30) {
-                exclusiveBound(schema, "exclusiveMinimum", "minimum");
-                exclusiveBound(schema, "exclusiveMaximum", "maximum");
+                exclusiveBound(schema, "exclusiveMinimum", "minimum", true);
+                exclusiveBound(schema, "exclusiveMaximum", "maximum", false);
                 singleType(schema);
                 JsonNode constant = schema.remove("const");
                 if (constant != null) {
                     schema.putArray("enum").add(constant);
                 }
             }
-            for (Iterator<Map.Entry<String, JsonNode>> it = schema.properties().iterator(); it.hasNext(); ) {
-                Map.Entry<String, JsonNode> entry = it.next();
-                JsonNode value = entry.getValue();
-                switch (entry.getKey()) {
-                    case "properties", "patternProperties", "dependentSchemas" -> value.properties().forEach(property -> {
-                        if (property.getValue() instanceof ObjectNode child) {
-                            convert(child, context);
-                        }
-                    });
-                    case "items", "additionalProperties", "not", "contains", "propertyNames", "if", "then", "else",
-                         "unevaluatedItems", "unevaluatedProperties" -> {
-                        if (value instanceof ObjectNode child) {
-                            convert(child, context);
-                        }
-                    }
-                    case "allOf", "anyOf", "oneOf", "prefixItems" -> value.forEach(element -> {
-                        if (element instanceof ObjectNode child) {
-                            convert(child, context);
-                        }
-                    });
-                    default -> {
-                        // a keyword without subschemas
-                    }
-                }
-            }
+            JsonSchemaKeywords.replaceSubschemas(schema, (keyword, subschema) ->
+                // additionalProperties is the only keyword of OpenAPI 3.0 that has boolean schemas
+                "additionalProperties".equals(keyword) && subschema.isBoolean() ? subschema : convertSchema(subschema, context));
             return schema;
         }
 
@@ -439,11 +487,10 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
             if (name == null) {
                 String nested = type.getName().substring(type.getName().lastIndexOf('.') + 1).replace('$', '.');
                 List<String> candidates = List.of(type.getSimpleName(), componentKey(nested), componentKey(type.getName().replace('$', '.')));
-                name = candidates.stream().filter(candidate -> !components.has(candidate) && !componentsByClass.containsValue(candidate))
-                    .findFirst().orElse(null);
+                name = candidates.stream().filter(this::isAvailable).findFirst().orElse(null);
                 for (int i = 2; name == null; i++) {
                     String candidate = componentKey(type.getName().replace('$', '.')) + i;
-                    if (!components.has(candidate) && !componentsByClass.containsValue(candidate)) {
+                    if (isAvailable(candidate)) {
                         name = candidate;
                     }
                 }
@@ -452,6 +499,15 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
             }
             return name;
         }
+    }
+
+    /**
+     * A subschema of {@code $defs}.
+     *
+     * @param owner The component of the schema that has the {@code $defs}
+     * @param name  The name of the subschema
+     */
+    private record Definition(String owner, String name) {
     }
 
     /**
