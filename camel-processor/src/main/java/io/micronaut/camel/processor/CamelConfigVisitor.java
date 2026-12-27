@@ -57,6 +57,7 @@ import java.util.stream.Collectors;
  *     {@code KafkaComponentConfiguration} for {@code camel.component.kafka}</li>
  *     <li>{@code @ConfigurationProperties} per camel-main configuration group, such as
  *     {@code CamelMainConfiguration} for {@code camel.main}</li>
+ *     <li>the names of the camel-main options that are maps, in {@code CamelMapOptions}</li>
  * </ul>
  *
  * <p>The generated configuration documents the Camel options, for IDEs and the configuration
@@ -109,6 +110,9 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
                     ConfigurationGenerator.options(kind.options(model), option -> option.getName()));
             });
         addMainGroups(generated, context, index, packageName, config.stringValues("main"));
+        if (config.booleanValue("mapOptions").orElse(false)) {
+            generated.add(MapOptionsGenerator.mapOptions(packageName, index.mainModel(), context), "camel-main map options");
+        }
         generated.write(generator, context);
     }
 

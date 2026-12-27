@@ -113,7 +113,8 @@ final class HazelcastComponentCustomizer implements ComponentCustomizer {
             Optional<String> configured = environment.getProperty(prefix + name + ".hazelcast-mode", String.class)
                 .or(() -> environment.getProperty(prefix + name + ".hazelcastMode", String.class));
             if (configured.isPresent()) {
-                return configured.get();
+                // Camel resolves its {{placeholders}} when it binds the option, which is later
+                return component.getCamelContext().resolvePropertyPlaceholders(configured.get());
             }
         }
         String mode = component.getHazelcastMode();

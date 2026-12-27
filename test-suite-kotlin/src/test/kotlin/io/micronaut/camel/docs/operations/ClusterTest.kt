@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
 
 /**
- * The lock files are in a new temporary directory (see application-docs-cluster.yml).
+ * The lock files are in a new directory of the build (see application-docs-cluster.yml).
  */
 @MicronautTest(environments = ["docs-cluster"], startApplication = false)
 class ClusterTest {

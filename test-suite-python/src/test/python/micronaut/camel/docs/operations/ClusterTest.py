@@ -19,7 +19,7 @@ class ReportSink(RouteBuilder):
         self.from_("direct:report").to("mock:report")
 
 
-# the lock files are in a new temporary directory (see application-docs-cluster.yml)
+# the lock files are in a new directory of the build (see application-docs-cluster.yml)
 @MicronautTest(environments=["docs-cluster"], startApplication=False)
 class ClusterTest:
 
