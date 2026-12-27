@@ -16,6 +16,8 @@
 package io.micronaut.camel.properties;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.env.Environment;
+import io.micronaut.context.env.PropertyPlaceholderResolver;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import org.apache.camel.CamelContext;
@@ -24,7 +26,9 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -289,6 +293,26 @@ class MapOptionsTest {
             String id = restOptions(source).getProperty("camel.rest.api-properties[id]");
             assertEquals(36, id.length(), id);
             assertEquals(id, restOptions(source).getProperty("camel.rest.api-properties[id]"));
+        }
+    }
+
+    @Test
+    void aValueWithoutARandomExpressionIsResolvedOnce() {
+        // Micronaut has the value of the last form, so the one of Camel is resolved from its text
+        Map<String, Object> properties = ordered("camel.rest.api-properties.region", "${app.region:none}", "camel.rest.apiProperties.region", "camel");
+        properties.put("app.region", "eu");
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(PropertySource.of("app", properties, 0)).start()) {
+            Environment environment = context.getEnvironment();
+            List<String> resolved = new ArrayList<>();
+            PropertyPlaceholderResolver resolver = text -> {
+                resolved.add(text);
+                return environment.getPlaceholderResolver().resolvePlaceholders(text);
+            };
+            Environment recording = (Environment) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Environment.class},
+                (proxy, method, arguments) -> method.getName().equals("getPlaceholderResolver") ? resolver : method.invoke(environment, arguments));
+
+            assertEquals("eu", restOptions(new MicronautPropertiesSource(recording)).getProperty("camel.rest.api-properties[region]"));
+            assertEquals(List.of("${app.region:none}"), resolved);
         }
     }
 

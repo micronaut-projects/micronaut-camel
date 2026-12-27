@@ -316,19 +316,17 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         PropertyPlaceholderResolver resolver = environment.getPlaceholderResolver();
         int quoted = placeholder.indexOf(":`");
         List<String> parts = quoted < 0 ? List.of(placeholder.trim().split(":", -1)) : List.of(placeholder.substring(0, quoted).trim(), "");
-        int expressions = Math.max(1, parts.size() - 1);
-        for (int i = 0; i < expressions; i++) {
-            String expression = parts.get(i);
-            if (expression.regionMatches(true, 0, RANDOM_PREFIX, 0, RANDOM_PREFIX.length())) {
-                String value = resolver.resolveRequiredPlaceholders("${" + expression + '}');
-                // the expressions before the random one are resolved each time
-                return i == 0 ? value : "${" + String.join(":", parts.subList(0, i)) + ':' + value + '}';
-            }
-            if (resolver.resolvePlaceholders("${" + expression + '}').isPresent()) {
-                break;
-            }
+        List<String> expressions = parts.subList(0, Math.max(1, parts.size() - 1));
+        String random = expressions.stream()
+            .filter(expression -> expression.regionMatches(true, 0, RANDOM_PREFIX, 0, RANDOM_PREFIX.length()))
+            .findFirst().orElse(null);
+        // the expressions before the random one are resolved each time
+        List<String> before = random == null ? List.of() : expressions.subList(0, expressions.indexOf(random));
+        if (random == null || before.stream().anyMatch(expression -> resolver.resolvePlaceholders("${" + expression + '}').isPresent())) {
+            return "${" + placeholder + '}';
         }
-        return "${" + placeholder + '}';
+        String value = resolver.resolveRequiredPlaceholders("${" + random + '}');
+        return before.isEmpty() ? value : "${" + String.join(":", before) + ':' + value + '}';
     }
 
     /**
