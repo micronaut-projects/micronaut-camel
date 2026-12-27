@@ -9,8 +9,11 @@ dependencies {
     // compiler takes the compile classpath as its annotation processor path.
     testImplementation(mn.micronaut.inject.python.test)
     testImplementation(mn.micronaut.context.python)
+    // the Java helpers of src/test/java, such as the services of the samples, are processed by javac
+    testAnnotationProcessor(mn.micronaut.inject.java)
 
     testImplementation(projects.micronautCamelCore)
+    testImplementation(projects.micronautCamelRedis)
     testImplementation(projects.micronautCamelTest)
     // the integrations of the guide's inline samples
     testImplementation(projects.micronautCamelHazelcast)
@@ -32,6 +35,8 @@ dependencies {
     testImplementation(libs.camel.seda)
     testImplementation(mnTest.micronaut.test.junit5)
     testImplementation(mnTest.junit.jupiter.api)
+    testImplementation(platform(mnTest.boms.testcontainers))
+    testImplementation(libs.testcontainers.core)
     testRuntimeOnly(mnLogging.logback.classic)
     testRuntimeOnly(mn.snakeyaml)
 }

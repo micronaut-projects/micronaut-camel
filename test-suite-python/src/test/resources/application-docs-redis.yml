@@ -1,0 +1,4 @@
+# Micronaut Redis is only active when this is set before the application context is configured:
+# io.micronaut.camel.testservices.RedisService sets the address of the server it starts
+redis:
+  uri: ${docs.redis.uri}
