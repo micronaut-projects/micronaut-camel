@@ -110,6 +110,7 @@ dependencies {
     testImplementation(libs.camel.jdbc)
     testImplementation(libs.camel.langchain4j.chat)
     testImplementation(libs.camel.langchain4j.embeddings)
+    testImplementation(libs.camel.controlbus)
     testImplementation(libs.camel.qdrant)
     testRuntimeOnly(mnSql.postgresql)
     // the examples of the integration patterns and services

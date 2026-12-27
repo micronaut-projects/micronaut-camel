@@ -191,6 +191,58 @@ class CamelAnnotationsVisitorTest {
     }
 
     @Test
+    void typeArgumentsThatDifferInArrayDimensionsGetTheirOwnFactoryMethods() {
+        Map<String, String> sources = generate("test.BatchSenders", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Produce;
+
+            @Singleton
+            class BatchSenders {
+
+                interface Sender<T> {
+                    void send(T value);
+                }
+
+                @Produce("direct:text")
+                Sender<String> text;
+
+                @Produce("direct:texts")
+                Sender<String[]> texts;
+            }
+            """);
+
+        String factory = sources.get("BatchSendersCamelInjections.java");
+        assertTrue(factory.contains("public BatchSenders.Sender<String> inject0("), factory);
+        assertTrue(factory.contains("public BatchSenders.Sender<String[]> inject1("), factory);
+    }
+
+    @Test
+    void factoryMethodsOfWildcardTypesReturnTheWildcards() {
+        Map<String, String> sources = generate("test.AnySenders", """
+            package test;
+
+            import jakarta.inject.Singleton;
+            import org.apache.camel.Produce;
+
+            @Singleton
+            class AnySenders {
+
+                interface Sender<T> {
+                    void send(T value);
+                }
+
+                @Produce("direct:any")
+                Sender<?> any;
+            }
+            """);
+
+        String factory = sources.get("AnySendersCamelInjections.java");
+        assertTrue(factory.contains("public AnySenders.Sender<?> inject0("), factory);
+    }
+
+    @Test
     void privateInjectedTypesAreReported() {
         RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.Hidden", """
             package test;
@@ -211,6 +263,54 @@ class CamelAnnotationsVisitorTest {
             """));
 
         assertTrue(error.getMessage().contains("the type is not visible to the generated factory"), error::getMessage);
+    }
+
+    @Test
+    void aConverterMustTakeTheExchangeItselfRatherThanASubtype() {
+        // the generated call passes an Exchange, which a subtype parameter cannot take
+        RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.ExchangeConverters", """
+            package test;
+
+            import org.apache.camel.Converter;
+            import org.apache.camel.support.DefaultExchange;
+
+            @Converter
+            public class ExchangeConverters {
+
+                @Converter
+                public static Integer toCents(String value, DefaultExchange exchange) {
+                    return Integer.valueOf(value);
+                }
+            }
+            """));
+
+        assertTrue(error.getMessage().contains("A @Converter method must be public, return a value, and take the value to convert "
+            + "and optionally the Exchange"), error::getMessage);
+        assertTrue(error.getMessage().contains("toCents"), error::getMessage);
+    }
+
+    @Test
+    void aConverterMustTakeASingleExchangeRatherThanAnArray() {
+        // the generated call passes one Exchange, which an array parameter cannot take
+        RuntimeException error = assertThrows(RuntimeException.class, () -> generate("test.ExchangesConverters", """
+            package test;
+
+            import org.apache.camel.Converter;
+            import org.apache.camel.Exchange;
+
+            @Converter
+            public class ExchangesConverters {
+
+                @Converter
+                public static Integer toPence(String value, Exchange[] exchanges) {
+                    return Integer.valueOf(value);
+                }
+            }
+            """));
+
+        assertTrue(error.getMessage().contains("A @Converter method must be public, return a value, and take the value to convert "
+            + "and optionally the Exchange"), error::getMessage);
+        assertTrue(error.getMessage().contains("toPence"), error::getMessage);
     }
 
     @Test

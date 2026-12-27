@@ -35,6 +35,7 @@ import jakarta.inject.Singleton;
 @Internal
 @Requires(classes = TransactionOperations.class)
 @Requires(beans = TransactionOperations.class)
+@SuppressWarnings("java:S1452") // the connection type is the one of the primary transaction operations
 final class MicronautTransactionPolicies {
 
     /**
@@ -54,47 +55,47 @@ final class MicronautTransactionPolicies {
     @Singleton
     @Primary
     @Named(PROPAGATION_REQUIRED)
-    MicronautTransactionPolicy required() {
+    MicronautTransactionPolicy<?> required() {
         return policy(TransactionDefinition.Propagation.REQUIRED);
     }
 
     @Singleton
     @Named("PROPAGATION_REQUIRES_NEW")
-    MicronautTransactionPolicy requiresNew() {
+    MicronautTransactionPolicy<?> requiresNew() {
         return policy(TransactionDefinition.Propagation.REQUIRES_NEW);
     }
 
     @Singleton
     @Named("PROPAGATION_MANDATORY")
-    MicronautTransactionPolicy mandatory() {
+    MicronautTransactionPolicy<?> mandatory() {
         return policy(TransactionDefinition.Propagation.MANDATORY);
     }
 
     @Singleton
     @Named("PROPAGATION_SUPPORTS")
-    MicronautTransactionPolicy supports() {
+    MicronautTransactionPolicy<?> supports() {
         return policy(TransactionDefinition.Propagation.SUPPORTS);
     }
 
     @Singleton
     @Named("PROPAGATION_NOT_SUPPORTED")
-    MicronautTransactionPolicy notSupported() {
+    MicronautTransactionPolicy<?> notSupported() {
         return policy(TransactionDefinition.Propagation.NOT_SUPPORTED);
     }
 
     @Singleton
     @Named("PROPAGATION_NEVER")
-    MicronautTransactionPolicy never() {
+    MicronautTransactionPolicy<?> never() {
         return policy(TransactionDefinition.Propagation.NEVER);
     }
 
     @Singleton
     @Named("PROPAGATION_NESTED")
-    MicronautTransactionPolicy nested() {
+    MicronautTransactionPolicy<?> nested() {
         return policy(TransactionDefinition.Propagation.NESTED);
     }
 
-    private MicronautTransactionPolicy policy(TransactionDefinition.Propagation propagation) {
-        return new MicronautTransactionPolicy(transactionOperations, TransactionDefinition.of(propagation));
+    private MicronautTransactionPolicy<?> policy(TransactionDefinition.Propagation propagation) {
+        return new MicronautTransactionPolicy<>(transactionOperations, TransactionDefinition.of(propagation));
     }
 }

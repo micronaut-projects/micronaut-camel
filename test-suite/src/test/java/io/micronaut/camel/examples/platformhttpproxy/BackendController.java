@@ -35,9 +35,14 @@ public class BackendController {
     public Map<String, Object> get(HttpRequest<?> request) {
         Map<String, Object> args = new LinkedHashMap<>();
         request.getParameters().forEach((name, values) -> args.put(name, values.get(0)));
-        return Map.of(
-            "args", args,
-            "path", request.getPath(),
-            "accept", request.getHeaders().get("Accept"));
+        Map<String, Object> description = new LinkedHashMap<>();
+        description.put("args", args);
+        description.put("path", request.getPath());
+        // the Accept header is optional
+        String accept = request.getHeaders().get("Accept");
+        if (accept != null) {
+            description.put("accept", accept);
+        }
+        return description;
     }
 }

@@ -18,10 +18,14 @@ package io.micronaut.camel.docs.integrations;
 import io.micronaut.camel.objectstorage.ObjectStorageConstants;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
+import org.apache.camel.Exchange;
 import org.apache.camel.FluentProducerTemplate;
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 @MicronautTest
 class DocumentRoutesTest {
@@ -31,13 +35,17 @@ class DocumentRoutesTest {
 
     @Test
     void documentsAreStoredAndRead() {
-        producer.to("direct:archive-document")
-            .withHeader(ObjectStorageConstants.KEY, "invoice-1.txt")
+        // a new key, as the storage keeps the documents of earlier runs
+        String key = "invoice-" + UUID.randomUUID() + ".txt";
+
+        Exchange upload = producer.to("direct:archive-document")
+            .withHeader(ObjectStorageConstants.KEY, key)
             .withBody("Invoice 1")
             .send();
 
+        assertNull(upload.getException());
         assertEquals("Invoice 1", producer.to("direct:read-document")
-            .withHeader(ObjectStorageConstants.KEY, "invoice-1.txt")
+            .withHeader(ObjectStorageConstants.KEY, key)
             .request(String.class));
     }
 }

@@ -130,13 +130,20 @@ abstract sealed class AbstractCamelHealthIndicator implements HealthIndicator
             // as Camel's own readiness, ready only when every check is UP
             status = allUp ? HealthStatus.UP : HealthStatus.DOWN;
         } else {
-            status = down ? HealthStatus.DOWN : up ? HealthStatus.UP : HealthStatus.UNKNOWN;
+            status = livenessStatus(down, up);
         }
         Map<String, Object> details = new LinkedHashMap<>();
         for (HealthCheck.Result result : reported(results, allUp, exposureLevel)) {
             details.put(result.getCheck().getId(), checkDetails(result, exposureLevel));
         }
         return HealthResult.builder(name(), status).details(details).build();
+    }
+
+    private static HealthStatus livenessStatus(boolean down, boolean up) {
+        if (down) {
+            return HealthStatus.DOWN;
+        }
+        return up ? HealthStatus.UP : HealthStatus.UNKNOWN;
     }
 
     /**

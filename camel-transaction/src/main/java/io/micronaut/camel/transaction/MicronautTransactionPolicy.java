@@ -28,6 +28,7 @@ import org.apache.camel.model.RouteDefinition;
 import org.apache.camel.model.errorhandler.ErrorHandlerHelper;
 import org.apache.camel.model.errorhandler.RefErrorHandlerDefinition;
 import org.apache.camel.spi.TransactedPolicy;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,14 +50,15 @@ import java.util.Objects;
  * {@code rollback()} or {@code markRollbackOnly()}. Redeliveries happen in the same transaction, and
  * an exception handled by {@code onException} does not roll the transaction back.</p>
  *
+ * @param <C> The connection type of the transactions
  * @author Graeme Rocher
  * @since 1.0.0
  */
-public class MicronautTransactionPolicy implements TransactedPolicy {
+public class MicronautTransactionPolicy<C> implements TransactedPolicy {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicronautTransactionPolicy.class);
 
-    private final TransactionOperations<?> transactionOperations;
+    private final TransactionOperations<C> transactionOperations;
     private final TransactionDefinition transactionDefinition;
 
     /**
@@ -64,7 +66,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      *
      * @param transactionOperations The transaction operations
      */
-    public MicronautTransactionPolicy(TransactionOperations<?> transactionOperations) {
+    public MicronautTransactionPolicy(TransactionOperations<C> transactionOperations) {
         this(transactionOperations, TransactionDefinition.DEFAULT);
     }
 
@@ -72,7 +74,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param transactionOperations The transaction operations
      * @param transactionDefinition The definition of the transactions
      */
-    public MicronautTransactionPolicy(TransactionOperations<?> transactionOperations, TransactionDefinition transactionDefinition) {
+    public MicronautTransactionPolicy(TransactionOperations<C> transactionOperations, TransactionDefinition transactionDefinition) {
         this.transactionOperations = Objects.requireNonNull(transactionOperations, "transactionOperations");
         this.transactionDefinition = Objects.requireNonNull(transactionDefinition, "transactionDefinition");
     }
@@ -80,7 +82,7 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
     /**
      * @return The transaction operations
      */
-    public TransactionOperations<?> getTransactionOperations() {
+    public TransactionOperations<C> getTransactionOperations() {
         return transactionOperations;
     }
 
@@ -96,9 +98,9 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      *
      * @param callback The callback
      * @param <R>      The result type
-     * @return The result of the callback
+     * @return The result of the callback, {@code null} if it has none
      */
-    public <R> R execute(TransactionCallback<?, R> callback) {
+    public <R> @Nullable R execute(TransactionCallback<C, R> callback) {
         return execute(transactionDefinition, callback);
     }
 
@@ -109,11 +111,10 @@ public class MicronautTransactionPolicy implements TransactedPolicy {
      * @param definition The definition of the transaction
      * @param callback   The callback
      * @param <R>        The result type
-     * @return The result of the callback
+     * @return The result of the callback, {@code null} if it has none
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    <R> R execute(TransactionDefinition definition, TransactionCallback<?, R> callback) {
-        return (R) ((TransactionOperations) transactionOperations).execute(definition, (TransactionCallback) callback);
+    final <R> @Nullable R execute(TransactionDefinition definition, TransactionCallback<C, R> callback) {
+        return transactionOperations.execute(definition, callback);
     }
 
     @Override

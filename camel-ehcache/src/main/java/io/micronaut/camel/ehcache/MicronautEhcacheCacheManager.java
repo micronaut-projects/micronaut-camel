@@ -80,7 +80,7 @@ final class MicronautEhcacheCacheManager implements CacheManager {
             // the Micronaut cache, with the key and value types of its configuration
             Optional<EhcacheSyncCache> cache = caches.find(Qualifiers.byName(alias));
             if (cache.isPresent()) {
-                return (Cache<K, V>) cache.get().getNativeCache();
+                return cache.get().getNativeCache();
             }
         }
         return cacheManager.getCache(alias, keyType, valueType);
