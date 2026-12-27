@@ -27,11 +27,9 @@ import org.apache.camel.spi.CamelLogger;
 import org.apache.camel.spi.ExecutorServiceManager;
 import org.apache.camel.spi.Language;
 import org.apache.camel.spi.ThreadPoolProfile;
-import org.apache.camel.util.ObjectHelper;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
-import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 
 /**
@@ -53,8 +51,10 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
 
     @Override
     public Processor createErrorHandler(Processor processor) throws Exception {
-        MicronautTransactionPolicy policy = resolveTransactionPolicy();
-        ObjectHelper.notNull(policy, "transactionPolicy", this);
+        MicronautTransactionPolicy<?> policy = resolveTransactionPolicy();
+        if (policy == null) {
+            throw new IllegalArgumentException("transactionPolicy must be specified on: " + this);
+        }
         MicronautTransactionErrorHandler answer = new MicronautTransactionErrorHandler(
             camelContext,
             processor,
@@ -71,18 +71,18 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
         return answer;
     }
 
-    private @Nullable MicronautTransactionPolicy resolveTransactionPolicy() {
-        if (definition.getTransactedPolicy() instanceof MicronautTransactionPolicy policy) {
+    private @Nullable MicronautTransactionPolicy<?> resolveTransactionPolicy() {
+        if (definition.getTransactedPolicy() instanceof MicronautTransactionPolicy<?> policy) {
             return policy;
         }
         if (definition.getTransactedPolicyRef() != null) {
             return mandatoryLookup(definition.getTransactedPolicyRef(), MicronautTransactionPolicy.class);
         }
-        Map<String, MicronautTransactionPolicy> policies = findByTypeWithName(MicronautTransactionPolicy.class);
+        var policies = findByTypeWithName(MicronautTransactionPolicy.class);
         if (policies.size() == 1) {
             return policies.values().iterator().next();
         }
-        MicronautTransactionPolicy policy = findSingleByType(MicronautTransactionPolicy.class);
+        MicronautTransactionPolicy<?> policy = findSingleByType(MicronautTransactionPolicy.class);
         if (policy != null) {
             return policy;
         }
@@ -111,9 +111,13 @@ final class MicronautTransactionErrorHandlerReifier extends ErrorHandlerReifier<
     }
 
     private RedeliveryPolicy resolveRedeliveryPolicy() {
-        RedeliveryPolicyDefinition policyDefinition = definition.getRedeliveryPolicy();
         String ref = definition.getRedeliveryPolicyRef();
-        if (policyDefinition == null && ref != null) {
+        // getRedeliveryPolicy() creates a policy when there is none
+        RedeliveryPolicyDefinition policyDefinition = definition.hasRedeliveryPolicy() ? definition.getRedeliveryPolicy() : null;
+        if (policyDefinition != null && ref != null) {
+            throw new IllegalArgumentException("Cannot have both redeliveryPolicy and redeliveryPolicyRef set at the same time.");
+        }
+        if (ref != null) {
             // the reference may be to a definition
             policyDefinition = lookupByNameAndType(ref, RedeliveryPolicyDefinition.class);
         }

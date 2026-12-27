@@ -22,11 +22,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -66,22 +65,34 @@ class MicronautCacheIdempotentRepositoryTest {
 
         // the removal looks the key up, then waits before it invalidates it
         cache.pauseNextLookup();
-        CompletableFuture<Boolean> removal = CompletableFuture.supplyAsync(() -> remover.remove("order-1"));
+        FutureTask<Boolean> removal = new FutureTask<>(() -> remover.remove("order-1"));
+        new Thread(removal, "remover").start();
         assertTrue(cache.lookedUp.await(10, TimeUnit.SECONDS));
 
         // meanwhile the cache evicts the key and another thread adds it again
         cache.map.remove("order-1");
-        CompletableFuture<Boolean> addition = CompletableFuture.supplyAsync(() -> adder.add("order-1"));
-        try {
-            addition.get(200, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            // the addition waits for the removal
-        }
+        FutureTask<Boolean> addition = new FutureTask<>(() -> adder.add("order-1"));
+        Thread adding = new Thread(addition, "adder");
+        adding.start();
+        awaitBlocked(adding);
 
         cache.resume.countDown();
         assertTrue(removal.get(10, TimeUnit.SECONDS));
         assertTrue(addition.get(10, TimeUnit.SECONDS));
         assertTrue(adder.contains("order-1"), "the key added after the removal looked it up is kept");
+    }
+
+    /**
+     * Waits until the thread of the addition waits for the lock of its key, which the removal holds: an addition
+     * that finishes first did not wait for the removal.
+     */
+    private static void awaitBlocked(Thread thread) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.BLOCKED) {
+            assertTrue(thread.isAlive(), "the addition finished without waiting for the removal");
+            assertTrue(System.nanoTime() < deadline, "the addition never waited for the removal");
+            Thread.sleep(1);
+        }
     }
 
     /**

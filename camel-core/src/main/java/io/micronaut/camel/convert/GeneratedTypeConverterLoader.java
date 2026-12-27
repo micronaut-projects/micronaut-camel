@@ -16,6 +16,7 @@
 package io.micronaut.camel.convert;
 
 import io.micronaut.core.annotation.Internal;
+import org.apache.camel.CamelContext;
 import org.apache.camel.CamelContextAware;
 import org.apache.camel.Exchange;
 import org.apache.camel.spi.TypeConverterLoader;
@@ -82,7 +83,10 @@ public abstract class GeneratedTypeConverterLoader implements TypeConverterLoade
      * @param registry   The registry
      */
     protected static void initialize(Object converters, TypeConverterRegistry registry) {
-        CamelContextAware.trySetCamelContext(converters, registry.getCamelContext());
+        CamelContext context = registry.getCamelContext();
+        if (context != null) {
+            CamelContextAware.trySetCamelContext(converters, context);
+        }
     }
 
     /**
@@ -107,5 +111,7 @@ public abstract class GeneratedTypeConverterLoader implements TypeConverterLoade
      * @return The converted value, or {@code null}
      * @throws Exception if the converter method fails
      */
+    // the converter methods declare the exceptions they throw, which can be any
+    @SuppressWarnings("java:S112")
     protected abstract @Nullable Object convert(int index, @Nullable Exchange exchange, Object value) throws Exception;
 }
