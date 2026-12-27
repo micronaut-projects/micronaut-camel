@@ -31,6 +31,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -145,6 +146,39 @@ class JsonExchangeCodecTest {
         exchange.getMessage().setBody(new Object());
 
         assertThrows(IOException.class, () -> codec.encode(exchange, false));
+    }
+
+    @Test
+    void storesNoSubclassOfAJdkValueTypeThatIsNotAllowed() throws IOException {
+        // stored with their type, which the codec does not read back
+        for (Object value : List.of(new Amount("1.50"), new Count("2"), new Moment(1000L))) {
+            Exchange body = new DefaultExchange(camelContext);
+            body.getMessage().setBody(value);
+            assertThrows(IOException.class, () -> codec.encode(body, false), () -> value.getClass().getName());
+
+            Exchange header = new DefaultExchange(camelContext);
+            header.getMessage().setHeader("value", value);
+            header.getMessage().setHeader("kept", new BigDecimal("1.50"));
+            assertEquals(Map.of("kept", new BigDecimal("1.50")), codec.decode(camelContext, codec.encode(header, true)).getMessage().getHeaders());
+        }
+    }
+
+    private static final class Amount extends BigDecimal {
+        Amount(String value) {
+            super(value);
+        }
+    }
+
+    private static final class Count extends BigInteger {
+        Count(String value) {
+            super(value);
+        }
+    }
+
+    private static final class Moment extends Timestamp {
+        Moment(long time) {
+            super(time);
+        }
     }
 
     @Test
