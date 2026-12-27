@@ -123,6 +123,31 @@ class IndexedCamelContextTest {
         }
     }
 
+    @Test
+    void mergesTheFallbackConvertersInTheOrderOfTheClasspath(@TempDir Path dir) throws Exception {
+        // as a jar put before the indexed one on the classpath after the index was built
+        List<URL> classpath = new ArrayList<>();
+        for (String name : List.of("Added", "Indexed")) {
+            Path list = dir.resolve(name).resolve(CamelServiceIndex.ROOT + "FallbackTypeConverter");
+            Files.createDirectories(list.getParent());
+            Files.writeString(list, "com.example." + name + "\n");
+            classpath.add(dir.resolve(name).toUri().toURL());
+        }
+        CamelServiceIndex index = new CamelServiceIndex(Map.of(), Map.of("FallbackTypeConverter", List.of("com.example.Indexed", "com.example.IndexOnly")));
+        try (IndexedCamelContext camelContext = new IndexedCamelContext(index);
+             URLClassLoader classLoader = new URLClassLoader(classpath.toArray(URL[]::new), getClass().getClassLoader())) {
+            PackageScanClassResolver resolver = PluginHelper.getPackageScanClassResolver(camelContext);
+            resolver.addClassLoader(classLoader);
+            IndexedTypeConverter merged = new IndexedTypeConverter(() -> index, true, camelContext, resolver, null, false, false);
+            IndexedTypeConverter camel = new IndexedTypeConverter(() -> null, false, camelContext, resolver, null, false, false);
+
+            List<String> expected = new ArrayList<>(camel.findFallbackTypeConverterClasses());
+            assertTrue(expected.indexOf("com.example.Added") < expected.indexOf("com.example.Indexed"), expected.toString());
+            expected.add("com.example.IndexOnly");
+            assertEquals(expected, new ArrayList<>(merged.findFallbackTypeConverterClasses()));
+        }
+    }
+
     /**
      * Counts the classes it resolves.
      */
