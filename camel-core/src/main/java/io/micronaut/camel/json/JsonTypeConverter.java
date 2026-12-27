@@ -84,33 +84,35 @@ final class JsonTypeConverter extends TypeConverterSupport {
                 return isSerdeable(value.getClass(), SERIALIZABLE) ? (T) jsonMapper.writeValueAsString(value) : null;
             }
             if (Map.class.isAssignableFrom(type) && type.isAssignableFrom(LinkedHashMap.class)) {
-                if (!(value instanceof Map<?, ?>) && isSerdeable(value.getClass(), SERIALIZABLE)) {
-                    JsonNode tree = jsonMapper.writeValueToTree(value);
-                    // a type written as a string or a number, such as an enum, is no map
-                    return tree.isObject() ? (T) jsonMapper.readValueFromTree(tree, Argument.mapOf(String.class, Object.class)) : null;
-                }
-                return null;
+                return (T) toMap(value);
             }
-            if (!isDeserializable(type) || type.isInstance(value)) {
-                return null;
-            }
-            if (value instanceof CharSequence text) {
-                if (!isJsonObject(text)) {
-                    return null;
-                }
-                String json = text.toString();
-                return jsonMapper.readValue(json.charAt(0) == '\uFEFF' ? json.substring(1) : json, type);
-            }
-            if (value instanceof byte[] bytes) {
-                return isJsonObject(bytes, bytes.length) ? jsonMapper.readValue(bytes, type) : null;
-            }
-            if (value instanceof InputStream in) {
-                return readStream(in, type);
-            }
-            return null;
+            return isDeserializable(type) && !type.isInstance(value) ? read(value, type) : null;
         } catch (IOException | RuntimeException e) {
             throw new TypeConversionException(value, type, e);
         }
+    }
+
+    private @Nullable Map<String, Object> toMap(Object value) throws IOException {
+        if (value instanceof Map<?, ?> || !isSerdeable(value.getClass(), SERIALIZABLE)) {
+            return null;
+        }
+        JsonNode tree = jsonMapper.writeValueToTree(value);
+        // a type written as a string or a number, such as an enum, is no map
+        return tree.isObject() ? jsonMapper.readValueFromTree(tree, Argument.mapOf(String.class, Object.class)) : null;
+    }
+
+    private <T> @Nullable T read(Object value, Class<T> type) throws IOException {
+        if (value instanceof CharSequence text) {
+            if (!isJsonObject(text)) {
+                return null;
+            }
+            String json = text.toString();
+            return jsonMapper.readValue(json.charAt(0) == '\uFEFF' ? json.substring(1) : json, type);
+        }
+        if (value instanceof byte[] bytes) {
+            return isJsonObject(bytes, bytes.length) ? jsonMapper.readValue(bytes, type) : null;
+        }
+        return value instanceof InputStream in ? readStream(in, type) : null;
     }
 
     /**
@@ -128,8 +130,8 @@ final class JsonTypeConverter extends TypeConverterSupport {
             if (!object) {
                 return null;
             }
-            try {
-                return jsonMapper.readValue(new NonClosingInputStream(in), type);
+            try (InputStream body = new NonClosingInputStream(in)) {
+                return jsonMapper.readValue(body, type);
             } finally {
                 // the body stays readable
                 cache.reset();
@@ -210,7 +212,7 @@ final class JsonTypeConverter extends TypeConverterSupport {
     }
 
     private static boolean isJsonObject(CharSequence text) {
-        for (int i = text.length() > 0 && text.charAt(0) == '\uFEFF' ? 1 : 0; i < text.length(); i++) {
+        for (int i = !text.isEmpty() && text.charAt(0) == '\uFEFF' ? 1 : 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (!Character.isWhitespace(c)) {
                 return c == '{';

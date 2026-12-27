@@ -42,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Resolves classpath patterns, such as the {@code classpath:camel/*} pattern of the YAML routes, in
@@ -71,7 +72,7 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
     private static final Object FILE_SYSTEM_LOCK = new Object();
 
     private final URI resources;
-    private volatile @Nullable List<String> resourceIndex;
+    private final AtomicReference<@Nullable List<String>> resourceIndex = new AtomicReference<>();
 
     /**
      * Creates a resolver of the resources of the native image.
@@ -93,7 +94,7 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
      */
     NativePackageScanResourceResolver(URI resources, List<String> resourceIndex) {
         this.resources = resources;
-        this.resourceIndex = List.copyOf(resourceIndex);
+        this.resourceIndex.set(List.copyOf(resourceIndex));
     }
 
     /**
@@ -192,13 +193,13 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
      * as the image cannot always list its resources, for example with runtime class loading
      */
     private List<String> resourceIndex() throws IOException {
-        List<String> index = resourceIndex;
+        List<String> index = resourceIndex.get();
         if (index == null) {
             try (InputStream in = NativePackageScanResourceResolver.class.getClassLoader().getResourceAsStream(CamelNativeFeature.RESOURCE_INDEX)) {
                 index = in == null ? List.of()
                     : new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().filter(line -> !line.isBlank()).toList();
             }
-            resourceIndex = index;
+            resourceIndex.set(index);
         }
         return index;
     }
