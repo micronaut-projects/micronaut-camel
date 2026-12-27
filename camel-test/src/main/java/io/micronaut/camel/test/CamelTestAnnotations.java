@@ -39,6 +39,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -77,7 +78,7 @@ final class CamelTestAnnotations extends MainListenerSupport {
     private final Environment environment;
     private final Class<?> testClass;
     private final AnnotationMetadata testMetadata;
-    private volatile @Nullable RouteCoverageDumper routeCoverage;
+    private final AtomicReference<@Nullable RouteCoverageDumper> routeCoverage = new AtomicReference<>();
 
     /**
      * @param environment The environment
@@ -162,7 +163,7 @@ final class CamelTestAnnotations extends MainListenerSupport {
      * @param testMethod The name of the test method
      */
     void testMethodStarted(String testMethod) {
-        RouteCoverageDumper dumper = routeCoverage;
+        RouteCoverageDumper dumper = routeCoverage.get();
         if (dumper != null) {
             dumper.setTestMethod(testMethod);
         }
@@ -177,7 +178,7 @@ final class CamelTestAnnotations extends MainListenerSupport {
             .map(Path::of)
             .orElseGet(CamelTestAnnotations::defaultRouteCoverageDirectory);
         RouteCoverageDumper dumper = new RouteCoverageDumper(testClass.getName(), directory);
-        routeCoverage = dumper;
+        routeCoverage.set(dumper);
         RouteCoverageDumper.registerDomConverter(camelContext);
         camelContext.getManagementStrategy().addEventNotifier(dumper);
         LOG.info("Dumping the route coverage of {} to {} when Camel stops", testClass.getName(), directory);
