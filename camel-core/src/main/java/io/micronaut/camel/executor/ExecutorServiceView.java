@@ -178,7 +178,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
         RuntimeException rejection = cause instanceof RuntimeException e ? e : null;
         if (rejectedPolicy == ThreadPoolRejectedPolicy.CallerRuns) {
             // the caller takes the slot, so the pool terminates only once the tasks that wait for it are done
-            work(rejection != null ? worker.takeFirst() : nextOrRelease(true), true);
+            work(rejection != null ? worker.takeFirst() : nextOrRelease(), true);
         } else {
             releaseAndTakeStranded().forEach(waiting -> abandon(waiting.task()));
             if (rejection != null) {
@@ -235,7 +235,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
      */
     private void abandon(Runnable task) {
         if (task instanceof Future<?> future) {
-            future.cancel(false);
+            cancel(future);
         } else {
             LOG.warn("Dropped a waiting task of the Camel thread pool on the Micronaut executor '{}', which rejects new tasks", executorName);
         }
@@ -245,8 +245,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
      * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does.
      *
      * @param next     The first task, if any, which is not kept while the others run
-     * @param inCaller Whether the thread is the one that submitted the task: it runs the waiting tasks only if the pool
-     *                 has no other worker, and keeps its interrupt status, which is not the pool's
+     * @param inCaller Whether the thread is the one that submitted the task: it keeps its interrupt status, which is not
+     *                 the pool's
      */
     private void work(@Nullable Waiting next, boolean inCaller) {
         Thread thread = Thread.currentThread();
@@ -264,7 +264,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
             }
             run(next);
             finished(thread);
-            next = nextOrRelease(inCaller);
+            next = nextOrRelease();
         }
         if (interrupted) {
             thread.interrupt();
@@ -299,22 +299,29 @@ final class ExecutorServiceView extends AbstractExecutorService {
             LOG.warn("A task of the Camel thread pool on the Micronaut executor '{}' failed: {}", executorName, e.getMessage(), e);
             if (task instanceof Future<?> future) {
                 // which completes with the exceptions of its task: its context failed, so it may not have run
-                future.cancel(false);
+                cancel(future);
             }
+        }
+    }
+
+    private void cancel(Future<?> future) {
+        try {
+            future.cancel(false);
+        } catch (Throwable e) {
+            // a callback of the future: the pool still releases the slot, and handles the other waiting tasks
+            LOG.warn("The cancellation of a task of the Camel thread pool on the Micronaut executor '{}' failed: {}", executorName, e.getMessage(), e);
         }
     }
 
     /**
      * Takes the next waiting task for the current worker, or else releases the slot of the worker, with the same lock, so
      * that a task is never added to the queue of a pool without a worker.
-     *
-     * @param onlyIfLast Whether the worker leaves the waiting tasks to the other workers, if there are any
      */
-    private @Nullable Waiting nextOrRelease(boolean onlyIfLast) {
+    private @Nullable Waiting nextOrRelease() {
         lock.lock();
         try {
             // the worker keeps its slot for the next waiting task, so the tasks of a pool of one run in order
-            Waiting next = onlyIfLast && running > 1 ? null : queue.poll();
+            Waiting next = queue.poll();
             if (next == null) {
                 running--;
                 if (running == 0) {

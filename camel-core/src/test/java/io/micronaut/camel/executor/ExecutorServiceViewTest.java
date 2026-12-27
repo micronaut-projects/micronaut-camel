@@ -619,6 +619,51 @@ class ExecutorServiceViewTest {
     }
 
     @Test
+    void aTaskThatRunsInTheCallerRunsTheTasksThatWaitedForItsSlot() throws Exception {
+        var handedOver = new AtomicInteger();
+        var secondInline = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                if (handedOver.incrementAndGet() == 2) {
+                    command.run();
+                } else {
+                    executor.execute(command);
+                }
+            }
+        };
+        var view = new ExecutorServiceView("test", secondInline, 2, 2, 10, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        view.execute(() -> await(release));
+        var waiting = new CompletableFuture<Future<Integer>>();
+        view.execute(() -> waiting.complete(view.submit(() -> 1)));
+        try {
+            assertEquals(1, waiting.get(10, TimeUnit.SECONDS).get(5, TimeUnit.SECONDS), "the first task still runs");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void aFailingCancellationDoesNotStopThePool() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        view.execute(() -> await(release));
+        var failing = new FutureTask<>(() -> 0) {
+            @Override
+            protected void done() {
+                throw new IllegalStateException("callback");
+            }
+        };
+        PropagatedContext.empty().plus(new FailingElement(Thread.currentThread())).propagate(() -> view.execute(failing));
+        Future<Integer> next = view.submit(() -> 1);
+        release.countDown();
+
+        assertEquals(1, next.get(10, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
     void keepsTheInterruptStatusOfACallerThatRunsTheTask() {
         var inline = new DelegatingExecutor(executor) {
             @Override
