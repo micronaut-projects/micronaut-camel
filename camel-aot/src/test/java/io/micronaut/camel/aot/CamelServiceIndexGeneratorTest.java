@@ -180,6 +180,20 @@ class CamelServiceIndexGeneratorTest {
     }
 
     @Test
+    void keepsTheClassPathOrderOfTheTypeConverterLoaders(@TempDir Path dir) throws Exception {
+        // the scan reads the second jar, which has directory entries, before the first one
+        String loaders = CamelServiceIndex.ROOT + "TypeConverterLoader";
+        String fallbacks = CamelServiceIndex.ROOT + "FallbackTypeConverter";
+        Path first = jar(dir.resolve("first.jar"), false, Map.of(loaders, "com.example.FirstLoader\n", fallbacks, "com.example.FirstFallback\n"));
+        Path second = jar(dir.resolve("second.jar"), true, Map.of(loaders, "com.example.SecondLoader\n", fallbacks, "com.example.SecondFallback\n"));
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {first.toUri().toURL(), second.toUri().toURL()}, null)) {
+            Map<String, List<String>> lists = CamelServiceIndexGenerator.scan(loader).lists;
+            assertEquals(List.of("com.example.FirstLoader", "com.example.SecondLoader"), lists.get("TypeConverterLoader"));
+            assertEquals(List.of("com.example.FirstFallback", "com.example.SecondFallback"), lists.get("FallbackTypeConverter"));
+        }
+    }
+
+    @Test
     void skipsMalformedServiceFiles(@TempDir Path dir) throws Exception {
         Path jar = jar(dir.resolve("malformed.jar"), true, Map.of(
             CamelServiceIndex.ROOT + "component/broken", "class=com.example.\\uZZZZ\n",
