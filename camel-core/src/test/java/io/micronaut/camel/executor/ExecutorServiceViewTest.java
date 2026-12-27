@@ -820,7 +820,7 @@ class ExecutorServiceViewTest {
             // the first task runs in this thread, and the second waits for it
             view.execute(() -> waiting.complete(view.submit(ran::incrementAndGet)));
 
-            assertEquals(1, waiting.get().get(5, TimeUnit.SECONDS));
+            assertEquals(1, waiting.get(5, TimeUnit.SECONDS).get(5, TimeUnit.SECONDS));
             view.shutdown();
             assertTrue(view.awaitTermination(5, TimeUnit.SECONDS));
             release.countDown();
