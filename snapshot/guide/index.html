@@ -808,6 +808,124 @@ class ShippingRoutes {
 <div class="paragraph">
 <p>The <code>camel.main.java-routes-include-pattern</code> and <code>camel.main.java-routes-exclude-pattern</code> options select which route builder classes are added.</p>
 </div>
+<div class="sect3">
+<h4 id="_kotlin_groovy_and_python">Kotlin, Groovy and Python</h4>
+<div class="paragraph">
+<p>Camel removed its Kotlin DSL in Camel 4, so Kotlin routes, like Groovy and Python (Pyronaut) routes, use the Java DSL, as the samples of this guide show. Some method names of the Java DSL are keywords of these languages:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Methods of the Java DSL named like keywords</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class ParcelRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:parcel")
+            .choice()
+                .when(header("weight").isGreaterThan(20)) // <b class="conum">(1)</b>
+                    .setBody(constant("freight"))
+                .when(header("country").in("CH", "NO")) // <b class="conum">(2)</b>
+                    .setBody(simple("customs for ${header.country}")) // <b class="conum">(3)</b>
+                .otherwise()
+                    .setBody(constant("post"))
+            .end();
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Methods of the Java DSL named like keywords</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton
+class ParcelRoutes(RouteBuilder):
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:parcel")
+            .choice()
+                .when(self.header("weight").isGreaterThan(20))  # <b class="conum">(1)</b>
+                    .setBody(self.constant("freight"))
+                .when(self.header("country").in_("CH", "NO"))  # <b class="conum">(2)</b>
+                    .setBody(self.simple("customs for ${header.country}"))  # <b class="conum">(3)</b>
+                .otherwise()
+                    .setBody(self.constant("post"))
+            .end())</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Methods of the Java DSL named like keywords</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class ParcelRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:parcel")
+            .choice()
+                .`when`(header("weight").isGreaterThan(20)) // <b class="conum">(1)</b>
+                    .setBody(constant("freight"))
+                .`when`(header("country").`in`("CH", "NO")) // <b class="conum">(2)</b>
+                    .setBody(simple("customs for \${header.country}")) // <b class="conum">(3)</b>
+                .otherwise()
+                    .setBody(constant("post"))
+            .end()
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Methods of the Java DSL named like keywords</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class ParcelRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:parcel')
+            .choice()
+                .when(header('weight').isGreaterThan(20)) // <b class="conum">(1)</b>
+                    .setBody(constant('freight'))
+                .when(header('country').in('CH', 'NO')) // <b class="conum">(2)</b>
+                    .setBody(simple('customs for ${header.country}')) // <b class="conum">(3)</b>
+                .otherwise()
+                    .setBody(constant('post'))
+            .end()
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td><code>when</code> is a Kotlin keyword: call the <code>when</code> of <code>choice()</code> with backticks, <code>`when`(...)</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>So is <code>in</code>, the predicate of <code>ValueBuilder</code> matching one of several values: <code>`in`(...)</code> in Kotlin, <code>in_(&#8230;&#8203;)</code> in Python, where <code>in</code> is a keyword too.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>In Kotlin strings, escape the <code>$</code> of Camel&#8217;s <code>${&#8230;&#8203;}</code> expressions, as in <code>"\${header.country}"</code>.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>In Python, the <code>from</code> method of a route builder is <code>from_</code>, and the other keywords of the Java DSL get the same trailing underscore, such as <code>in_</code>; <code>when</code> is not a Python keyword. Groovy needs no escaping, as long as Camel expressions are in single-quoted strings, which Groovy does not interpolate.</p>
+</div>
+</div>
 </div>
 <div class="sect2">
 <h3 id="_yaml_dsl">YAML DSL</h3>
@@ -858,6 +976,20 @@ runtime = [
 </div>
 <div class="paragraph">
 <p>YAML routes call Micronaut beans by name, as described in <a href="#beans">Beans and the Camel Registry</a>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_xml_routes">XML routes</h3>
+<div class="paragraph">
+<p>XML routes, which Camel loads with the XML DSL of <code>camel-xml-io-dsl</code>, and Spring XML contexts are not supported: write the routes with the Java DSL or the YAML DSL. When <code>camel.main.routes-include-pattern</code> matches XML files, and no <code>RoutesBuilderLoader</code> for the <code>xml</code> file extension, such as that of <code>camel-xml-io-dsl</code>, is on the classpath, the application fails to start with a message that names the files:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>XML routes are not supported by Micronaut Camel: camel.main.routes-include-pattern (classpath:camel/*) matches classpath:camel/orders.xml. Write the routes with the Java DSL, as RouteBuilder beans, or with the YAML DSL (camel-yaml-dsl), or exclude the XML files from camel.main.routes-include-pattern</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Without the check, Camel would only report that it cannot find the loader. With such a loader, there is no check, and Camel loads the files. To keep XML files next to the routes, for example for another tool, exclude them with <code>camel.main.routes-exclude-pattern</code>, or narrow the include pattern, such as <code>classpath:camel/*.yaml</code>.</p>
 </div>
 </div>
 
@@ -4622,7 +4754,153 @@ class BookRoutes extends RouteBuilder {
 </table>
 </div>
 <div class="paragraph">
-<p>The REST configuration is set with <code>restConfiguration()</code> in a route builder, or with the <code>camel.rest.*</code> options, for example <code>camel.rest.context-path</code> to serve every REST service below a path. Camel&#8217;s <a href="https://camel.apache.org/components/next/rest-openapi-component.html">rest-openapi</a> component, which serves the operations of an OpenAPI contract, and the <code>apiContextPath</code> of the REST configuration, which serves the OpenAPI document of the REST services with <code>camel-openapi-java</code>, also use the <code>platform-http</code> component.</p>
+<p>The REST configuration is set with <code>restConfiguration()</code> in a route builder, or with the <code>camel.rest.*</code> options, for example <code>camel.rest.context-path</code> to serve every REST service below a path. Camel&#8217;s <a href="https://camel.apache.org/components/next/rest-openapi-component.html">rest-openapi</a> component, which serves the operations of an OpenAPI contract, and the <code>apiContextPath</code> of the REST configuration, described below, also use the <code>platform-http</code> component.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_openapi_and_swagger_ui">OpenAPI and Swagger UI</h3>
+<div class="paragraph">
+<p>With <code>camel-openapi-java</code>, Camel serves the OpenAPI document of the REST services at the <code>apiContextPath</code> of the REST configuration, below its context path, through the Micronaut server:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-openapi-java")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-openapi-java&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-openapi-java"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">restConfiguration()
+    .contextPath("/api")
+    .apiContextPath("/api-doc")              <i class="conum" data-value="1"></i><b>(1)</b>
+    .apiProperty("api.title", "Pet API")
+    .apiProperty("api.version", "1.0.0");</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The document is served at <code>/api/api-doc</code>.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><a href="https://micronaut-projects.github.io/micronaut-openapi/latest/guide/">Micronaut OpenAPI</a> generates the OpenAPI document of the controllers at compile time, and the Swagger UI, Redoc, RapiDoc or Scalar views. The views can show Camel&#8217;s document instead, with the <code>spec.url</code> option of the view. Add the annotation processor of Micronaut OpenAPI, and its annotations, which an <code>@OpenAPIDefinition</code> on a class of the application needs:</p>
+</div>
+<div class="paragraph">
+<p>dependency:io.micronaut.open<a href="../api/io/micronaut/micronaut-openapi/.html">micronaut-openapi</a></p>
+</div>
+<div class="paragraph">
+<p>dependency:io.micronaut.open<a href="../api/io/micronaut/micronaut-openapi-annotations/.html">micronaut-openapi-annotations</a></p>
+</div>
+<div class="paragraph">
+<p>Then enable the Swagger UI with its document URL, the path of Camel&#8217;s document, in <code>openapi.properties</code> at the root of the project, or with the <code>micronaut.openapi.views.spec</code> annotation processor option:</p>
+</div>
+<div class="listingblock">
+<div class="title">openapi.properties</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.openapi.views.spec=swagger-ui.enabled=true,swagger-ui.spec.url=/api/api-doc</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>and serve the generated view as static resources:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.router.static-resources.swagger-ui.paths=classpath:META-INF/swagger/views/swagger-ui
+micronaut.router.static-resources.swagger-ui.mapping=/swagger-ui/**</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  router:
+    static-resources:
+      swagger-ui:
+        paths: classpath:META-INF/swagger/views/swagger-ui
+        mapping: /swagger-ui/**</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.router.static-resources.swagger-ui]
+paths = "classpath:META-INF/swagger/views/swagger-ui"
+mapping = "/swagger-ui/**"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  router {
+    staticResources {
+      swaggerUi {
+        paths = "classpath:META-INF/swagger/views/swagger-ui"
+        mapping = "/swagger-ui/**"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    router {
+      static-resources {
+        swagger-ui {
+          paths = "classpath:META-INF/swagger/views/swagger-ui"
+          mapping = "/swagger-ui/**"
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "router": {
+      "static-resources": {
+        "swagger-ui": {
+          "paths": "classpath:META-INF/swagger/views/swagger-ui",
+          "mapping": "/swagger-ui/**"
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The Swagger UI, at <code>/swagger-ui/index.html</code>, then shows the REST services of the Camel routes. The URL is relative to the context path of the server, <code>micronaut.server.context-path</code>, which the view adds.</p>
 </div>
 </div>
 <div class="sect2">
@@ -8640,25 +8918,223 @@ public class WeatherTools extends RouteBuilder {
 </div>
 </div>
 <div class="sect2">
-<h3 id="_cloud_and_ai_clients">Cloud and AI clients</h3>
+<h3 id="_clients_from_micronaut_modules">Clients from Micronaut modules</h3>
 <div class="paragraph">
-<p>Camel autowires the clients that Micronaut modules create into its components, so they are configured once, with Micronaut configuration:</p>
+<p>Camel autowires the options of components and data formats that are marked as autowired from the beans of the application context, when exactly one bean of the option&#8217;s type exists (or one is <code>@Primary</code>). The clients that Micronaut modules create are such beans, so they are configured once, with Micronaut configuration, and the routes use them without integration code:</p>
 </div>
-<div class="ulist">
-<ul>
-<li>
-<p>the <code>S3Client</code> of <a href="https://micronaut-projects.github.io/micronaut-aws/latest/guide/">Micronaut AWS</a> (<code>micronaut-aws-sdk-v2</code>, configured with <code>aws.*</code>) is the client of the <code>aws2-s3</code> component</p>
-</li>
-<li>
-<p>the <code>BlobServiceClient</code> that Micronaut Object Storage for Azure creates from <code>micronaut.object-storage.azure.&lt;name&gt;.<strong></code>, with the credentials of Micronaut Azure (<code>azure.credential.</strong></code>), is the client of the <code>azure-storage-blob</code> component</p>
-</li>
-<li>
-<p>the <code>ChatModel</code> and <code>EmbeddingModel</code> beans of <a href="https://micronaut-projects.github.io/micronaut-langchain4j/latest/guide/">Micronaut LangChain4j</a> are the models of the <code>langchain4j-chat</code>, <code>langchain4j-embeddings</code> and <code>langchain4j-embeddingstore</code> components</p>
-</li>
-<li>
-<p>the <code>DataSource</code> beans of Micronaut SQL are the data sources of the <code>jdbc</code> and <code>sql</code> components</p>
-</li>
-</ul>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Camel component or data format</th>
+<th class="tableblock halign-left valign-top">Option</th>
+<th class="tableblock halign-left valign-top">Bean, and the Micronaut module that creates it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>sql</code>, <code>sql-stored</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>dataSource</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>DataSource</code> of Micronaut SQL (<code>datasources.*</code>)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>jdbc</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The data source named by the endpoint, as in <code>jdbc:default</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>DataSource</code> of Micronaut SQL of that name (<code>datasources.default.*</code>)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>jpa</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>entityManagerFactory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>EntityManagerFactory</code> of Micronaut SQL&#8217;s <code>micronaut-hibernate-jpa</code> (<code>jpa.*</code>), see <a href="#transactions">Transactions and Databases</a></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>aws2-s3</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>amazonS3Client</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>S3Client</code> of <a href="https://micronaut-projects.github.io/micronaut-aws/latest/guide/">Micronaut AWS</a> (<code>micronaut-aws-sdk-v2</code>, <code>aws.*</code>)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>azure-storage-blob</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>serviceClient</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>BlobServiceClient</code> that Micronaut Object Storage for Azure creates from <code>micronaut.object-storage.azure.&lt;name&gt;.<strong></code>, with the credentials of Micronaut Azure (<code>azure.credential.</strong></code>)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>langchain4j-chat</code>, <code>langchain4j-embeddings</code>, <code>langchain4j-embeddingstore</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>chatModel</code>, <code>embeddingModel</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>ChatModel</code> and <code>EmbeddingModel</code> beans of <a href="https://micronaut-projects.github.io/micronaut-langchain4j/latest/guide/">Micronaut LangChain4j</a></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>pulsar</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>pulsarClient</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>PulsarClient</code> of Micronaut Pulsar (<code>pulsar.*</code>), see <a href="#messaging">Messaging</a></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>infinispan</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>cacheContainer</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>RemoteCacheManager</code> of Micronaut Cache for Infinispan (<code>infinispan.client.hotrod.*</code>)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>mongodb</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>mongoConnection</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>MongoClient</code> of <a href="https://micronaut-projects.github.io/micronaut-mongodb/latest/guide/">Micronaut MongoDB</a> (<code>micronaut-mongo-sync</code>, <code>mongodb.*</code>). The client connects lazily.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>opensearch</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>client</code>, <code>openSearchClient</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The <code>RestClient</code> and <code>OpenSearchClient</code> of <a href="https://micronaut-projects.github.io/micronaut-opensearch/latest/guide/">Micronaut OpenSearch</a> (<code>micronaut-opensearch-restclient</code>, <code>micronaut.opensearch.rest-client.*</code>). They are prototype beans, so the component gets clients of its own, configured as those of the application.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>jackson</code> of <code>camel-jackson3</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>objectMapper</code>, with <code>camel.dataformat.jackson.auto-discover-object-mapper: true</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The Jackson 3 <code>JsonMapper</code> of <code>micronaut-jackson-databind</code> (<code>jackson.*</code>)</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>The data formats of camel-jackson and camel-jackson3 look up the object mapper of the registry only when their <code>autoDiscoverObjectMapper</code> option is <code>true</code>; otherwise they create their own. Micronaut 5 uses Jackson 3, so the mapper of <code>micronaut-jackson-databind</code> is that of camel-jackson3; camel-jackson, on Jackson 2, uses a Jackson 2 <code>ObjectMapper</code> bean only if the application defines one. Camel does not apply its Jackson options, such as <code>camel.dataformat.jackson.include</code>, to an object mapper found in the registry: configure the Micronaut mapper with <code>jackson.*</code> instead. The JSON of routes can also use the Micronaut <code>JsonMapper</code> directly, with the <code>micronaut-json</code> data format described above.</p>
+</div>
+<div class="paragraph">
+<p>Hazelcast, Ehcache, Google Cloud, Kafka, JMS, RabbitMQ, NATS, MQTT and Redis need more than autowiring, so Micronaut Camel configures their components, as described in this section and in <a href="#messaging">Messaging</a>. An option set with <code>camel.component.&lt;name&gt;.*</code> takes precedence, and <code>camel.component.&lt;name&gt;.autowired-enabled: false</code> turns autowiring off for a component.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_thread_pools_on_micronaut_executors">Thread pools on Micronaut executors</h3>
+<div class="paragraph">
+<p>Camel creates thread pools for the <code>threads</code> EIP, the concurrent consumers of <code>seda</code>, the parallel processing of EIPs such as <code>split</code> and <code>multicast</code>, and some components. By default these are Camel&#8217;s own thread pools. With <code>micronaut.camel.executors.enabled</code>, they run their tasks on the executors of Micronaut instead, so Camel shares the threads of the application, and runs on virtual threads with the <code>blocking</code> executor, which is virtual on JDK 21 and later:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.camel.executors.enabled=true
+micronaut.camel.executors.default-executor=blocking
+micronaut.camel.executors.profiles.bulk=io
+micronaut.camel.executors.profiles.ordered=camel
+micronaut.executors.io.type=cached</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  camel:
+    executors:
+      enabled: true
+      default-executor: blocking # <b class="conum">(1)</b>
+      profiles:
+        bulk: io # <b class="conum">(2)</b>
+        ordered: camel # <b class="conum">(3)</b>
+  executors:
+    io:
+      type: cached</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.camel.executors]
+enabled = true
+default-executor = "blocking"
+
+[micronaut.camel.executors.profiles]
+bulk = "io"
+ordered = "camel"
+
+[micronaut.executors.io]
+type = "cached"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  camel {
+    executors {
+      enabled = true
+      defaultExecutor = "blocking"
+      profiles {
+        bulk = "io"
+        ordered = "camel"
+      }
+    }
+  }
+  executors {
+    io {
+      type = "cached"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    camel {
+      executors {
+        enabled = true
+        default-executor = "blocking"
+        profiles {
+          bulk = "io"
+          ordered = "camel"
+        }
+      }
+    }
+    executors {
+      io {
+        type = "cached"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "camel": {
+      "executors": {
+        "enabled": true,
+        "default-executor": "blocking",
+        "profiles": {
+          "bulk": "io",
+          "ordered": "camel"
+        }
+      }
+    },
+    "executors": {
+      "io": {
+        "type": "cached"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The Micronaut executor of the thread pools, <code>blocking</code> by default. Use an unbounded or elastic executor, such as <code>blocking</code>, <code>virtual</code>, <code>io</code> or one of type <code>cached</code> configured with <code>micronaut.executors.&lt;name&gt;.*</code>: Camel runs long-running tasks on its thread pools, such as the consumer loops of <code>seda</code> and the waits of the <code>Block</code> rejected policy, so a small fixed executor can starve, with tasks waiting for threads that never free up.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The thread pools of the Camel thread pool profile <code>bulk</code> run on the <code>io</code> executor.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>The thread pools of the profile <code>ordered</code> stay Camel&#8217;s.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>A Camel thread pool keeps the limits of its thread pool profile on the shared executor, with the semantics of Camel&#8217;s own thread pools, which are JDK thread pools: <code>poolSize</code> of its tasks run at a time, the others wait in a queue of <code>maxQueueSize</code> tasks, in order, and only when the queue is full do more tasks run at a time, up to <code>maxPoolSize</code>; the rejected policy of the profile applies when the queue is full and <code>maxPoolSize</code> tasks run (with <code>Block</code>, an interrupted caller stops waiting and its task is rejected). A waiting task runs in the propagated context of the code that submitted it, such as its tracing context when the Micronaut executor propagates the context, never in the context of the task that ran before it. A <code>maxQueueSize</code> of 0 or less means no queue: a task runs at once, up to <code>maxPoolSize</code> tasks, or is rejected. Camel fills the options a profile does not set from the default profile (a <code>maxPoolSize</code> of 20, a <code>maxQueueSize</code> of 1000 and the <code>CallerRuns</code> policy), so a pool of one thread, such as that of <code>threads(1)</code>, runs its tasks one after the other, until 1000 tasks wait. Camel shuts a thread pool down when its route stops, which never shuts the Micronaut executor down. Thread pool profiles are <code>ThreadPoolProfile</code> beans, which camel-main registers, and EIPs use them by id, as in <code>threads().executorService("bulk")</code>. The thread names are those of the Micronaut executor. Scheduled thread pools, such as those of timers and polling consumers, stay Camel&#8217;s: polling consumers can run on the Micronaut scheduler with <code>scheduler=micronaut</code>, as described above.</p>
+</div>
+<div class="paragraph">
+<p>Camel also runs its own thread pools on virtual threads with <code>camel.main.virtual-threads-enabled: true</code>. That option sets the <code>camel.threads.virtual.enabled</code> system property, so it applies to every Camel context of the JVM, and only to Camel&#8217;s thread pools: with <code>micronaut.camel.executors.enabled</code>, it applies to the scheduled thread pools and to the profiles mapped to <code>camel</code>.</p>
 </div>
 </div>
 
@@ -10143,8 +10619,159 @@ class MockGreetingsTest extends Specification {
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>@ShutdownTimeout</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">How long Camel waits for in-flight messages when the test stops. Without it, a test uses the <code>camel.main.shutdown-timeout</code> the application configures, or else 10 seconds.</p></td>
 </tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>@EnableRouteCoverage</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The route coverage of the test is written to a file when Camel stops, as described below</p></td>
+</tr>
 </tbody>
 </table>
+<div class="paragraph">
+<p>The annotations are read from the annotation metadata of the test class, so they also apply to Python tests.</p>
+</div>
+<div class="sect3">
+<h4 id="_route_coverage">Route coverage</h4>
+<div class="paragraph">
+<p><code>@EnableRouteCoverage</code> dumps the route coverage of a test: how many exchanges each route, and each processor of a route, processed. It needs Camel&#8217;s JMX management, so add <code>camel-management</code>, and leave <code>camel.main.jmx-enabled</code> to its default, <code>true</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">testImplementation(<span class="hljs-string">"org.apache.camel:camel-management")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-management&lt;/artifactId&gt;
+    &lt;scope&gt;test&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+test = [
+    <span class="hljs-string">"org.apache.camel:camel-management"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Dumping the route coverage</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.camel.test.EnableRouteCoverage;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.apache.camel.ProducerTemplate;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@MicronautTest
+@EnableRouteCoverage // <b class="conum">(1)</b>
+class GreetingCoverageTest {
+
+    @Inject
+    ProducerTemplate producerTemplate;
+
+    @Test
+    void greets() {
+        assertEquals("Hello Fred", producerTemplate.requestBody("direct:greet", "Fred", String.class)); // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Dumping the route coverage</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from typing import Annotated
+
+from io.micronaut.camel.test import EnableRouteCoverage
+from jakarta.inject import Inject
+from java.lang import String
+from micronaut.test.extensions.junit5.annotation import MicronautTest
+from org.apache.camel import ProducerTemplate
+from org.junit.jupiter.api import Test
+
+
+@MicronautTest
+@EnableRouteCoverage  # <b class="conum">(1)</b>
+class GreetingCoverageTest:
+
+    producer_template: Annotated[ProducerTemplate, Inject]
+
+    @Test
+    def greets(self) -&gt; None:
+        assert self.producer_template.requestBody("direct:greet", "Fred", String) == "Hello Fred"  # <b class="conum">(2)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Dumping the route coverage</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.test.EnableRouteCoverage
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.ProducerTemplate
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+@MicronautTest
+@EnableRouteCoverage // <b class="conum">(1)</b>
+class GreetingCoverageTest {
+
+    @Inject
+    lateinit var producerTemplate: ProducerTemplate
+
+    @Test
+    fun greets() {
+        assertEquals("Hello Fred", producerTemplate.requestBody("direct:greet", "Fred", String::class.java)) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Dumping the route coverage</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.camel.test.EnableRouteCoverage
+import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import jakarta.inject.Inject
+import org.apache.camel.ProducerTemplate
+import spock.lang.Specification
+
+@MicronautTest
+@EnableRouteCoverage // <b class="conum">(1)</b>
+class GreetingCoverageTest extends Specification {
+
+    @Inject
+    ProducerTemplate producerTemplate
+
+    void 'greets'() {
+        expect:
+        producerTemplate.requestBody('direct:greet', 'Fred', String) == 'Hello Fred' // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The route coverage is dumped when Camel stops, after the tests of the class.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The <code>greet</code> route processes one exchange.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The coverage is written to <code>build/camel-route-coverage/&lt;test class&gt;-&lt;test method&gt;.xml</code>, or to <code>target/camel-route-coverage</code> in a Maven project, in the format of Camel&#8217;s own test support, which tools such as the <code>route-coverage</code> goal of the <code>camel-report-maven-plugin</code> read. As the tests of a class share the application context, and so Camel, the file holds the coverage of all the tests of the class, and is named after the last one. The characters of the name other than letters, digits, <code>.</code>, <code><em></code>, <code>-</code> and <code>$</code> become <code></em></code>, as the names of Spock features and parameterized tests may have any character, and a name longer than 200 characters is cut and ends with a hash of the whole name. Set <code>micronaut.camel.test.route-coverage.directory</code> to write the files elsewhere.</p>
+</div>
+</div>
 
 <h1 id="native"><a class="anchor" href="#native"></a>15 GraalVM Native Image</h1>
 

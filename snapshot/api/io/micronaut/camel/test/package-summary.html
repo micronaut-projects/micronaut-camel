@@ -99,25 +99,31 @@ loadScripts(document, 'script');</script>
 <div class="col-last even-row-color class-summary class-summary-tab6">
 <div class="block">Excludes routes from starting automatically.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab6"><a href="ExcludeRoutes.html" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a></div>
+<div class="col-first odd-row-color class-summary class-summary-tab6"><a href="EnableRouteCoverage.html" title="annotation interface in io.micronaut.camel.test">EnableRouteCoverage</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab6">
+<div class="block">Dumps the route coverage of the test, the number of exchanges each route and each processor of a route
+processed, to an XML file when the Camel context of the test stops, as <code>@EnableRouteCoverage</code> of
+Camel's Spring Boot test support does.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab6"><a href="ExcludeRoutes.html" title="annotation interface in io.micronaut.camel.test">ExcludeRoutes</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab6">
 <div class="block">Excludes route builders from the Camel context of the test.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab6"><a href="MockEndpoints.html" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab6">
+<div class="col-first odd-row-color class-summary class-summary-tab6"><a href="MockEndpoints.html" title="annotation interface in io.micronaut.camel.test">MockEndpoints</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab6">
 <div class="block">Replaces the endpoints of the routes under test with mock endpoints.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab6"><a href="MockEndpointsAndSkip.html" title="annotation interface in io.micronaut.camel.test">MockEndpointsAndSkip</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab6">
+<div class="col-first even-row-color class-summary class-summary-tab6"><a href="MockEndpointsAndSkip.html" title="annotation interface in io.micronaut.camel.test">MockEndpointsAndSkip</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab6">
 <div class="block">Like <a href="MockEndpoints.html" title="annotation interface in io.micronaut.camel.test"><code>MockEndpoints</code></a>, but a message sent to a matching endpoint only reaches the mock
 endpoint: the original endpoint is skipped.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab6"><a href="ShutdownTimeout.html" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab6">
+<div class="col-first odd-row-color class-summary class-summary-tab6"><a href="ShutdownTimeout.html" title="annotation interface in io.micronaut.camel.test">ShutdownTimeout</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab6">
 <div class="block">Sets how long Camel waits for in-flight exchanges when the test application stops.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab6"><a href="UseAdviceWith.html" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab6">
+<div class="col-first even-row-color class-summary class-summary-tab6"><a href="UseAdviceWith.html" title="annotation interface in io.micronaut.camel.test">UseAdviceWith</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab6">
 <div class="block">Leaves the Camel context stopped when the application starts, so the test can change routes with
 <code>AdviceWith</code> before it starts the context itself with <code>camelContext.start()</code>.</div>
 </div>

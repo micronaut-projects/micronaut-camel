@@ -113,6 +113,10 @@ the primary one when there are several.</div>
 </dl>
 <h2 class="title" id="I:C">C</h2>
 <dl class="index">
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#CAMEL" class="member-name-link">CAMEL</a> - Static variable in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>
+<div class="block">The executor name that keeps Camel's own thread pools.</div>
+</dd>
 <dt><a href="io/micronaut/camel/processor/CamelAnnotationsVisitor.html" class="type-name-link" title="class in io.micronaut.camel.processor">CamelAnnotationsVisitor</a> - Class in <a href="io/micronaut/camel/processor/package-summary.html">io.micronaut.camel.processor</a></dt>
 <dd>
 <div class="block">Turns Camel's annotations on Micronaut beans into Micronaut metadata at compile time, so Camel's
@@ -379,6 +383,10 @@ that Camel resolves by name, and the lists of type converter loaders.</div>
 <dd>
 <div class="block">The default of <a href="io/micronaut/camel/servlet/mapping/CamelServletConfiguration.html#isEnabled()"><code>CamelServletConfiguration.isEnabled()</code></a>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#DEFAULT_EXECUTOR" class="member-name-link">DEFAULT_EXECUTOR</a> - Static variable in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>
+<div class="block">The property naming the Micronaut executor of the thread pools without a profile mapping.</div>
+</dd>
 <dt><a href="io/micronaut/camel/json/JsonExchangeCodec.html#DEFAULT_MAX_DEPTH" class="member-name-link">DEFAULT_MAX_DEPTH</a> - Static variable in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/JsonExchangeCodec.html" title="class in io.micronaut.camel.json">JsonExchangeCodec</a></dt>
 <dd>
 <div class="block">The default maximum depth.</div>
@@ -435,6 +443,16 @@ that Camel resolves by name, and the lists of type converter loaders.</div>
 <dt><a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html#E_TAG" class="member-name-link">E_TAG</a> - Static variable in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageConstants.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageConstants</a></dt>
 <dd>
 <div class="block">The ETag of the uploaded object, set by the <code>upload</code> operation.</div>
+</dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#ENABLED" class="member-name-link">ENABLED</a> - Static variable in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>
+<div class="block">The property that runs the thread pools of Camel on the executors of Micronaut when <code>true</code>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/test/EnableRouteCoverage.html" class="type-name-link" title="annotation interface in io.micronaut.camel.test">EnableRouteCoverage</a> - Annotation Interface in <a href="io/micronaut/camel/test/package-summary.html">io.micronaut.camel.test</a></dt>
+<dd>
+<div class="block">Dumps the route coverage of the test, the number of exchanges each route and each processor of a route
+processed, to an XML file when the Camel context of the test stops, as <code>@EnableRouteCoverage</code> of
+Camel's Spring Boot test support does.</div>
 </dd>
 <dt><a href="io/micronaut/camel/json/JsonExchangeCodec.html#encode(org.apache.camel.Exchange,boolean)" class="member-name-link">encode(Exchange, boolean)</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/JsonExchangeCodec.html" title="class in io.micronaut.camel.json">JsonExchangeCodec</a></dt>
 <dd>
@@ -730,6 +748,11 @@ is built.</div>
 <dt><a href="io/micronaut/camel/event/package-summary.html">io.micronaut.camel.event</a> - package io.micronaut.camel.event</dt>
 <dd>
 <div class="block">The <code>micronaut-event</code> Camel component, which publishes and consumes Micronaut application events.</div>
+</dd>
+<dt><a href="io/micronaut/camel/executor/package-summary.html">io.micronaut.camel.executor</a> - package io.micronaut.camel.executor</dt>
+<dd>
+<div class="block">Runs the thread pools of Camel on the executors of Micronaut, such as the <code>blocking</code> and
+<code>virtual</code> executors, when <code>micronaut.camel.executors.enabled</code> is <code>true</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/graal/package-summary.html">io.micronaut.camel.graal</a> - package io.micronaut.camel.graal</dt>
 <dd>
@@ -2669,6 +2692,12 @@ Micronaut task scheduler.</div>
 <dd>
 <div class="block">A policy that requires one of the given roles, or only an authenticated user when there is none.</div>
 </dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" class="type-name-link" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a> - Class in <a href="io/micronaut/camel/executor/package-summary.html">io.micronaut.camel.executor</a></dt>
+<dd>
+<div class="block">A Camel <code>ThreadPoolFactory</code> whose thread pools run their tasks on the executors of Micronaut,
+such as <code>blocking</code> (virtual threads, when available), <code>virtual</code>, <code>io</code>, or an executor
+configured with <code>micronaut.executors.&lt;name&gt;.*</code>.</div>
+</dd>
 <dt><a href="io/micronaut/camel/transaction/MicronautTransactionErrorHandlerDefinition.html" class="type-name-link" title="class in io.micronaut.camel.transaction">MicronautTransactionErrorHandlerDefinition</a> - Class in <a href="io/micronaut/camel/transaction/package-summary.html">io.micronaut.camel.transaction</a></dt>
 <dd>
 <div class="block">The error handler of transacted routes that run in Micronaut transactions.</div>
@@ -2721,6 +2750,12 @@ a native image.</div>
 <dd>
 <div class="block">Creates a resolver of the resources of the native image.</div>
 </dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#newCachedThreadPool(java.util.concurrent.ThreadFactory)" class="member-name-link">newCachedThreadPool(ThreadFactory)</a> - Method in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#newScheduledThreadPool(org.apache.camel.spi.ThreadPoolProfile,java.util.concurrent.ThreadFactory)" class="member-name-link">newScheduledThreadPool(ThreadPoolProfile, ThreadFactory)</a> - Method in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#newThreadPool(org.apache.camel.spi.ThreadPoolProfile,java.util.concurrent.ThreadFactory)" class="member-name-link">newThreadPool(ThreadPoolProfile, ThreadFactory)</a> - Method in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>&nbsp;</dd>
 </dl>
 <h2 class="title" id="I:O">O</h2>
 <dl class="index">
@@ -2767,6 +2802,10 @@ image, as the configurers that Camel generates for its own components bind their
 <div class="block">Parses an operation, ignoring case, with <code>put</code> for <a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#UPLOAD"><code>ObjectStorageOperation.UPLOAD</code></a> and <code>get</code> for
 <a href="io/micronaut/camel/objectstorage/ObjectStorageOperation.html#RETRIEVE"><code>ObjectStorageOperation.RETRIEVE</code></a>.</div>
 </dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#PREFIX" class="member-name-link">PREFIX</a> - Static variable in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>
+<div class="block">The prefix of the properties.</div>
+</dd>
 <dt><a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html#PREFIX" class="member-name-link">PREFIX</a> - Static variable in class io.micronaut.camel.jms.connection.<a href="io/micronaut/camel/jms/connection/CamelJmsConfiguration.html" title="class in io.micronaut.camel.jms.connection">CamelJmsConfiguration</a></dt>
 <dd>
 <div class="block">The prefix of the properties.</div>
@@ -2777,6 +2816,10 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/inject/CamelConsumeMethods.html#process(io.micronaut.inject.BeanDefinition,io.micronaut.inject.ExecutableMethod)" class="member-name-link">process(BeanDefinition, ExecutableMethod)</a> - Method in class io.micronaut.camel.inject.<a href="io/micronaut/camel/inject/CamelConsumeMethods.html" title="class in io.micronaut.camel.inject">CamelConsumeMethods</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html#PROFILES" class="member-name-link">PROFILES</a> - Static variable in class io.micronaut.camel.executor.<a href="io/micronaut/camel/executor/MicronautThreadPoolFactory.html" title="class in io.micronaut.camel.executor">MicronautThreadPoolFactory</a></dt>
+<dd>
+<div class="block">The prefix of the properties mapping Camel thread pool profiles to Micronaut executors.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:R">R</h2>
 <dl class="index">

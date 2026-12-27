@@ -4,6 +4,7 @@ io.micronaut.camel.aot
 io.micronaut.camel.cache
 io.micronaut.camel.convert
 io.micronaut.camel.event
+io.micronaut.camel.executor
 io.micronaut.camel.graal
 io.micronaut.camel.http
 io.micronaut.camel.httpclient
