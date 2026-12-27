@@ -38,6 +38,7 @@ import org.apache.camel.support.service.ServiceHelper;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -48,7 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Applies Camel's bean post-processor to a test instance marked with {@link CamelPostProcess}, as
- * Groovy tests are: Micronaut Test injects test instances without creating them as beans.
+ * Groovy tests are: Micronaut Test injects test instances without creating them as beans. Also records the
+ * running test method for {@link EnableRouteCoverage}.
  *
  * <p>An instance is processed before its test, once however many of its tests run at the same time, and the services
  * that Camel created for it, such as the consumers of its {@code @Consume} methods and its producer templates, are
@@ -88,6 +90,11 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
 
     @Override
     public synchronized void beforeTestExecution(TestContext testContext) throws Exception {
+        if (testContext.getTestMethod() instanceof Method method) {
+            // names the route coverage file of @EnableRouteCoverage: Spock feature methods have generated names
+            String name = method.getName().contains("$") && testContext.getTestName() != null ? testContext.getTestName() : method.getName();
+            beanContext.findBean(CamelTestAnnotations.class).ifPresent(annotations -> annotations.testMethodStarted(name));
+        }
         Object testInstance = testContext.getTestInstance();
         if (testInstance == null || !isMarked(testInstance)) {
             return;
@@ -95,8 +102,18 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
         Integer tests = running.get(testInstance);
         if (tests != null) {
             running.put(testInstance, tests + 1);
-            return;
+        } else {
+            process(testInstance);
         }
+    }
+
+    /**
+     * Applies Camel's post-processor to a test instance, and records what Camel created for it.
+     *
+     * @param testInstance The test instance
+     * @throws Exception if the post-processor fails
+     */
+    private void process(Object testInstance) throws Exception {
         CamelContext context = camelContext.get();
         Set<Object> servicesBefore = services(context);
         Map<SubscribeMethodProcessor, Set<Processor>> handlersBefore = handlers(context);
@@ -106,16 +123,7 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
         Object processed = postProcessor.postProcessBeforeInitialization(testInstance, name);
         postProcessor.postProcessAfterInitialization(processed != null ? processed : testInstance, name);
         running.put(testInstance, 1);
-        AtomicBoolean done = new AtomicBoolean();
-        for (Map.Entry<SubscribeMethodProcessor, Set<Processor>> entry : handlers(context).entrySet()) {
-            Set<Processor> before = handlersBefore.getOrDefault(entry.getKey(), Set.of());
-            for (Processor method : entry.getValue()) {
-                if (!before.contains(method)) {
-                    gate(entry.getKey(), method, done);
-                }
-            }
-        }
-        finished.put(testInstance, done);
+        finished.put(testInstance, gateNewMethods(context, handlersBefore));
         // the instance may have added its methods to the consumers of the running instances
         for (Set<Object> users : services.values()) {
             users.add(testInstance);
@@ -127,6 +135,26 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
                 services.put(service, users);
             }
         }
+    }
+
+    /**
+     * Gates the {@code @Consume} methods that Camel has added to its consumers.
+     *
+     * @param context        The Camel context
+     * @param handlersBefore The methods of the consumers before
+     * @return The switch that stops the added methods from matching
+     */
+    private static AtomicBoolean gateNewMethods(CamelContext context, Map<SubscribeMethodProcessor, Set<Processor>> handlersBefore) {
+        AtomicBoolean done = new AtomicBoolean();
+        for (Map.Entry<SubscribeMethodProcessor, Set<Processor>> entry : handlers(context).entrySet()) {
+            Set<Processor> before = handlersBefore.getOrDefault(entry.getKey(), Set.of());
+            for (Processor method : entry.getValue()) {
+                if (!before.contains(method)) {
+                    gate(entry.getKey(), method, done);
+                }
+            }
+        }
+        return done;
     }
 
     @Override
