@@ -61,6 +61,8 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
     private static final String QUEUE_ARGUMENTS = "queue.";
     private static final String BINDING_ARGUMENTS = "binding.";
     private static final String CONSUMER_ARGUMENTS = "consumer.";
+    // an unsigned short in the protocol
+    private static final int MAX_PREFETCH_COUNT = 65_535;
 
     @UriPath
     @Metadata(required = true, description = "The exchange to send messages to, and that the queues of a consumer are bound to. Use default for the default exchange.")
@@ -141,6 +143,10 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
         if (acknowledgeMode != AcknowledgeMode.NONE && prefetchCount < 1) {
             // the broker takes zero for no limit, so the whole queue may end up in memory
             throw new IllegalArgumentException("The prefetchCount option must be at least 1, unless acknowledgeMode is none");
+        }
+        if (prefetchCount < 0 || prefetchCount > MAX_PREFETCH_COUNT) {
+            // the client refuses it only once a channel is open
+            throw new IllegalArgumentException("The prefetchCount option must be at most " + MAX_PREFETCH_COUNT + ", and not negative");
         }
         MicronautRabbitmqConsumer consumer = new MicronautRabbitmqConsumer(this, processor);
         configureConsumer(consumer);

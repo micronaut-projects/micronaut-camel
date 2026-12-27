@@ -23,6 +23,7 @@ import org.apache.camel.ResolveEndpointFailedException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -90,6 +91,11 @@ class MicronautRabbitmqEndpointTest {
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&concurrentConsumers=0").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=0").createConsumer(exchange -> { }));
         assertDoesNotThrow(() -> endpoint("orders?queues=a&prefetchCount=0&acknowledgeMode=none").createConsumer(exchange -> { }));
+        assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=-1&acknowledgeMode=none").createConsumer(exchange -> { }));
+        for (String mode : List.of("auto", "none")) {
+            assertDoesNotThrow(() -> endpoint("orders?queues=a&prefetchCount=65535&acknowledgeMode=" + mode).createConsumer(exchange -> { }));
+            assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=65536&acknowledgeMode=" + mode).createConsumer(exchange -> { }));
+        }
         assertThrows(ResolveEndpointFailedException.class, () -> endpoint("orders?unknown=1"));
         assertThrows(ResolveEndpointFailedException.class, () -> endpoint(""));
     }
