@@ -95,10 +95,11 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     /**
      * A placeholder with a random expression, first such as {@code ${random.uuid}}, or after others and before a default
      * value, such as {@code ${app.id:random.uuid:none}}. The last part of {@code ${app.id:random.uuid}} is not an
-     * expression: it is a default value, the text {@code random.uuid}.
+     * expression: it is a default value, the text {@code random.uuid}. Neither is anything before or within a default
+     * value in backticks, except for a random expression that is all there is before it.
      */
     private static final Pattern RANDOM_PLACEHOLDER = Pattern.compile(
-        "\\$\\{(?:\\s*(random\\.[^:}]*)(?::[^}]*)?|([^}]*?:)(random\\.[^:}]*):[^}]*)}", Pattern.CASE_INSENSITIVE);
+        "\\$\\{(?:\\s*(random\\.[^:}`]*)(?::[^}`]*|:`[^}`]*`)?|([^}`]*?:)(random\\.[^:}`]*):[^}`]*)}", Pattern.CASE_INSENSITIVE);
     private static final String CAMEL_VARIABLE_PREFIX = "CAMEL_";
     private static final List<String> CAMEL_PLUGGABLE_PREFIXES = List.of("CAMEL_COMPONENT_", "CAMEL_DATAFORMAT_", "CAMEL_LANGUAGE_");
     /**
@@ -337,7 +338,9 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     /**
      * The property sources in the order in which Micronaut has applied them: by their order when the environment starts
      * or is refreshed, and then those added while the application runs, whatever their order, as they were added. A
-     * property source added between a refresh and the next load counts as one of the refresh.
+     * property source added between a refresh and the next load counts as one of the refresh. One that replaces another
+     * of the same name counts as added, but before those with new names that were added since the last load too: it
+     * takes the place of the other in Micronaut, which does not tell when.
      *
      * @return The property sources, the one that wins last
      */

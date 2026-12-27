@@ -198,6 +198,31 @@ class MapOptionsTest {
     }
 
     @Test
+    void aPropertySourceThatReplacesAnotherWinsOverThoseAddedBefore() {
+        String bracket = "camel.rest.api-properties[api.title]";
+        String dotted = "camel.rest.api-properties.api.title";
+        for (boolean bracketAdded : new boolean[] {true, false}) {
+            String added = bracketAdded ? bracket : dotted;
+            String replaced = bracketAdded ? dotted : bracket;
+            try (ApplicationContext context = ApplicationContext.builder()
+                .propertySources(PropertySource.of("app", Map.of(replaced, "Orders"), 0)).start()) {
+                MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+                assertEquals("Orders", restOptions(source).getProperty(bracket));
+
+                context.getEnvironment().addPropertySource(PropertySource.of("override", Map.of(added, "Payments"), 1000));
+                assertEquals("Payments", restOptions(source).getProperty(bracket));
+
+                context.getEnvironment().addPropertySource(PropertySource.of("app", Map.of(replaced, "Invoices"), 0));
+                assertEquals("Invoices", restOptions(source).getProperty(bracket));
+                assertEquals("Invoices", restOptions(source).getProperty(bracket));
+
+                context.getEnvironment().refresh();
+                assertEquals("Payments", restOptions(source).getProperty(bracket));
+            }
+        }
+    }
+
+    @Test
     void theRandomValueOfANameInTwoFormsIsThatOfMicronaut() {
         for (boolean kebabLast : new boolean[] {true, false}) {
             Map<String, Object> properties = kebabLast
@@ -217,7 +242,7 @@ class MapOptionsTest {
 
     @Test
     void onlyTheRandomPlaceholdersOfAValueKeepTheirValue() {
-        for (String random : List.of("${random.uuid}", "${ RANDOM.uuid }", "${random.uuid:none}", "${app.id:random.uuid:none}")) {
+        for (String random : List.of("${random.uuid}", "${ RANDOM.uuid }", "${random.uuid:none}", "${random.uuid:`a:b`}", "${app.id:random.uuid:none}")) {
             // Micronaut has the value of the last form, so the one of Camel is resolved from its text
             Map<String, Object> properties = ordered("camel.rest.api-properties.id", "${app.region}/" + random, "camel.rest.apiProperties.id", "camel");
             try (ApplicationContext context = ApplicationContext.builder().propertySources(
@@ -240,13 +265,14 @@ class MapOptionsTest {
 
     @Test
     void aDefaultValueThatLooksLikeARandomExpressionIsKeptAsInMicronaut() {
-        for (String text : List.of("${app.id:random.uuid}", "${app.id:app.other:random.uuid}", "${app.id:`random.uuid:none`}")) {
+        for (String text : List.of("${app.id:random.uuid}", "${app.id:app.other:random.uuid}", "${app.id:`random.uuid:none`}",
+            "${app.id:`urn:random.uuid:value`}", "${app.id:random.uuid:`urn:value`}")) {
             // Micronaut has the value of the last form, so the one of Camel is resolved from its text
             Map<String, Object> properties = ordered("camel.rest.api-properties.id", text, "camel.rest.apiProperties.id", "camel");
             properties.put("app.text", text);
             try (ApplicationContext context = ApplicationContext.builder().propertySources(PropertySource.of("app", properties, 0)).start()) {
                 String expected = context.getEnvironment().getProperty("app.text", String.class).orElseThrow();
-                assertTrue(expected.startsWith("random.uuid"), expected);
+                assertTrue(expected.startsWith("random.uuid") || expected.startsWith("urn:"), expected);
                 assertEquals(expected, restOptions(new MicronautPropertiesSource(context.getEnvironment())).getProperty("camel.rest.api-properties[id]"));
             }
         }
