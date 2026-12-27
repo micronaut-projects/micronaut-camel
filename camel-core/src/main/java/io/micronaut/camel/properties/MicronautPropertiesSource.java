@@ -292,16 +292,14 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         if (!placeholders.find()) {
             return resolver.resolveRequiredPlaceholders(text);
         }
-        RandomValue random = randomValues.get(name);
-        if (random == null || !random.text().equals(text)) {
-            random = new RandomValue(text, placeholders.replaceAll(placeholder -> {
+        // concurrent loads get the same value
+        RandomValue random = randomValues.compute(name, (key, known) ->
+            known != null && known.text().equals(text) ? known : new RandomValue(text, placeholders.replaceAll(placeholder -> {
                 String before = placeholder.group(2);
                 String value = resolver.resolveRequiredPlaceholders("${" + placeholder.group(before == null ? 1 : 3) + '}');
                 // the expressions before the random one are resolved each time, with its value as their default one
                 return Matcher.quoteReplacement(before == null ? value : "${" + before + value + '}');
-            }));
-            randomValues.put(name, random);
-        }
+            })));
         return resolver.resolveRequiredPlaceholders(random.value());
     }
 

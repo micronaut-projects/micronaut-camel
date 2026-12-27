@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -32,6 +33,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -259,6 +266,29 @@ class MapOptionsTest {
                 context.getEnvironment().addPropertySource(PropertySource.of("identified", Map.of("app.id", "7"), 100));
 
                 assertEquals("us/" + (random.contains("app.id") ? "7" : first[1]), restOptions(source).getProperty("camel.rest.api-properties[id]"), random);
+            }
+        }
+    }
+
+    @Test
+    void concurrentLoadsGetTheSameRandomValue() throws Exception {
+        int threads = 8;
+        // Micronaut has the value of the last form, so the one of Camel is resolved from its text
+        Map<String, Object> properties = ordered("camel.rest.api-properties.id", "${random.uuid}", "camel.rest.apiProperties.id", "camel");
+        try (ExecutorService executor = Executors.newFixedThreadPool(threads);
+             ApplicationContext context = ApplicationContext.builder().propertySources(PropertySource.of("app", properties, 0)).start()) {
+            for (int round = 0; round < 50; round++) {
+                MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+                CyclicBarrier start = new CyclicBarrier(threads);
+                Callable<String> load = () -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return restOptions(source).getProperty("camel.rest.api-properties[id]");
+                };
+                Set<String> ids = new HashSet<>();
+                for (Future<String> id : executor.invokeAll(Collections.nCopies(threads, load))) {
+                    ids.add(id.get());
+                }
+                assertEquals(1, ids.size(), "round " + round);
             }
         }
     }
