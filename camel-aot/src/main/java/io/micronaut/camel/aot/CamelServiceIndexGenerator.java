@@ -65,7 +65,8 @@ import java.util.stream.Stream;
  * <p>The service files are read with the class loader of the application that Micronaut AOT analyzes, from every
  * directory and jar of its class path that has them, including the jars that have no directory entries, which
  * {@link ClassLoader#getResources(String)} cannot find by their directory: the jars are also found by their manifest
- * and by the files that every Camel jar has. A service file found in several places is read from the one that
+ * and by the files that every Camel jar has. The lists of type converter loaders, which Camel reads from every jar,
+ * are read by name, in the order of the class path. A service file found in several places is read from the one that
  * {@link ClassLoader#getResource(String)} finds, the first on the class path, as with Camel's own lookup. A service file
  * that is not a valid properties file is skipped.</p>
  *
@@ -92,7 +93,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
     static final String LOADER = "CamelServiceIndexLoader";
 
     private static final String ROOT = CamelServiceIndex.ROOT;
-    private static final Set<String> LIST_FILES = Set.of("TypeConverterLoader", "UberTypeConverterLoader", "FallbackTypeConverter");
+    private static final List<String> LIST_FILES = List.of("TypeConverterLoader", "UberTypeConverterLoader", "FallbackTypeConverter");
     // the files by which the jars without directory entries are found: the manifest, and the files of Camel's jars
     private static final List<String> JAR_MARKERS = List.of("META-INF/MANIFEST.MF", ROOT + "component.properties",
         ROOT + "dataformat.properties", ROOT + "language.properties", ROOT + "other.properties", ROOT + "TypeConverterLoader",
@@ -154,6 +155,18 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                 Enumeration<URL> files = classLoader.getResources(marker);
                 while (files.hasMoreElements()) {
                     scanJar(files.nextElement(), jars, index);
+                }
+            }
+            // Camel reads the lists of every jar, in the order of the class path, by which an earlier converter takes
+            // precedence: they are read by name only, which also finds the jars that the scan does not
+            for (String list : LIST_FILES) {
+                Enumeration<URL> files = classLoader.getResources(ROOT + list);
+                while (files.hasMoreElements()) {
+                    URLConnection connection = files.nextElement().openConnection();
+                    connection.setUseCaches(false);
+                    try (InputStream in = connection.getInputStream()) {
+                        index.readList(list, in);
+                    }
                 }
             }
             // the jars are not read in the order of the class path, and one with service files only is not found: each
@@ -237,18 +250,20 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
         private final Map<String, String> read = new LinkedHashMap<>();
 
         void read(String path, String url, InputStream in) throws IOException {
-            if (LIST_FILES.contains(path)) {
-                Set<String> entries = listEntries.computeIfAbsent(path, p -> new LinkedHashSet<>());
-                for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
-                    String trimmed = line.trim();
-                    if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
-                        entries.add(trimmed);
-                    }
-                }
-                lists.put(path, List.copyOf(entries));
-            } else if (read.putIfAbsent(path, url) == null) {
+            if (!LIST_FILES.contains(path) && read.putIfAbsent(path, url) == null) {
                 readProperties(path, in);
             }
+        }
+
+        void readList(String path, InputStream in) throws IOException {
+            Set<String> entries = listEntries.computeIfAbsent(path, p -> new LinkedHashSet<>());
+            for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                    entries.add(trimmed);
+                }
+            }
+            lists.put(path, List.copyOf(entries));
         }
 
         /**
