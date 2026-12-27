@@ -85,6 +85,15 @@ public @interface CamelConfig {
     String[] exclude() default {};
 
     /**
+     * Whether to generate a {@code CamelMapOptions} class with the names of the camel-main options that are maps: those
+     * of values, such as {@code camel.rest.api-properties}, and those of groups of options, such as
+     * {@code camel.threadpool.config}.
+     *
+     * @return Whether to generate the names of the map options
+     */
+    boolean mapOptions() default false;
+
+    /**
      * A kind of Camel extension.
      */
     enum Kind {

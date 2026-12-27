@@ -17,6 +17,7 @@ package io.micronaut.camel.properties;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.PropertySource;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import org.apache.camel.CamelContext;
 import org.apache.camel.spi.ThreadPoolProfile;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -105,6 +108,85 @@ class MapOptionsTest {
     }
 
     @Test
+    void kebabCaseWinsForTheSettingsOfAGroupWhateverTheirOrder() {
+        String kebab = "camel.threadpool.config.bulk.pool-size";
+        String camel = "camel.threadpool.config.bulk.poolSize";
+        Map<String, String> expected = Map.of("camel.threadpool.config[bulk].pool-size", "kebab");
+
+        assertEquals(expected, mapOptions(ordered(kebab, "kebab", camel, "camel"), Map.of()));
+        assertEquals(expected, mapOptions(ordered(camel, "camel", kebab, "kebab"), Map.of()));
+        // neither is in kebab case: still the same one
+        assertEquals(mapOptions(ordered("camel.threadpool.config.bulk.max-poolSize", "1", "camel.threadpool.config.bulk.maxPool-size", "2"), Map.of()),
+            mapOptions(ordered("camel.threadpool.config.bulk.maxPool-size", "2", "camel.threadpool.config.bulk.max-poolSize", "1"), Map.of()));
+    }
+
+    @Test
+    void keysThatOnlyDifferByTheirCaseKeepTheirValues() {
+        assertEquals(Map.of("camel.rest.cors-headers[X-Name]", "upper", "camel.rest.cors-headers[x-name]", "lower"), mapOptions(
+            Map.of("camel.rest.cors-headers.X-Name", "upper"), Map.of("camel.rest.cors-headers.x-name", "lower")));
+    }
+
+    @Test
+    void aPropertySourceAddedAfterStartupWinsAsInMicronaut() {
+        for (String name : List.of("camel.rest.api-properties.api.title", "camel.rest.apiProperties.api.title")) {
+            try (ApplicationContext context = ApplicationContext.builder()
+                .propertySources(PropertySource.of("app", Map.of("camel.rest.api-properties.api.title", "Orders"), 1000))
+                .start()) {
+                MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+                assertEquals("Orders", restOptions(source).getProperty("camel.rest.api-properties[api.title]"));
+
+                context.getEnvironment().addPropertySource(PropertySource.of("added", Map.of(name, "Payments"), 0));
+
+                assertEquals("Payments", context.getEnvironment().getProperty("camel.rest.api-properties.api.title", String.class).orElseThrow());
+                assertEquals("Payments", restOptions(source).getProperty("camel.rest.api-properties[api.title]"), name);
+            }
+        }
+    }
+
+    @Test
+    void randomValuesAreThoseOfMicronautAndStayTheSame() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of(
+            "camel.main.global-options.instance-id", "${random.uuid}",
+            // two forms of a name, for which Micronaut has one value
+            "camel.rest.api-properties.id", "${random.uuid}",
+            "camel.rest.apiProperties.id", "camel"))) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            Properties first = source.loadProperties(name -> name.startsWith("camel."));
+            Properties second = source.loadProperties(name -> name.startsWith("camel."));
+
+            assertEquals(context.getEnvironment().getProperty("camel.main.global-options.instance-id", String.class).orElseThrow(),
+                first.getProperty("camel.main.global-options[instance-id]"));
+            assertEquals(values(first), values(second));
+            assertEquals(36, first.getProperty("camel.rest.api-properties[id]").length());
+            assertEquals(first.getProperty("camel.main.global-options[instance-id]"),
+                context.getBean(CamelContext.class).getGlobalOptions().get("instance-id"));
+        }
+    }
+
+    @Test
+    void anOptionCanBeSetAsAWhole() {
+        try (ApplicationContext context = ApplicationContext.builder()
+            .properties(Map.of("camel.rest.api-properties", "#bean:restProperties"))
+            .build()) {
+            context.registerSingleton(Map.class, Map.of("api.title", "From a bean"), Qualifiers.byName("restProperties"));
+            context.start();
+
+            assertEquals("From a bean", context.getBean(CamelContext.class).getRestConfiguration().getApiProperties().get("api.title"));
+        }
+    }
+
+    @Test
+    void anEntryIsNotListedWhenAPropertySourceThatSetsItMayHoldCredentials() {
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(
+            PropertySource.of("low", Map.of("app.secret", "s3cret", "camel.main.global-options.greeting", "${app.secret}"), 0),
+            PropertySource.of("high", Map.of("camel.main.global-options.greeting", "hello", "camel.main.global-options.name", "Fred"), 1000)).start()) {
+            Properties listed = new MicronautPropertiesSource(context.getEnvironment()).loadProperties();
+            assertFalse(listed.containsKey("camel.main.global-options[greeting]"));
+            assertEquals("Fred", listed.getProperty("camel.main.global-options[name]"));
+        }
+    }
+
+    @Test
     void thePlaceholdersOfTheEntriesAreResolved() {
         assertEquals(Map.of("camel.rest.api-properties[api.title]", "Orders", "camel.threadpool.config[pool].pool-size", "4"), mapOptions(
             Map.of("app.name", "Orders", "app.threads", "4", "camel.rest.api-properties.api.title", "${app.name}",
@@ -130,7 +212,8 @@ class MapOptionsTest {
         Map<String, String> systemProperties = Map.of(
             "camel.rest.apiProperties.api.title", "From a system property",
             "camel.threadpool.config.file-pool.poolSize", "4");
-        systemProperties.forEach(System::setProperty);
+        Map<String, String> originals = new HashMap<>();
+        systemProperties.forEach((name, value) -> originals.put(name, System.setProperty(name, value)));
         try (ApplicationContext context = ApplicationContext.run("map-options")) {
             CamelContext camelContext = context.getBean(CamelContext.class);
             Map<String, Object> apiProperties = camelContext.getRestConfiguration().getApiProperties();
@@ -141,7 +224,13 @@ class MapOptionsTest {
             assertEquals(4, profile.getPoolSize());
             assertEquals(6, profile.getMaxPoolSize());
         } finally {
-            systemProperties.keySet().forEach(System::clearProperty);
+            originals.forEach((name, original) -> {
+                if (original != null) {
+                    System.setProperty(name, original);
+                } else {
+                    System.clearProperty(name);
+                }
+            });
         }
     }
 
@@ -186,16 +275,31 @@ class MapOptionsTest {
         assertEquals("", MicronautPropertiesSource.parseMapName("camel.rest[x].y").option());
     }
 
+    private static Properties restOptions(MicronautPropertiesSource source) {
+        return source.loadProperties(name -> name.startsWith("camel.rest."));
+    }
+
+    private static Map<String, Object> ordered(String firstName, String firstValue, String secondName, String secondValue) {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put(firstName, firstValue);
+        properties.put(secondName, secondValue);
+        return properties;
+    }
+
     private static Map<String, String> mapOptions(Map<String, Object> low, Map<String, Object> high) {
         try (ApplicationContext context = ApplicationContext.builder()
             .propertySources(PropertySource.of("low", low, 0), PropertySource.of("high", high, 1000))
             .start()) {
             Properties properties = new MicronautPropertiesSource(context.getEnvironment())
                 .loadProperties(name -> name.startsWith("camel.rest.") || name.startsWith("camel.threadpool.") || name.startsWith("camel.main.global"));
-            Map<String, String> loaded = new HashMap<>();
-            properties.stringPropertyNames().forEach(name -> loaded.put(name, properties.getProperty(name)));
-            return loaded;
+            return values(properties);
         }
+    }
+
+    private static Map<String, String> values(Properties properties) {
+        Map<String, String> values = new HashMap<>();
+        properties.stringPropertyNames().forEach(name -> values.put(name, properties.getProperty(name)));
+        return values;
     }
 
     @Test
@@ -210,8 +314,9 @@ class MapOptionsTest {
             }
         }
         assertTrue(mapOptions.contains("camel.threadpool.config"), mapOptions::toString);
-        Set<String> rewritten = new HashSet<>(MicronautPropertiesSource.VALUE_MAP_OPTIONS);
-        rewritten.addAll(MicronautPropertiesSource.OBJECT_MAP_OPTIONS);
+        Set<String> rewritten = new HashSet<>(CamelMapOptions.VALUES);
+        assertEquals(Set.of("camel.threadpool.config"), CamelMapOptions.GROUPS);
+        rewritten.addAll(CamelMapOptions.GROUPS);
         assertEquals(mapOptions, rewritten, "map options of camel-main");
     }
 }
