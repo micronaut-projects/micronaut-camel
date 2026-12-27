@@ -36,7 +36,7 @@ Netty, which the Micronaut HTTP server and client and the Redis client use, free
 ----
 graalvmNative {
     binaries.all {
-        buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport')
+        buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport', '-H:-UnlockExperimentalVMOptions')
     }
 }
 ----
