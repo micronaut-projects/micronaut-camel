@@ -9,7 +9,6 @@ dependencies {
     kspTest(mnJsonSchema.micronaut.json.schema.processor)
     kspTest(mnSerde.micronaut.serde.processor)
     testImplementation(projects.micronautCamelCore)
-    testImplementation(projects.micronautCamelMcp)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelSpringRedis)
     testImplementation(projects.micronautCamelSecurity)

@@ -9,7 +9,6 @@ dependencies {
     testCompileOnly(mnJsonSchema.micronaut.json.schema.processor)
     testCompileOnly(mnSerde.micronaut.serde.processor)
     testImplementation(projects.micronautCamelCore)
-    testImplementation(projects.micronautCamelMcp)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelSpringRedis)
     testImplementation(projects.micronautCamelSecurity)
