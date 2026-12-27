@@ -109,21 +109,10 @@ record RedisRequest(
         return values;
     }
 
-    Map<String, @Nullable Object> map(RedisFuture<Map<byte[], byte[]>> future) {
-        Map<String, @Nullable Object> values = new LinkedHashMap<>();
-        await(future).forEach((field, value) -> values.put(new String(field, StandardCharsets.UTF_8), endpoint.read(value)));
+    Map<@Nullable Object, @Nullable Object> map(RedisFuture<Map<byte[], byte[]>> future) {
+        Map<@Nullable Object, @Nullable Object> values = new LinkedHashMap<>();
+        await(future).forEach((field, value) -> values.put(endpoint.read(field), endpoint.read(value)));
         return values;
-    }
-
-    @Nullable String string(RedisFuture<byte[]> future) {
-        byte[] result = await(future);
-        return result == null ? null : new String(result, StandardCharsets.UTF_8);
-    }
-
-    Set<String> strings(RedisFuture<List<byte[]>> future) {
-        Set<String> strings = new LinkedHashSet<>();
-        await(future).forEach(value -> strings.add(new String(value, StandardCharsets.UTF_8)));
-        return strings;
     }
 
     List<GeoWithin<Object>> places(RedisFuture<List<GeoWithin<byte[]>>> future) {

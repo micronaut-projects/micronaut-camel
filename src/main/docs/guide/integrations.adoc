@@ -110,7 +110,7 @@ The component uses the client of `redis.uri`, or of the cluster of `redis.uris`,
 |`server` | |The name of a `redis.servers.*` server
 |`key` | |The key, instead of the `CamelRedis.Key` header
 |`channels` | |The channels to consume from or publish to, or the patterns of `psubscribe`, separated by commas. A producer uses the `CamelRedis.Channel` header without it.
-|`binary` |`false` |Whether values are returned as bytes, rather than as UTF-8 text
+|`binary` |`false` |Whether values, and the names of keys and fields, are returned as bytes, rather than as UTF-8 text
 |`concurrentConsumers` |`1` |How many messages of a consumer are processed at the same time. With more than one, their order may change.
 |`queueSize` |`1000` |How many messages of a consumer wait to be processed. Redis cannot be asked to wait, so those received beyond are dropped, with a warning.
 |===

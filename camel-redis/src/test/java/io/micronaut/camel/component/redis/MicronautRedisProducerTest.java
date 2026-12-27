@@ -22,11 +22,13 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -349,6 +351,35 @@ class MicronautRedisProducerTest implements TestPropertyProvider {
         run("hset", Map.of(MicronautRedisHeaders.KEY, bytes, FIELD, bytes, VALUE, "v"));
         assertEquals("v", run("hget", Map.of(MicronautRedisHeaders.KEY, bytes, FIELD, bytes)));
         assertNull(run("hget", Map.of(MicronautRedisHeaders.KEY, bytes, FIELD, new String(bytes, StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void binaryNamesAreReturnedAsTheyAre() {
+        // neither is valid UTF-8, so they are the same as text
+        byte[] first = {(byte) 0xfe};
+        byte[] second = {(byte) 0xff};
+        run("hset?key=h", Map.of(FIELD, first, VALUE, "1"));
+        run("hset?key=h", Map.of(FIELD, second, VALUE, "2"));
+
+        Map<?, ?> fields = assertInstanceOf(Map.class, run("hgetall?key=h&binary=true", Map.of()));
+        assertEquals(Map.of("fe", "1", "ff", "2"), fields.entrySet().stream()
+            .collect(Collectors.toMap(e -> hex(e.getKey()), e -> new String((byte[]) e.getValue(), StandardCharsets.UTF_8))));
+        assertEquals(Set.of("fe", "ff"), hexes(run("hkeys?key=h&binary=true", Map.of())));
+
+        redis.sync().del("h");
+        run("set", Map.of(MicronautRedisHeaders.KEY, first, VALUE, "1"));
+        assertEquals("fe", hex(run("randomkey?binary=true", Map.of())));
+        run("set", Map.of(MicronautRedisHeaders.KEY, second, VALUE, "2"));
+        assertEquals(Set.of("fe", "ff"), hexes(run("keys?binary=true", Map.of(MicronautRedisHeaders.PATTERN, "*"))));
+    }
+
+    private static Set<String> hexes(Object names) {
+        Set<?> set = assertInstanceOf(Set.class, names);
+        return set.stream().map(MicronautRedisProducerTest::hex).collect(Collectors.toSet());
+    }
+
+    private static String hex(Object bytes) {
+        return HexFormat.of().formatHex(assertInstanceOf(byte[].class, bytes));
     }
 
     @Test

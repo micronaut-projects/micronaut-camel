@@ -101,7 +101,7 @@ public enum RedisCommand {
     /** Sets the Unix time in seconds at which a key expires, and returns whether the key exists. */
     EXPIREAT(r -> r.await(r.redis().expireat(r.key(), r.timestamp()))),
     /** Returns the keys that match a pattern. */
-    KEYS(r -> r.strings(r.redis().keys(r.required(MicronautRedisHeaders.PATTERN, String.class)))),
+    KEYS(r -> r.valueSet(r.redis().keys(r.required(MicronautRedisHeaders.PATTERN, String.class)))),
     /** Moves a key to another database, and returns whether it did. */
     MOVE(r -> r.await(r.redis().move(r.key(), r.required(MicronautRedisHeaders.DB, Integer.class)))),
     /** Removes the timeout of a key, and returns whether it did. */
@@ -111,7 +111,7 @@ public enum RedisCommand {
     /** Sets the Unix time in milliseconds at which a key expires, and returns whether the key exists. */
     PEXPIREAT(r -> r.await(r.redis().pexpireat(r.key(), r.timestamp()))),
     /** Returns a key, or {@code null} if there is none. */
-    RANDOMKEY(r -> r.string(r.redis().randomkey())),
+    RANDOMKEY(r -> r.value(r.redis().randomkey())),
     /** Renames a key to the value. */
     RENAME(r -> r.run(r.redis().rename(r.key(), r.value()))),
     /** Renames a key to the value if no such key exists, and returns whether it did. */
@@ -135,7 +135,7 @@ public enum RedisCommand {
     /** Adds the value to a field, and returns the result. */
     HINCRBY(r -> r.await(r.redis().hincrby(r.key(), r.field(), r.number()))),
     /** Returns the fields. */
-    HKEYS(r -> r.strings(r.redis().hkeys(r.key()))),
+    HKEYS(r -> r.valueSet(r.redis().hkeys(r.key()))),
     /** Returns the number of fields. */
     HLEN(r -> r.await(r.redis().hlen(r.key()))),
     /** Returns the values of several fields, with {@code null} for a field that does not exist. */

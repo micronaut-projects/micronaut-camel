@@ -52,7 +52,7 @@ public class MicronautRedisEndpoint extends DefaultEndpoint implements MultipleC
     private @Nullable String key;
     @UriParam(description = "The channels, or the patterns of psubscribe, separated by commas. A producer publishes to them instead of to the one of the CamelRedis.Channel header.")
     private @Nullable String channels;
-    @UriParam(defaultValue = "false", description = "Whether values are returned as bytes, rather than as UTF-8 text.")
+    @UriParam(defaultValue = "false", description = "Whether values, and the names of keys and fields, are returned as bytes, rather than as UTF-8 text.")
     private boolean binary;
     @UriParam(label = "consumer", defaultValue = "1", description = "How many messages are processed at the same time. With more than one, their order may change.")
     private int concurrentConsumers = 1;
