@@ -312,7 +312,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     /**
-     * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does.
+     * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does. A thread that submitted the task runs
+     * only that one: the waiting tasks are of other submitters, and would see what is bound to the thread.
      *
      * @param next     The first task, which is not kept while the others run
      * @param inCaller Whether the thread is the one that submitted the task: it keeps its interrupt status, which is not
@@ -335,10 +336,40 @@ final class ExecutorServiceView extends AbstractExecutorService {
             run(next);
             finished(thread);
             next = nextOrRelease();
+            if (inCaller && next != null) {
+                continueOnOwnThread(new Worker(next));
+                next = null;
+            }
         }
         if (interrupted) {
             thread.interrupt();
         }
+    }
+
+    /**
+     * Hands the slot of a worker that ran in the thread of a submitter, with the next waiting task, to a new worker. A thread
+     * of the pool hands it over, so that an executor that runs tasks in its caller, again, does not run it in the thread of
+     * a submitter. The pool has accepted the tasks, so that thread runs them itself if the executor rejects the worker.
+     */
+    private void continueOnOwnThread(Worker worker) {
+        lock.lock();
+        try {
+            // this thread is not the one that submitted the task
+            worker.submitter = null;
+            // the slot stays taken, and counted as accepted: shutdownNow releases it, and returns the task
+            worker.accepted = true;
+            unstarted.add(worker);
+        } finally {
+            lock.unlock();
+        }
+        Thread.ofVirtual().name("camel-" + executorName).inheritInheritableThreadLocals(false).start(() -> {
+            try {
+                executor.execute(worker);
+            } catch (Throwable e) {
+                // unless the executor has already run it
+                worker.run();
+            }
+        });
     }
 
     private void finished(Thread thread) {
