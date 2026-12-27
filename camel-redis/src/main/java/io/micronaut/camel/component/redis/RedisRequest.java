@@ -39,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -80,8 +81,8 @@ record RedisRequest(
     }
 
     @Nullable Object keyValue(RedisFuture<KeyValue<byte[], byte[]>> future) {
-        KeyValue<byte[], byte[]> result = await(future);
-        return result == null ? null : endpoint.read(result.getValueOrElse(null));
+        // a blocking command that times out has no result
+        return Optional.ofNullable(await(future)).map(result -> result.getValueOrElse(null)).map(endpoint::read).orElse(null);
     }
 
     List<@Nullable Object> keyValues(RedisFuture<List<KeyValue<byte[], byte[]>>> future) {
@@ -256,7 +257,7 @@ record RedisRequest(
     }
 
     boolean withScore() {
-        return message().getHeader(MicronautRedisHeaders.WITHSCORE, false, Boolean.class);
+        return Boolean.TRUE.equals(message().getHeader(MicronautRedisHeaders.WITHSCORE, Boolean.class));
     }
 
     boolean insertBefore() {
