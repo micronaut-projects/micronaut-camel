@@ -17,12 +17,12 @@ package io.micronaut.camel.ehcache;
 
 import io.micronaut.cache.ehcache.EhcacheSyncCache;
 import io.micronaut.cache.ehcache.configuration.EhcacheConfiguration;
+import io.micronaut.camel.BeanProviders;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.camel.requires.RequiresCamelEhcache;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
-import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.util.StringUtils;
 import jakarta.inject.Singleton;
 import org.apache.camel.Component;
@@ -30,8 +30,6 @@ import org.apache.camel.component.ehcache.EhcacheComponent;
 import org.apache.camel.spi.ComponentCustomizer;
 import org.ehcache.CacheManager;
 import org.ehcache.config.CacheConfiguration;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.Optional;
@@ -60,8 +58,6 @@ final class EhcacheComponentCustomizer implements ComponentCustomizer {
      * The property that disables the integration with Micronaut Cache for Ehcache when {@code false}.
      */
     static final String ENABLED = "micronaut.camel.ehcache.enabled";
-
-    private static final Logger LOG = LoggerFactory.getLogger(EhcacheComponentCustomizer.class);
 
     private final BeanProvider<CacheManager> cacheManager;
     private final BeanProvider<EhcacheConfiguration> cacheConfigurations;
@@ -97,13 +93,8 @@ final class EhcacheComponentCustomizer implements ComponentCustomizer {
             || CamelComponentOptions.isSet(environment, name, "cacheManager", "cacheManagerConfiguration", "cacheConfigurationUri")) {
             return;
         }
-        Optional<CacheManager> manager;
-        try {
-            manager = cacheManager.find(null);
-        } catch (NonUniqueBeanException e) {
-            LOG.debug("Several Ehcache cache managers and none is primary: the {} component creates its own", name);
-            return;
-        }
+        // empty too when there are several and none is primary: the component then creates its own
+        Optional<CacheManager> manager = BeanProviders.findSingle(cacheManager, null);
         if (manager.isEmpty()) {
             return;
         }

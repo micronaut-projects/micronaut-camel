@@ -37,6 +37,8 @@ import org.apache.camel.TypeConverter;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.spi.PackageScanResourceResolver;
 
+import java.util.List;
+
 /**
  * Creates the {@link CamelContext} and the Camel templates as beans.
  *
@@ -54,12 +56,14 @@ final class CamelContextFactory {
      * @param beanContext       The bean context
      * @param environment       The environment
      * @param conversionService The conversion service
+     * @param initializers      The initializers of the bootstrap, applied before it is returned
      * @return The camel-main bootstrap
      */
     @Singleton
     @CamelInternal
     @Bean(preDestroy = "shutdownCamel")
-    MicronautCamelMain camelMain(BeanContext beanContext, Environment environment, ConversionService conversionService) {
+    MicronautCamelMain camelMain(BeanContext beanContext, Environment environment, ConversionService conversionService,
+                                 List<CamelMainInitializer> initializers) {
         // the index of Camel's service files, when Micronaut AOT computed it with micronaut-camel-aot
         DefaultCamelContext camelContext = CamelServiceIndex.find()
             .<DefaultCamelContext>map(index -> new IndexedCamelContext(index,
@@ -75,7 +79,11 @@ final class CamelContextFactory {
         if (NativePackageScanResourceResolver.inNativeImage()) {
             camelContext.getCamelContextExtension().addContextPlugin(PackageScanResourceResolver.class, new NativePackageScanResourceResolver());
         }
-        return new MicronautCamelMain(camelContext);
+        MicronautCamelMain main = new MicronautCamelMain(camelContext);
+        for (CamelMainInitializer initializer : initializers) {
+            initializer.initialize(main);
+        }
+        return main;
     }
 
     /**

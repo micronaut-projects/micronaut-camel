@@ -99,7 +99,7 @@ final class MicronautCliConnectorFactory extends DefaultCliConnectorFactory {
         try (JarFile jarFile = new JarFile(jar)) {
             Manifest manifest = jarFile.getManifest();
             return manifest != null ? manifest.getMainAttributes().getValue("Main-Class") : null;
-        } catch (IOException e) {
+        } catch (IOException _) {
             return null;
         }
     }

@@ -48,7 +48,7 @@ public final class ObjectStorageEndpointConfigurer extends PropertyConfigurerSup
     @Override
     public boolean configure(CamelContext camelContext, Object obj, String name, Object value, boolean ignoreCase) {
         ObjectStorageEndpoint target = (ObjectStorageEndpoint) obj;
-        switch (name.toLowerCase(Locale.ROOT)) {
+        switch (key(name, ignoreCase)) {
             case "key" -> target.setKey(property(camelContext, String.class, value));
             case "lazystartproducer" -> target.setLazyStartProducer(property(camelContext, boolean.class, value));
             case "operation" -> target.setOperation(property(camelContext, String.class, value));
@@ -68,8 +68,9 @@ public final class ObjectStorageEndpointConfigurer extends PropertyConfigurerSup
 
     @Override
     public @Nullable Class<?> getOptionType(String name, boolean ignoreCase) {
+        String key = key(name, ignoreCase);
         return OPTIONS.entrySet().stream()
-            .filter(option -> option.getKey().equalsIgnoreCase(name))
+            .filter(option -> key(option.getKey(), true).equals(key))
             .map(option -> (Class<?>) option.getValue())
             .findFirst()
             .orElse(null);
@@ -78,13 +79,34 @@ public final class ObjectStorageEndpointConfigurer extends PropertyConfigurerSup
     @Override
     public @Nullable Object getOptionValue(Object obj, String name, boolean ignoreCase) {
         ObjectStorageEndpoint target = (ObjectStorageEndpoint) obj;
-        return switch (name.toLowerCase(Locale.ROOT)) {
+        return switch (key(name, ignoreCase)) {
             case "key" -> target.getKey();
             case "lazystartproducer" -> target.isLazyStartProducer();
             case "operation" -> target.getOperation().name().toLowerCase(Locale.ROOT);
-            case "operations" -> target.getOperations();
+            case "operations" -> target.operationsOption();
             case "streaming" -> target.isStreaming();
             default -> null;
         };
+    }
+
+    /**
+     * @return The key of an option name: any case of the name when the case is ignored, otherwise only the exact name
+     * of an option, in camel case or as {@link #getAllOptions(Object)} lists it; another name has none
+     */
+    private static String key(String name, boolean ignoreCase) {
+        String key = name.toLowerCase(Locale.ROOT);
+        if (ignoreCase) {
+            return key;
+        }
+        for (String option : OPTIONS.keySet()) {
+            if (option.equals(name) || decapitalize(option).equals(name)) {
+                return key;
+            }
+        }
+        return "";
+    }
+
+    private static String decapitalize(String name) {
+        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
     }
 }

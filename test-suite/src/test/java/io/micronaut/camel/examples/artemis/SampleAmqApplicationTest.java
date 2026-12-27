@@ -24,13 +24,14 @@ import org.apache.camel.builder.NotifyBuilder;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.activemq.ArtemisContainer;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -53,6 +54,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SampleAmqApplicationTest implements TestPropertyProvider {
 
+    // deleted after the context has stopped
+    @TempDir
+    static Path directory;
+
     private final ArtemisContainer artemis = new ArtemisContainer("apache/activemq-artemis:latest");
 
     @Inject
@@ -65,7 +70,7 @@ class SampleAmqApplicationTest implements TestPropertyProvider {
     public Map<String, String> getProperties() {
         artemis.start();
         return Map.of(
-            "input", copyData().toString(),
+            "input", directory.resolve("input").toString(),
             "micronaut.jms.activemq.artemis.connection-string", artemis.getBrokerUrl(),
             "micronaut.jms.activemq.artemis.username", artemis.getUser(),
             "micronaut.jms.activemq.artemis.password", artemis.getPassword()
@@ -81,21 +86,23 @@ class SampleAmqApplicationTest implements TestPropertyProvider {
     }
 
     @Test
-    void shouldProduceMessages() {
+    void shouldProduceMessages() throws IOException {
         NotifyBuilder notify = new NotifyBuilder(camelContext).from("jms:*").whenDone(1)
             .and().whenAnyDoneMatches(body().convertToString().contains("The APACHE Camel riders!"))
             .create();
+        // once the notifier is registered, so that it sees the message
+        sendData();
 
         assertTrue(notify.matches(30, TimeUnit.SECONDS));
     }
 
-    private static Path copyData() {
+    private void sendData() throws IOException {
+        Path data = directory.resolve("readme.adoc");
         try (InputStream readme = SampleAmqApplicationTest.class.getResourceAsStream("/examples/artemis/data/readme.adoc")) {
-            Path input = Files.createTempDirectory("camel-artemis-example");
-            Files.copy(readme, input.resolve("readme.adoc"));
-            return input;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            Files.copy(readme, data);
         }
+        // the route polls the directory, so the file appears there complete
+        Path input = Files.createDirectories(directory.resolve("input"));
+        Files.move(data, input.resolve("readme.adoc"), StandardCopyOption.ATOMIC_MOVE);
     }
 }
