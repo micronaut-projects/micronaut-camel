@@ -216,7 +216,10 @@ final class ExecutorServiceView extends AbstractExecutorService {
             // each task runs in the context of its submitter: an executor that propagates the context would keep that of
             // the first task, and what it binds to the thread, for the tasks that the worker runs after it
             PropagatedContext.empty().propagate(() -> executor.execute(worker));
-            handedOver(worker);
+            if (!executor.isShutdown()) {
+                handedOver(worker);
+                return;
+            }
         } catch (RuntimeException | Error e) {
             if (abandon(worker)) {
                 startFailed(worker, e);
@@ -225,6 +228,11 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 throw e;
             }
             // otherwise shutdownNow has returned the task
+            return;
+        }
+        // the caller-runs policy of the JDK discards a task once its executor is shut down, without an exception
+        if (abandon(worker)) {
+            startFailed(worker, new RejectedExecutionException("it is shut down"));
         }
     }
 
@@ -335,10 +343,14 @@ final class ExecutorServiceView extends AbstractExecutorService {
             }
             run(next);
             finished(thread);
-            next = nextOrRelease();
-            if (inCaller && next != null) {
-                continueOnOwnThread(new Worker(next));
+            if (inCaller) {
                 next = null;
+                Worker worker = nextWorkerOrRelease();
+                if (worker != null) {
+                    continueOnOwnThread(worker);
+                }
+            } else {
+                next = nextOrRelease();
             }
         }
         if (interrupted) {
@@ -347,26 +359,45 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     /**
-     * Hands the slot of a worker that ran in the thread of a submitter, with the next waiting task, to a new worker. A thread
-     * of the pool hands it over, so that an executor that runs tasks in its caller, again, does not run it in the thread of
-     * a submitter. The pool has accepted the tasks, so that thread runs them itself if the executor rejects the worker.
+     * Takes the next waiting task for a new worker, which gets the slot of the current one, or else releases the slot.
      */
-    private void continueOnOwnThread(Worker worker) {
+    private @Nullable Worker nextWorkerOrRelease() {
         lock.lock();
         try {
+            Waiting next = nextOrRelease();
+            if (next == null) {
+                return null;
+            }
+            // with the lock that took the task: from now on, shutdownNow returns it and releases the slot
+            Worker worker = new Worker(next);
             // this thread is not the one that submitted the task
             worker.submitter = null;
-            // the slot stays taken, and counted as accepted: shutdownNow releases it, and returns the task
+            // the slot stays counted as accepted
             worker.accepted = true;
             unstarted.add(worker);
+            return worker;
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * Hands the worker that goes on for one that ran in the thread of a submitter to the Micronaut executor. A thread of the
+     * pool does, so that an executor that runs tasks in its caller, again, does not run it in the thread of a submitter. The
+     * pool has accepted the tasks, so that thread runs them itself if the executor does not.
+     */
+    private void continueOnOwnThread(Worker worker) {
         Thread.ofVirtual().name("camel-" + executorName).inheritInheritableThreadLocals(false).start(() -> {
+            boolean handedOver = false;
             try {
                 executor.execute(worker);
+                // an executor that is shut down may have discarded the worker without an exception
+                handedOver = !executor.isShutdown();
             } catch (Throwable e) {
-                // unless the executor has already run it
+                LOG.debug("The Micronaut executor '{}' does not run the waiting tasks of its Camel thread pool", executorName, e);
+            }
+            if (!handedOver) {
+                // unless the executor has started it, which it does only once
                 worker.run();
             }
         });

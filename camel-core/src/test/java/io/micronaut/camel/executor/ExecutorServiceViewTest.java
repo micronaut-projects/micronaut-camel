@@ -41,6 +41,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -726,6 +728,54 @@ class ExecutorServiceViewTest {
             assertFalse(threads.contains(caller));
             caller.join(10_000);
         }
+    }
+
+    @Test
+    void theWaitingTasksRunWhenTheExecutorDiscardsTheirWorker() throws Exception {
+        // the policy runs a task in its caller, and discards it once the executor is shut down
+        var saturated = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<>(), new ThreadPoolExecutor.CallerRunsPolicy());
+        var release = new CountDownLatch(1);
+        try {
+            saturated.execute(() -> await(release));
+            var view = new ExecutorServiceView("test", saturated, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+            var started = new CountDownLatch(1);
+            var end = new CountDownLatch(1);
+            Thread.ofPlatform().start(() -> view.execute(() -> {
+                started.countDown();
+                await(end);
+            }));
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            Future<Integer> first = view.submit(() -> 1);
+            Future<Integer> second = view.submit(() -> 2);
+            saturated.shutdown();
+            end.countDown();
+
+            assertEquals(1, first.get(5, TimeUnit.SECONDS));
+            assertEquals(2, second.get(5, TimeUnit.SECONDS));
+            view.shutdown();
+            assertTrue(view.awaitTermination(5, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            saturated.shutdownNow();
+        }
+    }
+
+    @Test
+    void appliesTheRejectedPolicyWhenTheExecutorDiscardsTheTask() throws Exception {
+        var closed = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<>(), new ThreadPoolExecutor.CallerRunsPolicy());
+        closed.shutdown();
+
+        var abort = new ExecutorServiceView("test", closed, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        assertThrows(RejectedExecutionException.class, () -> abort.execute(() -> { }));
+        abort.shutdown();
+        assertTrue(abort.awaitTermination(1, TimeUnit.SECONDS));
+
+        var callerRuns = new ExecutorServiceView("test", closed, 1, 1, 10, ThreadPoolRejectedPolicy.CallerRuns);
+        var caller = new Thread[1];
+        callerRuns.execute(() -> caller[0] = Thread.currentThread());
+        assertEquals(Thread.currentThread(), caller[0]);
+        callerRuns.shutdown();
+        assertTrue(callerRuns.awaitTermination(1, TimeUnit.SECONDS));
     }
 
     @Test
