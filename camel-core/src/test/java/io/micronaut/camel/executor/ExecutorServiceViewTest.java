@@ -40,6 +40,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -48,6 +49,7 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -470,65 +472,6 @@ class ExecutorServiceViewTest {
     }
 
     @Test
-    void thePoolTerminatesOnlyOnceTheCallerHasRunTheTasksThatTheExecutorRejects() throws Exception {
-        var handedOver = new CountDownLatch(1);
-        var queued = new CountDownLatch(1);
-        var rejecting = new DelegatingExecutor(executor) {
-            @Override
-            public void execute(Runnable command) {
-                handedOver.countDown();
-                ExecutorServiceViewTest.await(queued);
-                throw new RejectedExecutionException("full");
-            }
-        };
-        var view = new ExecutorServiceView("test", rejecting, 1, 1, 10, ThreadPoolRejectedPolicy.CallerRuns);
-        var running = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var ran = new AtomicInteger();
-        Future<?> caller = executor.submit(() -> view.execute(ran::incrementAndGet));
-        assertTrue(handedOver.await(10, TimeUnit.SECONDS));
-        view.execute(() -> {
-            running.countDown();
-            await(release);
-            ran.incrementAndGet();
-        });
-        view.execute(ran::incrementAndGet);
-        queued.countDown();
-        assertTrue(running.await(10, TimeUnit.SECONDS));
-        view.shutdown();
-
-        assertFalse(view.awaitTermination(50, TimeUnit.MILLISECONDS), "a task is running, and another waits");
-        release.countDown();
-        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
-        caller.get(10, TimeUnit.SECONDS);
-        assertEquals(3, ran.get());
-    }
-
-    @Test
-    void cancelsTheWaitingTasksWhenTheExecutorRejectsTheOnlyWorker() throws Exception {
-        var handedOver = new CountDownLatch(1);
-        var queued = new CountDownLatch(1);
-        var rejecting = new DelegatingExecutor(executor) {
-            @Override
-            public void execute(Runnable command) {
-                handedOver.countDown();
-                ExecutorServiceViewTest.await(queued);
-                throw new RejectedExecutionException("full");
-            }
-        };
-        var view = new ExecutorServiceView("test", rejecting, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
-        Future<?> caller = executor.submit(() -> view.execute(() -> { }));
-        assertTrue(handedOver.await(10, TimeUnit.SECONDS));
-        Future<?> waiting = view.submit(() -> { });
-        queued.countDown();
-
-        assertInstanceOf(RejectedExecutionException.class, assertThrows(ExecutionException.class, () -> caller.get(10, TimeUnit.SECONDS)).getCause());
-        assertThrows(CancellationException.class, () -> waiting.get(10, TimeUnit.SECONDS));
-        view.shutdown();
-        assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
-    }
-
-    @Test
     void shutdownNowInterruptsATaskThatRanAnotherOneInItsThread() throws Exception {
         var inline = new DelegatingExecutor(executor) {
             @Override
@@ -587,35 +530,68 @@ class ExecutorServiceViewTest {
     }
 
     @Test
-    void doesNotAcceptATaskWhileItCancelsThoseOfAWorkerThatDidNotStart() throws Exception {
-        var handedOver = new CountDownLatch(1);
-        var queued = new CountDownLatch(1);
-        var rejections = new AtomicInteger(1);
-        var rejecting = new DelegatingExecutor(executor) {
-            @Override
-            public void execute(Runnable command) {
-                if (rejections.getAndDecrement() > 0) {
-                    handedOver.countDown();
-                    ExecutorServiceViewTest.await(queued);
-                    throw new RejectedExecutionException("full");
-                }
-                executor.execute(command);
-            }
-        };
-        var view = new ExecutorServiceView("test", rejecting, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
-        Future<?> caller = executor.submit(() -> view.execute(() -> { }));
-        assertTrue(handedOver.await(10, TimeUnit.SECONDS));
-        var submittedWhileCancelling = new CompletableFuture<Future<Integer>>();
-        view.execute(new FutureTask<>(() -> 0) {
-            @Override
-            protected void done() {
-                submittedWhileCancelling.complete(view.submit(() -> 1));
-            }
-        });
-        queued.countDown();
+    void aTaskIsNotAcceptedWhileTheExecutorMayRejectTheOnlyWorker() throws Exception {
+        var handover = new Handover(executor, Integer.MAX_VALUE);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var ran = new AtomicInteger();
+        Future<?> first = executor.submit(() -> view.execute(ran::incrementAndGet));
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        // not a Future: nothing but the exception of execute tells that it does not run
+        Future<?> second = executor.submit(() -> view.execute(ran::incrementAndGet));
+        assertThrows(TimeoutException.class, () -> second.get(50, TimeUnit.MILLISECONDS));
+        handover.end.countDown();
 
-        assertThrows(ExecutionException.class, () -> caller.get(10, TimeUnit.SECONDS));
-        assertEquals(1, submittedWhileCancelling.get(10, TimeUnit.SECONDS).get(10, TimeUnit.SECONDS), "a new worker runs it");
+        for (Future<?> submitted : List.of(first, second)) {
+            var failure = assertThrows(ExecutionException.class, () -> submitted.get(10, TimeUnit.SECONDS));
+            assertInstanceOf(RejectedExecutionException.class, failure.getCause());
+        }
+        assertEquals(0, ran.get());
+        view.shutdown();
+        assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aTaskStartsAWorkerWhenTheExecutorRejectsTheOneItWouldWaitFor() throws Exception {
+        var handover = new Handover(executor, 1);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.CallerRuns);
+        var firstThread = new CompletableFuture<Thread>();
+        var secondThread = new CompletableFuture<Thread>();
+        Future<Thread> first = executor.submit(() -> {
+            view.execute(() -> firstThread.complete(Thread.currentThread()));
+            return Thread.currentThread();
+        });
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        Future<Thread> second = executor.submit(() -> {
+            view.execute(() -> secondThread.complete(Thread.currentThread()));
+            return Thread.currentThread();
+        });
+        assertThrows(TimeoutException.class, () -> second.get(50, TimeUnit.MILLISECONDS));
+        handover.end.countDown();
+
+        assertEquals(first.get(10, TimeUnit.SECONDS), firstThread.get(10, TimeUnit.SECONDS), "the caller runs the rejected task");
+        assertNotEquals(second.get(10, TimeUnit.SECONDS), secondThread.get(10, TimeUnit.SECONDS), "a new worker runs the other one");
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void shutdownNowRejectsATaskThatWaitsForTheHandoverOfAWorker() throws Exception {
+        var handover = new Handover(executor, 0);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var ran = new AtomicInteger();
+        Runnable task = ran::incrementAndGet;
+        Future<?> first = executor.submit(() -> view.execute(task));
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        Future<?> second = executor.submit(() -> view.execute(ran::incrementAndGet));
+        assertThrows(TimeoutException.class, () -> second.get(50, TimeUnit.MILLISECONDS));
+
+        assertEquals(List.of(task), view.shutdownNow());
+
+        assertThrows(ExecutionException.class, () -> second.get(10, TimeUnit.SECONDS));
+        assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+        handover.end.countDown();
+        first.get(10, TimeUnit.SECONDS);
+        assertEquals(0, ran.get());
     }
 
     @Test
@@ -756,6 +732,32 @@ class ExecutorServiceViewTest {
         @Override
         public void restoreThreadContext(String previous) {
             // nothing is bound
+        }
+    }
+
+    /**
+     * An executor whose first hand-over waits for the test, and which rejects the first ones.
+     */
+    private static final class Handover extends DelegatingExecutor {
+        final CountDownLatch started = new CountDownLatch(1);
+        final CountDownLatch end = new CountDownLatch(1);
+        private final ExecutorService executor;
+        private final AtomicInteger rejections;
+
+        Handover(ExecutorService executor, int rejections) {
+            super(executor);
+            this.executor = executor;
+            this.rejections = new AtomicInteger(rejections);
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            started.countDown();
+            ExecutorServiceViewTest.await(end);
+            if (rejections.getAndDecrement() > 0) {
+                throw new RejectedExecutionException("full");
+            }
+            executor.execute(command);
         }
     }
 
