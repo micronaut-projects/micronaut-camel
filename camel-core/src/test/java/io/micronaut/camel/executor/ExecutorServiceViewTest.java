@@ -23,6 +23,7 @@ import org.apache.camel.util.concurrent.ThreadPoolRejectedPolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +37,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -524,6 +526,96 @@ class ExecutorServiceViewTest {
         assertThrows(CancellationException.class, () -> waiting.get(10, TimeUnit.SECONDS));
         view.shutdown();
         assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void shutdownNowInterruptsATaskThatRanAnotherOneInItsThread() throws Exception {
+        var inline = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                command.run();
+            }
+        };
+        var view = new ExecutorServiceView("test", inline, 2, 2, 10, ThreadPoolRejectedPolicy.Abort);
+        var nestedDone = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        executor.execute(() -> view.execute(() -> {
+            view.execute(() -> { });
+            nestedDone.countDown();
+            try {
+                Thread.sleep(10_000);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+        }));
+        assertTrue(nestedDone.await(10, TimeUnit.SECONDS));
+
+        view.shutdownNow();
+
+        assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aTaskIsNotKeptWhileTheWorkerRunsTheNextOnes() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var first = new CountDownLatch(1);
+        var second = new CountDownLatch(1);
+        var secondStarted = new CountDownLatch(1);
+        var reference = executeLargeTask(view, first);
+        view.execute(() -> {
+            secondStarted.countDown();
+            await(second);
+        });
+        first.countDown();
+        assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
+
+        waitUntil(() -> {
+            System.gc();
+            return reference.get() == null;
+        });
+        second.countDown();
+    }
+
+    private static WeakReference<Object> executeLargeTask(ExecutorServiceView view, CountDownLatch release) {
+        Object state = new Object();
+        view.execute(() -> {
+            await(release);
+            state.hashCode();
+        });
+        return new WeakReference<>(state);
+    }
+
+    @Test
+    void doesNotAcceptATaskWhileItCancelsThoseOfAWorkerThatDidNotStart() throws Exception {
+        var handedOver = new CountDownLatch(1);
+        var queued = new CountDownLatch(1);
+        var rejections = new AtomicInteger(1);
+        var rejecting = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                if (rejections.getAndDecrement() > 0) {
+                    handedOver.countDown();
+                    ExecutorServiceViewTest.await(queued);
+                    throw new RejectedExecutionException("full");
+                }
+                executor.execute(command);
+            }
+        };
+        var view = new ExecutorServiceView("test", rejecting, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        Future<?> caller = executor.submit(() -> view.execute(() -> { }));
+        assertTrue(handedOver.await(10, TimeUnit.SECONDS));
+        var submittedWhileCancelling = new CompletableFuture<Future<Integer>>();
+        view.execute(new FutureTask<>(() -> 0) {
+            @Override
+            protected void done() {
+                submittedWhileCancelling.complete(view.submit(() -> 1));
+            }
+        });
+        queued.countDown();
+
+        assertThrows(ExecutionException.class, () -> caller.get(10, TimeUnit.SECONDS));
+        assertEquals(1, submittedWhileCancelling.get(10, TimeUnit.SECONDS).get(10, TimeUnit.SECONDS), "a new worker runs it");
     }
 
     @Test

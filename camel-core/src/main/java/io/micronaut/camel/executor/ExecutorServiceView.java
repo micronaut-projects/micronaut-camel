@@ -24,9 +24,10 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
@@ -72,7 +73,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private final Condition idle = lock.newCondition();
     private final Condition room = lock.newCondition();
     private final ArrayDeque<Waiting> queue = new ArrayDeque<>();
-    private final Set<Thread> threads = new HashSet<>();
+    // the threads that run tasks, with the number of workers in each: a task can run another one in its thread
+    private final Map<Thread, Integer> threads = new HashMap<>();
     // the workers handed to the Micronaut executor that it has not started yet, in order
     private final Set<Worker> unstarted = new LinkedHashSet<>();
     private int running;
@@ -158,8 +160,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
             // the first task, and what it binds to the thread, for the tasks that the worker runs after it
             PropagatedContext.empty().propagate(() -> executor.execute(worker));
         } catch (RuntimeException | Error e) {
-            if (removeUnstarted(worker)) {
-                startFailed(worker.first, e);
+            if (claim(worker)) {
+                startFailed(worker, e);
             } else if (worker.started || e instanceof Error) {
                 // the executor ran the worker in this thread, which has released its slot
                 throw e;
@@ -171,19 +173,14 @@ final class ExecutorServiceView extends AbstractExecutorService {
     /**
      * Handles a worker that the Micronaut executor did not start, whatever it throws: a RuntimeException as it no longer
      * accepts tasks, for example as it shuts down, or an Error such as an OutOfMemoryError when it cannot start a thread.
-     * The worker keeps its slot until the tasks that wait for it, if it is the last one, are handled: the pool does not
-     * terminate before.
      */
-    private void startFailed(Waiting first, Throwable cause) {
+    private void startFailed(Worker worker, Throwable cause) {
         RuntimeException rejection = cause instanceof RuntimeException e ? e : null;
         if (rejectedPolicy == ThreadPoolRejectedPolicy.CallerRuns) {
-            work(rejection != null ? first : null, true);
+            // the caller takes the slot, so the pool terminates only once the tasks that wait for it are done
+            work(rejection != null ? worker.takeFirst() : nextOrRelease(true), true);
         } else {
-            Waiting waiting = nextOrRelease(true);
-            while (waiting != null) {
-                abandon(waiting.task());
-                waiting = nextOrRelease(true);
-            }
+            releaseAndTakeStranded().forEach(waiting -> abandon(waiting.task()));
             if (rejection != null) {
                 throw rejected(rejection);
             }
@@ -193,7 +190,31 @@ final class ExecutorServiceView extends AbstractExecutorService {
         }
     }
 
-    private boolean removeUnstarted(Worker worker) {
+    /**
+     * Releases the slot of a worker that did not start, and takes the waiting tasks if no other worker is left to run them,
+     * with the same lock: no task is added to the queue once they are taken.
+     */
+    private List<Waiting> releaseAndTakeStranded() {
+        lock.lock();
+        try {
+            running--;
+            List<Waiting> stranded = List.of();
+            if (running == 0) {
+                stranded = new ArrayList<>(queue);
+                queue.clear();
+                idle.signalAll();
+            }
+            room.signalAll();
+            return stranded;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * @return Whether the worker is still to run its task, which shutdownNow no longer returns
+     */
+    private boolean claim(Worker worker) {
         lock.lock();
         try {
             return unstarted.remove(worker);
@@ -223,18 +244,17 @@ final class ExecutorServiceView extends AbstractExecutorService {
     /**
      * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does.
      *
-     * @param first    The first task, or {@code null} to run the waiting tasks only
+     * @param next     The first task, if any, which is not kept while the others run
      * @param inCaller Whether the thread is the one that submitted the task: it runs the waiting tasks only if the pool
      *                 has no other worker, and keeps its interrupt status, which is not the pool's
      */
-    private void work(@Nullable Waiting first, boolean inCaller) {
+    private void work(@Nullable Waiting next, boolean inCaller) {
         Thread thread = Thread.currentThread();
         boolean interrupted = inCaller && Thread.interrupted();
-        Waiting next = first != null ? first : nextOrRelease(inCaller);
         while (next != null) {
             lock.lock();
             try {
-                threads.add(thread);
+                threads.merge(thread, 1, Integer::sum);
                 if (stopped) {
                     // as a JDK thread pool, which interrupts the tasks it runs once stopped
                     thread.interrupt();
@@ -243,10 +263,27 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 lock.unlock();
             }
             run(next);
+            finished(thread);
             next = nextOrRelease(inCaller);
         }
         if (interrupted) {
             thread.interrupt();
+        }
+    }
+
+    private void finished(Thread thread) {
+        lock.lock();
+        try {
+            // the thread belongs to the Micronaut executor: the next task runs, and the thread goes back, without the
+            // interrupt status that the task (such as a cancelled Future) or shutdownNow left
+            Thread.interrupted();
+            Integer workers = threads.computeIfPresent(thread, (key, count) -> count > 1 ? count - 1 : null);
+            if (workers != null && stopped) {
+                // the task that ran this one in its thread is to stop too
+                thread.interrupt();
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -276,11 +313,6 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private @Nullable Waiting nextOrRelease(boolean onlyIfLast) {
         lock.lock();
         try {
-            if (threads.remove(Thread.currentThread())) {
-                // the thread belongs to the Micronaut executor: the next task runs, and the thread goes back, without the
-                // interrupt status that the task (such as a cancelled Future) or shutdownNow left
-                Thread.interrupted();
-            }
             // the worker keeps its slot for the next waiting task, so the tasks of a pool of one run in order
             Waiting next = onlyIfLast && running > 1 ? null : queue.poll();
             if (next == null) {
@@ -319,12 +351,12 @@ final class ExecutorServiceView extends AbstractExecutorService {
             stopped = true;
             List<Runnable> waiting = new ArrayList<>(unstarted.size() + queue.size());
             // the Micronaut executor still has these workers, which do nothing once it starts them
-            unstarted.forEach(worker -> waiting.add(worker.first.task()));
+            unstarted.forEach(worker -> waiting.add(worker.takeFirst().task()));
             running -= unstarted.size();
             unstarted.clear();
             queue.forEach(w -> waiting.add(w.task()));
             queue.clear();
-            threads.forEach(Thread::interrupt);
+            threads.keySet().forEach(Thread::interrupt);
             room.signalAll();
             if (running == 0) {
                 idle.signalAll();
@@ -383,20 +415,31 @@ final class ExecutorServiceView extends AbstractExecutorService {
      */
     private final class Worker implements Runnable {
 
-        private final Waiting first;
-        private final Thread submitter = Thread.currentThread();
+        private @Nullable Waiting first;
+        private @Nullable Thread submitter = Thread.currentThread();
         private volatile boolean started;
 
         Worker(Waiting first) {
             this.first = first;
         }
 
+        /**
+         * @return The first task, which the worker does not keep while it runs others
+         */
+        Waiting takeFirst() {
+            Waiting task = Objects.requireNonNull(first);
+            first = null;
+            submitter = null;
+            return task;
+        }
+
         @Override
         public void run() {
-            if (removeUnstarted(this)) {
+            if (claim(this)) {
                 started = true;
                 // an executor may run the worker in the thread that submits the task
-                work(first, Thread.currentThread() == submitter);
+                boolean inCaller = Thread.currentThread() == submitter;
+                work(takeFirst(), inCaller);
             }
             // otherwise shutdownNow has returned the task
         }
