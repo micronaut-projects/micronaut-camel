@@ -19,7 +19,9 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
+import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.main.BaseMainSupport;
 import org.apache.camel.main.MainListenerSupport;
@@ -129,6 +131,40 @@ class TestIsolationTest {
         }
     }
 
+    @Test
+    void theEndpointsOfATestWithoutABeanDefinitionAreMocked() throws Exception {
+        try (ApplicationContext context = run(MockingTest.class, "orders")) {
+            assertEquals("shipped book", orderReceivedByTheMock(context));
+        }
+    }
+
+    @Test
+    void theEndpointsOfATestWithoutABeanDefinitionAreSkipped() throws Exception {
+        try (ApplicationContext context = run(SkippingTest.class, "orders")) {
+            assertEquals("book", orderReceivedByTheMock(context));
+        }
+    }
+
+    @Test
+    void theRoutesThatATestWithoutABeanDefinitionExcludesFromStartupAreNotStarted() {
+        try (ApplicationContext context = run(NotStartingTest.class, "orders")) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+            assertTrue(camelContext.getRouteController().getRouteStatus("orders").isStarted());
+            assertFalse(camelContext.getRouteController().getRouteStatus("audit").isStarted());
+        }
+    }
+
+    private static String orderReceivedByTheMock(ApplicationContext context) throws Exception {
+        CamelContext camelContext = context.getBean(CamelContext.class);
+        MockEndpoint warehouse = camelContext.getEndpoint("mock:direct:warehouse", MockEndpoint.class);
+        warehouse.expectedBodiesReceived("book");
+        try (ProducerTemplate producer = camelContext.createProducerTemplate()) {
+            String reply = producer.requestBody("direct:order", "book", String.class);
+            warehouse.assertIsSatisfied();
+            return reply;
+        }
+    }
+
     private static void assertShutdownTimeout(ApplicationContext context, long timeout, TimeUnit unit) {
         CamelContext camelContext = context.getBean(CamelContext.class);
         assertEquals(timeout, camelContext.getShutdownStrategy().getTimeout());
@@ -157,6 +193,18 @@ class TestIsolationTest {
 
     @ShutdownTimeout(value = 500, timeUnit = TimeUnit.MILLISECONDS)
     static final class TimedTest {
+    }
+
+    @MockEndpoints
+    static final class MockingTest {
+    }
+
+    @MockEndpointsAndSkip("direct:warehouse")
+    static final class SkippingTest {
+    }
+
+    @AutoStartupExclude("audit")
+    static final class NotStartingTest {
     }
 
     static final class PlainTest {

@@ -91,25 +91,26 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
         String packageName = element.getPackageName();
         String[] include = config.stringValues("include");
         Predicate<String> excluded = matching(config.stringValues("exclude"));
+        Set<String> artifacts = Set.of(config.stringValues("artifacts"));
         CamelCatalogIndex index = CamelCatalogIndex.get();
         Function<CamelKind, Collection<String>> selected = kind -> names(index, kind, include, excluded);
 
         Generated generated = new Generated(element);
-        addExtensions(generated, context, index, kinds(element, config, "requirements"), selected,
+        addExtensions(generated, context, index, kinds(element, config, "requirements"), selected, artifacts,
             (kind, model) -> RequirementGenerator.requirement(packageName, kind, model));
-        addExtensions(generated, context, index, kinds(element, config, "configurations"), selected,
+        addExtensions(generated, context, index, kinds(element, config, "configurations"), selected, artifacts,
             (kind, model) -> ConfigurationGenerator.extensionConfiguration(packageName, kind, model, context));
         addMainGroups(generated, index, packageName, config.stringValues("main"));
         generated.write(generator, context);
     }
 
     private static void addExtensions(Generated generated, VisitorContext context, CamelCatalogIndex index, Set<CamelKind> kinds,
-                                      Function<CamelKind, Collection<String>> selected,
+                                      Function<CamelKind, Collection<String>> selected, Set<String> artifacts,
                                       BiFunction<CamelKind, ArtifactModel<?>, ObjectDef> generate) {
         for (CamelKind kind : kinds) {
             for (String name : selected.apply(kind)) {
                 ArtifactModel<?> model = model(generated.element, context, index, kind, name);
-                if (model != null) {
+                if (model != null && fromArtifacts(model, artifacts)) {
                     generated.add(generate.apply(kind, model), kind.description() + " " + name);
                 }
             }
@@ -172,6 +173,10 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
             return null;
         }
         return model;
+    }
+
+    private static boolean fromArtifacts(ArtifactModel<?> model, Set<String> artifacts) {
+        return artifacts.isEmpty() || artifacts.contains(model.getArtifactId());
     }
 
     /**

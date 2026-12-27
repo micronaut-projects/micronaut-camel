@@ -6,6 +6,8 @@ routes:
   title: Routes
 configuration:
   title: Configuration
+modules:
+  title: Camel Modules
 beans:
   title: Beans and the Camel Registry
 annotations:
@@ -14,6 +16,8 @@ http:
   title: HTTP and REST
 messaging:
   title: Messaging
+transactions:
+  title: Transactions and Databases
 integrations:
   title: Micronaut Integrations
 operations:

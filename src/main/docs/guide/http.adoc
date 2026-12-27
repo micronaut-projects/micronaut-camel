@@ -1,6 +1,6 @@
-The `micronaut-camel-http` module serves Camel's https://camel.apache.org/components/next/platform-http-component.html[platform-http] component with the Micronaut HTTP server. Camel routes that consume from `platform-http:` endpoints, and the services of the https://camel.apache.org/manual/rest-dsl.html[REST DSL], are served on the port of the application, next to its controllers.
+The `micronaut-camel-platform-http` module serves Camel's https://camel.apache.org/components/next/platform-http-component.html[platform-http] component with the Micronaut HTTP server. Camel routes that consume from `platform-http:` endpoints, and the services of the https://camel.apache.org/manual/rest-dsl.html[REST DSL], are served on the port of the application, next to its controllers.
 
-dependency:io.micronaut.camel:micronaut-camel-http[]
+dependency:io.micronaut.camel:micronaut-camel-platform-http[]
 
 The application also needs a Micronaut HTTP server, such as the default Netty server:
 
@@ -12,7 +12,7 @@ The routes are served by any Micronaut HTTP server, including the servlet contai
 
 A route consumes the requests to a path with a `platform-http:` endpoint:
 
-snippet::io.micronaut.camel.docs.http.HelloRoutes[tags="routes", indent=0, title="A platform-http route"]
+snippet::io.micronaut.camel.docs.http.HelloRoutes[tags="routes", indent=0, title="A platform-http route", languages="java,kotlin,groovy"]
 
 <1> The route serves `GET` requests to `/hello/{name}`. Without `httpMethodRestrict`, it serves every method.
 <2> The `{name}` path parameter is a message header.
@@ -41,15 +41,15 @@ One trailing slash of the request path is ignored, as the `intercept-url-map` ru
 
 === REST services
 
-The REST DSL uses the `platform-http` component when it is the only REST component of the application. Add `camel-rest`, and a JSON data format such as `camel-jackson` or `camel-jackson3` to bind JSON bodies to objects:
+The REST DSL uses the `platform-http` component when it is the only REST component of the application. Add `micronaut-camel-rest`, and a JSON data format such as `micronaut-camel-jackson` (or `camel-jackson3`, which has no module as the Camel catalog lists its data format under `camel-jackson`), to bind JSON bodies to objects:
 
-dependency:org.apache.camel:camel-rest[]
+dependency:io.micronaut.camel:micronaut-camel-rest[]
 
-dependency:org.apache.camel:camel-jackson[]
+dependency:io.micronaut.camel:micronaut-camel-jackson[]
 
-snippet::io.micronaut.camel.docs.http.Book[tags="book", indent=0, title="A type exchanged as JSON"]
+snippet::io.micronaut.camel.docs.http.Book[tags="book", indent=0, title="A type exchanged as JSON", languages="java,kotlin,groovy"]
 
-snippet::io.micronaut.camel.docs.http.BookRoutes[tags="routes", indent=0, title="REST services"]
+snippet::io.micronaut.camel.docs.http.BookRoutes[tags="routes", indent=0, title="REST services", languages="java,kotlin,groovy"]
 
 <1> Bodies are bound to and from JSON.
 <2> A `POST` to `/books` receives a `Book`.
@@ -64,7 +64,7 @@ Camel routes and Micronaut routes share the server. A request goes to a Camel ro
 
 The requests to Camel routes go through the Micronaut server filters, so filters, such as those of Micronaut Security, apply to Camel routes as they apply to controllers:
 
-snippet::io.micronaut.camel.docs.http.ApiKeyFilter[tags="filter", indent=0, title="A filter in front of REST services"]
+snippet::io.micronaut.camel.docs.http.ApiKeyFilter[tags="filter", indent=0, title="A filter in front of REST services", languages="java,kotlin,groovy"]
 
 <1> The filter applies to the paths of the REST services.
 <2> A request without the API key is rejected before it reaches Camel.

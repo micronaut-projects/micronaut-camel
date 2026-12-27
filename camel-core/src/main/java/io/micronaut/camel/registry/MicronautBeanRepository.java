@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 /**
@@ -47,7 +48,8 @@ import java.util.stream.Stream;
  * {@code MyBean}. Lookups by type that expect a single bean honour {@code @Primary}.</p>
  *
  * <p>The {@link CamelContext} and the beans that bootstrap it are never returned, so that Camel can
- * look up beans while the context is being created.</p>
+ * look up beans while the context is being created. Beans may be adapted for Camel by a
+ * {@link CamelBeanAdapter}.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -56,6 +58,7 @@ import java.util.stream.Stream;
 public final class MicronautBeanRepository implements BeanRepository {
 
     private final BeanContext beanContext;
+    private final AtomicReference<@Nullable List<CamelBeanAdapter>> adapters = new AtomicReference<>();
 
     /**
      * @param beanContext The bean context
@@ -76,11 +79,11 @@ public final class MicronautBeanRepository implements BeanRepository {
     public <T> @Nullable T lookupByNameAndType(String name, Class<T> type) {
         Optional<BeanDefinition<T>> definition = select(candidates(type, name), name);
         if (definition.isPresent()) {
-            return getBean(definition.get());
+            return getBean(definition.get(), type);
         }
         return definitionByCollisionName(name)
             .filter(d -> type.isAssignableFrom(d.getBeanType()))
-            .<T>map(this::getBean)
+            .map(d -> getBean(d, type))
             .orElse(null);
     }
 
@@ -104,15 +107,15 @@ public final class MicronautBeanRepository implements BeanRepository {
             String name = entry.getKey();
             List<BeanDefinition<T>> sameName = entry.getValue();
             if (sameName.size() == 1) {
-                beans.put(name, getBean(sameName.get(0)));
+                beans.put(name, getBean(sameName.get(0), type));
                 continue;
             }
             // as for a lookup by name, an explicit qualifier wins over a match on the class name
-            @Nullable BeanDefinition<T> owner = select(sameName, name).orElse(null);
+            Optional<BeanDefinition<T>> owner = select(sameName, name);
             Map<BeanDefinition<?>, String> collisionNames = collisionNames(name);
             for (BeanDefinition<T> definition : sameName) {
-                String unique = definition == owner ? name : collisionNames.get(definition);
-                beans.put(unique != null ? unique : name, getBean(definition));
+                boolean keepsName = owner.filter(selected -> selected == definition).isPresent();
+                beans.put(keepsName ? name : collisionNames.getOrDefault(definition, name), getBean(definition, type));
             }
         }
         return beans;
@@ -122,7 +125,7 @@ public final class MicronautBeanRepository implements BeanRepository {
     public <T> Set<T> findByType(Class<T> type) {
         Set<T> beans = new LinkedHashSet<>();
         for (BeanDefinition<T> definition : definitions(type)) {
-            beans.add(getBean(definition));
+            beans.add(getBean(definition, type));
         }
         return beans;
     }
@@ -131,7 +134,7 @@ public final class MicronautBeanRepository implements BeanRepository {
     public <T> @Nullable T findSingleByType(Class<T> type) {
         try {
             // the bean context selects among the visible bean definitions, so only the selected bean is created
-            return beanContext.findBean(type, VisibleQualifier.instance()).orElse(null);
+            return beanContext.findBean(type, VisibleQualifier.instance()).map(bean -> adapt(bean, type)).orElse(null);
         } catch (NonUniqueBeanException e) {
             return null;
         }
@@ -286,9 +289,29 @@ public final class MicronautBeanRepository implements BeanRepository {
         return beanContext.getBeanDefinitions(type, VisibleQualifier.instance());
     }
 
+    private Object getBean(BeanDefinition<?> definition) {
+        return getBean(definition, Object.class);
+    }
+
+    private <T> T getBean(BeanDefinition<?> definition, Class<T> type) {
+        return adapt(beanContext.getBean(definition), type);
+    }
+
     @SuppressWarnings("unchecked")
-    private <T> T getBean(BeanDefinition<?> definition) {
-        return beanContext.getBean((BeanDefinition<T>) definition);
+    private <T> T adapt(Object bean, Class<T> type) {
+        List<CamelBeanAdapter> beanAdapters = adapters.get();
+        if (beanAdapters == null) {
+            beanAdapters = List.copyOf(beanContext.getBeansOfType(CamelBeanAdapter.class));
+            adapters.set(beanAdapters);
+        }
+        Object result = bean;
+        for (CamelBeanAdapter adapter : beanAdapters) {
+            Object adapted = adapter.adapt(result);
+            if (type.isInstance(adapted)) {
+                result = adapted;
+            }
+        }
+        return (T) result;
     }
 
     private static boolean isVisible(BeanType<?> definition) {

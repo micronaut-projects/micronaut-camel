@@ -1,0 +1,27 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(libs.camel.jpa)
+    api(mnData.micronaut.data.tx)
+    // the integration with native Micronaut Hibernate transactions, active when they are present
+    compileOnly(mnData.micronaut.data.tx.hibernate)
+    compileOnly(mnSql.micronaut.hibernate.jpa)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(projects.micronautCamelTransaction)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testImplementation(mnData.micronaut.data.tx.hibernate)
+    testImplementation(mnSql.micronaut.hibernate.jpa)
+    testImplementation(mnSql.micronaut.jdbc.hikari)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    testRuntimeOnly(mnLogging.logback.classic)
+    testRuntimeOnly(mn.micronaut.json.core)
+    testRuntimeOnly(mnSql.h2)
+}

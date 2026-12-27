@@ -1,12 +1,8 @@
-Add the Micronaut Camel dependency to your build, together with the Camel components your routes use. The versions of the Camel artifacts come from the Micronaut Camel BOM:
+Add the <<modules, Camel modules>> of the components your routes use to your build. Each module brings `micronaut-camel-core` and the Camel component:
 
-dependency:io.micronaut.camel:micronaut-camel-core[]
+dependency:io.micronaut.camel:micronaut-camel-direct[]
 
-Micronaut Camel includes the Camel core and camel-main, but no Camel components. Add the plain `org.apache.camel` artifact of each component your routes use, with the Camel version that Micronaut Camel depends on, for example by importing the Micronaut Camel BOM, which imports the Camel BOM. The route below uses the https://camel.apache.org/components/next/direct-component.html[Direct] and https://camel.apache.org/components/next/log-component.html[Log] components:
-
-dependency:org.apache.camel:camel-direct[]
-
-dependency:org.apache.camel:camel-log[]
+dependency:io.micronaut.camel:micronaut-camel-log[]
 
 Write a route by extending `RouteBuilder` and making it a bean:
 
@@ -14,6 +10,8 @@ snippet::io.micronaut.camel.docs.quickstart.GreetingRoutes[tags="routes", indent
 
 <1> A `RouteBuilder` bean is added to Camel when the application starts. A `LambdaRouteBuilder` or, with `camel-endpointdsl`, a `LambdaEndpointRouteBuilder` bean works too.
 <2> The route consumes from the `direct:greet` endpoint, builds a greeting and logs it.
+
+NOTE: A route builder written in Python extends `RouteBuilder` like any other Java class. `from` is a Python keyword, so the `from` method of the DSL is called as `from_`.
 
 Camel starts when the application starts and stops when it stops. Without an HTTP server, Micronaut Camel keeps the application running until it is shut down. The Camel templates are beans, so a test, or any other bean, can send messages to the route:
 

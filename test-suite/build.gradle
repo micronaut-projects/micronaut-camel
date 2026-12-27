@@ -6,12 +6,21 @@ plugins {
 dependencies {
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
+    testAnnotationProcessor(mnValidation.micronaut.validation.processor)
     testImplementation(projects.micronautCamelCore)
-    testImplementation(projects.micronautCamelHttp)
+    testImplementation(projects.micronautCamelPlatformHttp)
+    testImplementation(projects.micronautCamelJpa)
     testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)
     testImplementation(projects.micronautCamelAmqp)
+    testImplementation(projects.micronautCamelTransaction)
+    testImplementation(libs.camel.amqp)
     testImplementation(libs.camel.avro)
+    testImplementation(mnData.micronaut.data.spring.jdbc)
+    testImplementation(mnData.micronaut.data.spring.jpa)
+    testImplementation(mnData.micronaut.data.tx)
+    testImplementation(mnSql.micronaut.hibernate.jpa)
+    testImplementation(mnSql.micronaut.jdbc.hikari)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.csv)
     testImplementation(libs.camel.direct)
@@ -24,6 +33,8 @@ dependencies {
     testImplementation(projects.micronautCamelJms)
     testImplementation(libs.camel.jsonpath)
     testImplementation(projects.micronautCamelKafka)
+    testImplementation(libs.camel.jpa)
+    testImplementation(libs.camel.kafka)
     testImplementation(libs.camel.log)
     testImplementation(libs.camel.openapi.java)
     testImplementation(libs.camel.openapi.validator)
@@ -37,6 +48,8 @@ dependencies {
     testImplementation(libs.camel.seda)
     testImplementation(projects.micronautCamelRabbitmq)
     testImplementation(projects.micronautCamelSpringRabbitmq)
+    testImplementation(libs.camel.spring.rabbitmq)
+    testImplementation(libs.camel.sql)
     testImplementation(libs.camel.stream)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.undertow)
@@ -56,6 +69,67 @@ dependencies {
     testImplementation(libs.testcontainers.hivemq)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.rabbitmq)
+    testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.postgresql)
+    // Micronaut ecosystem integrations
+    testImplementation(projects.micronautCamelSecurity)
+    testImplementation(projects.micronautCamelSpringRedis)
+    testImplementation(mnRedis.micronaut.redis.lettuce.core)
+    testImplementation(mnValidation.micronaut.validation)
+    testImplementation(libs.camel.bean.validator) {
+        // micronaut-validation is the validator
+        exclude(group: 'org.hibernate.validator')
+    }
+    testImplementation(projects.micronautCamelObjectStorage)
+    testImplementation(mnObjectStorage.micronaut.object.storage.local)
+    testImplementation(projects.micronautCamelHttpClient)
+    testImplementation(projects.micronautCamelMcp)
+    testImplementation(libs.camel.ai.tool)
+
+    // cloud and AI examples
+    testImplementation(libs.camel.aws2.s3)
+    testImplementation(mnAws.micronaut.aws.sdk.v2)
+    testImplementation(libs.camel.azure.storage.blob)
+    testImplementation(mnObjectStorage.micronaut.object.storage.azure)
+    testImplementation(libs.camel.hashicorp.vault)
+    testImplementation(libs.camel.jdbc)
+    testImplementation(libs.camel.langchain4j.chat)
+    testImplementation(libs.camel.langchain4j.embeddings)
+    testImplementation(libs.camel.controlbus)
+    testImplementation(libs.camel.qdrant)
+    testRuntimeOnly(mnSql.postgresql)
+    // the examples of the integration patterns and services
+    testImplementation(libs.camel.arangodb)
+    // the ArangoDB driver brings Jackson's JSON-P module, which Jackson loads, but no JSON-P implementation
+    testRuntimeOnly(mnSerde.eclipse.parsson)
+    testImplementation(libs.camel.docling)
+    testImplementation(libs.camel.hl7)
+    testImplementation(libs.hapi.structures.v24)
+    testImplementation(libs.camel.infinispan)
+    testImplementation(mnCache.micronaut.cache.infinispan)
+    testImplementation(libs.camel.jackson)
+    testImplementation(libs.camel.kamelet)
+    testImplementation(libs.camel.lra)
+    testImplementation(libs.camel.master)
+    testImplementation(libs.camel.reactive.streams)
+    testImplementation(mn.reactor)
+    testImplementation(libs.camel.resilience4j)
+    components {
+        // micronaut-cache-infinispan pins jackson-core strictly to an older version than the other modules require
+        withModule('io.micronaut.cache:micronaut-cache-infinispan') {
+            allVariants {
+                withDependencyConstraints {
+                    removeAll { it.group == 'com.fasterxml.jackson.core' }
+                }
+            }
+        }
+    }
+    // the services of the examples
+    testImplementation(libs.testcontainers.core)
+    testImplementation(libs.testcontainers.qdrant)
+    testImplementation(libs.testcontainers.vault)
     testRuntimeOnly(mnLogging.logback.classic)
+    testRuntimeOnly(mn.micronaut.json.core)
+    testRuntimeOnly(mnSql.h2)
     testRuntimeOnly(mn.snakeyaml)
 }
