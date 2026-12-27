@@ -31,12 +31,15 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * A subscription to a queue, on a channel of its own, so that its messages are processed one at a time.
+ * A subscription to a queue, on a channel and a thread of its own, so that its messages are processed one
+ * at a time.
  *
  * <p>It subscribes again, on another channel, when it loses its channel: with the connection, when the
  * broker closes the channel, or when the broker cancels the subscription as the queue is deleted. It
@@ -50,6 +53,11 @@ import java.util.concurrent.locks.ReentrantLock;
 final class RabbitmqSubscription {
 
     private static final Logger LOG = LoggerFactory.getLogger(RabbitmqSubscription.class);
+    /**
+     * How many messages wait for the thread of a subscription, as many as the RabbitMQ client keeps for a
+     * channel. More are only sent without a prefetch count or without acknowledgement.
+     */
+    private static final int MAX_WAITING = 1000;
 
     private final MicronautRabbitmqConsumer consumer;
     private final MicronautRabbitmqEndpoint endpoint;
@@ -181,19 +189,47 @@ final class RabbitmqSubscription {
     }
 
     /**
-     * Receives the messages of the subscription, one after the other, and then what ends it.
+     * Receives the messages of the subscription, and then what ends it, and handles them one after the
+     * other on a thread of its own: the threads that the RabbitMQ client calls it on also receive the
+     * replies to the requests of the connection, which a route may wait for.
      */
     private final class Listener extends DefaultConsumer {
 
         private final String tag = "camel-" + UUID.randomUUID();
         private final AtomicBoolean released = new AtomicBoolean();
+        private final Semaphore waiting = new Semaphore(MAX_WAITING);
+        private final ExecutorService executor;
 
         Listener(Channel channel) {
             super(channel);
+            this.executor = endpoint.getCamelContext().getExecutorServiceManager()
+                .newSingleThreadExecutor(consumer, "MicronautRabbitmqConsumer[" + queue + "]");
         }
 
         @Override
         public void handleDelivery(String consumerTag, Envelope envelope, BasicProperties properties, byte[] body) {
+            try {
+                waiting.acquire();
+            } catch (InterruptedException _) {
+                // the connection is closing, and the broker delivers the message again
+                Thread.currentThread().interrupt();
+                return;
+            }
+            try {
+                executor.execute(() -> {
+                    try {
+                        process(envelope, properties, body);
+                    } finally {
+                        waiting.release();
+                    }
+                });
+            } catch (RejectedExecutionException _) {
+                waiting.release();
+                LOG.debug("The subscription to the queue '{}' has ended before the message {}", queue, envelope.getDeliveryTag());
+            }
+        }
+
+        private void process(Envelope envelope, BasicProperties properties, byte[] body) {
             // the client still has messages that the broker sent before the subscription or its channel ended:
             // the broker delivers them again, except those that it takes for acknowledged
             if (acknowledged && (ended || !getChannel().isOpen())) {
@@ -204,21 +240,31 @@ final class RabbitmqSubscription {
 
         @Override
         public void handleCancelOk(String consumerTag) {
-            // after the last message
-            release();
+            afterTheMessages(this::release);
         }
 
         @Override
         public void handleCancel(String consumerTag) {
-            lost("The broker cancelled the subscription to the queue '{}'", queue);
+            afterTheMessages(() -> lost("The broker cancelled the subscription to the queue '{}'", queue));
         }
 
         @Override
         public void handleShutdownSignal(String consumerTag, ShutdownSignalException signal) {
-            if (ended || signal.isInitiatedByApplication()) {
+            afterTheMessages(() -> {
+                if (ended || signal.isInitiatedByApplication()) {
+                    release();
+                } else {
+                    lost("The channel of the subscription to the queue '{}' was closed: {}", queue, signal.getMessage());
+                }
+            });
+        }
+
+        private void afterTheMessages(Runnable end) {
+            try {
+                executor.execute(end);
+            } catch (RejectedExecutionException _) {
+                // released already, or the Camel context has stopped
                 release();
-            } else {
-                lost("The channel of the subscription to the queue '{}' was closed: {}", queue, signal.getMessage());
             }
         }
 
@@ -238,6 +284,8 @@ final class RabbitmqSubscription {
         void release() {
             if (released.compareAndSet(false, true)) {
                 RabbitmqChannels.close(getChannel(), channels);
+                // still handles what waits for the thread
+                endpoint.getCamelContext().getExecutorServiceManager().shutdown(executor);
             }
         }
 

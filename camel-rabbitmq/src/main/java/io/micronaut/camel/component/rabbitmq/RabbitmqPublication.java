@@ -39,22 +39,25 @@ final class RabbitmqPublication implements ConfirmListener, ReturnListener, Shut
 
     private final Channel channel;
     private final long sequenceNumber;
+    private final boolean replyExpected;
     private final CompletableFuture<@Nullable Delivery> outcome = new CompletableFuture<>();
 
     /**
      * @param channel        The channel
      * @param sequenceNumber The sequence number of the message, or zero if its confirmation is of no interest
+     * @param replyExpected  Whether the message is a request, which is complete with its reply only
      */
-    RabbitmqPublication(Channel channel, long sequenceNumber) {
+    RabbitmqPublication(Channel channel, long sequenceNumber, boolean replyExpected) {
         this.channel = channel;
         this.sequenceNumber = sequenceNumber;
+        this.replyExpected = replyExpected;
         channel.addConfirmListener(this);
         channel.addReturnListener(this);
         channel.addShutdownListener(this);
     }
 
     /**
-     * @return Completes with the reply to the message, or with {@code null} once the message is confirmed
+     * @return Completes with the reply to the message, or with {@code null} once a message without a reply is confirmed
      */
     CompletableFuture<@Nullable Delivery> outcome() {
         return outcome;
@@ -62,7 +65,7 @@ final class RabbitmqPublication implements ConfirmListener, ReturnListener, Shut
 
     @Override
     public void handleAck(long deliveryTag, boolean multiple) {
-        if (isConfirmed(deliveryTag, multiple)) {
+        if (!replyExpected && isConfirmed(deliveryTag, multiple)) {
             outcome.complete(null);
         }
     }

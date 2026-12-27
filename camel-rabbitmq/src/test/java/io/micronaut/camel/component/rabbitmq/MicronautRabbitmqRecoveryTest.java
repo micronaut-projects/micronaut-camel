@@ -20,6 +20,7 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.rabbitmq.connect.ChannelPool;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
+import org.apache.camel.ExchangePattern;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.ServiceStatus;
 import org.apache.camel.builder.RouteBuilder;
@@ -27,6 +28,7 @@ import org.apache.camel.component.mock.MockEndpoint;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.Container;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 import java.io.Closeable;
@@ -100,7 +102,7 @@ class MicronautRabbitmqRecoveryTest {
             addRoute(context, "lost", "autoDeclare=true&concurrentConsumers=2");
             assertReceived(context, "lost", "before");
 
-            RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "test");
+            closeAllConnections();
 
             // as many consumers as before: neither lost nor recovered twice
             awaitConsumers(context, "lost", 2);
@@ -116,7 +118,7 @@ class MicronautRabbitmqRecoveryTest {
             addRoute(context, "stopped", "autoDeclare=true");
             context.getBean(CamelContext.class).getRouteController().stopRoute("stopped");
 
-            RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "test");
+            closeAllConnections();
 
             Thread.sleep(1500);
             awaitConsumers(context, "stopped", 0);
@@ -141,7 +143,9 @@ class MicronautRabbitmqRecoveryTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        try (ApplicationContext context = run(port, Map.of())) {
+        // the forwarder listens on this machine, wherever the container runs
+        String forwarderHost = InetAddress.getLoopbackAddress().getHostAddress();
+        try (ApplicationContext context = run(port, Map.of("rabbitmq.host", forwarderHost))) {
             addRoute(context, "late", "autoDeclare=true");
             assertEquals(ServiceStatus.Started, context.getBean(CamelContext.class).getRouteController().getRouteStatus("late"));
             assertThrows(CamelExecutionException.class, () -> context.getBean(ProducerTemplate.class)
@@ -152,6 +156,33 @@ class MicronautRabbitmqRecoveryTest {
                 assertReceived(context, "late", "after");
                 context.getBean(CamelContext.class).stop();
             }
+        }
+    }
+
+    @Test
+    void aRouteReceivesTheReplyToItsRequestWithASingleConsumerThread() throws Exception {
+        try (ApplicationContext context = run(RABBIT.getAmqpPort(), Map.of(
+            "micronaut.executors.single.type", "fixed",
+            "micronaut.executors.single.n-threads", 1,
+            "rabbitmq.consumer-executor", "single"))) {
+            context.getBean(CamelContext.class).addRoutes(new RouteBuilder() {
+                @Override
+                public void configure() {
+                    from("micronaut-rabbitmq:default?queues=price&autoDeclare=true").setBody(simple("price of ${body}"));
+                    from("micronaut-rabbitmq:default?queues=priced&autoDeclare=true")
+                        .to(ExchangePattern.InOut, "micronaut-rabbitmq:default?routingKey=price&replyTimeout=5s")
+                        .convertBodyTo(String.class).to("mock:priced");
+                }
+            });
+            MockEndpoint mock = context.getBean(CamelContext.class).getEndpoint("mock:priced", MockEndpoint.class);
+            // in order, as the messages of a subscription are still processed one at a time
+            mock.expectedBodiesReceived("price of tea", "price of milk");
+            ProducerTemplate producerTemplate = context.getBean(ProducerTemplate.class);
+
+            producerTemplate.sendBody("micronaut-rabbitmq:default?routingKey=priced", "tea");
+            producerTemplate.sendBody("micronaut-rabbitmq:default?routingKey=priced", "milk");
+
+            mock.assertIsSatisfied();
         }
     }
 
@@ -171,6 +202,11 @@ class MicronautRabbitmqRecoveryTest {
             }
             producerTemplate.sendBody("micronaut-rabbitmq:amq.direct?confirmTimeout=10s", "after");
         }
+    }
+
+    private static void closeAllConnections() throws IOException, InterruptedException {
+        Container.ExecResult result = RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "test");
+        assertEquals(0, result.getExitCode(), result::getStderr);
     }
 
     private static ApplicationContext run(int port, Map<String, Object> properties) {
@@ -247,7 +283,7 @@ class MicronautRabbitmqRecoveryTest {
         private final List<Socket> sockets = new CopyOnWriteArrayList<>();
 
         Forwarder(int port, String targetHost, int targetPort) throws IOException {
-            server = new ServerSocket(port, 50, InetAddress.getByName(null));
+            server = new ServerSocket(port, 50, InetAddress.getLoopbackAddress());
             Thread.ofVirtual().start(() -> {
                 while (!server.isClosed()) {
                     try {

@@ -39,7 +39,8 @@ import java.util.concurrent.locks.ReentrantLock;
  *
  * <p>An exchange that expects no reply completes once the broker has confirmed the message, unless
  * {@code confirm} is {@code false}. One that expects a reply sends a request, whose reply is received
- * through the direct reply-to queue of RabbitMQ.</p>
+ * through the direct reply-to queue of RabbitMQ. It fails at once when the broker refuses it, unless
+ * {@code confirm} is {@code false}.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -118,8 +119,16 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
         }
     }
 
+    /**
+     * Declares the exchange and the queues before each message, as they may be gone: the broker confirms
+     * a message that reaches no queue. Only the first time waits for the broker, to report what it refuses.
+     */
     private void declare(Channel channel) throws IOException {
-        if (!getEndpoint().isAutoDeclare() || declared) {
+        if (!getEndpoint().isAutoDeclare()) {
+            return;
+        }
+        if (declared) {
+            getEndpoint().declareWithoutWaiting(channel, getEndpoint().queueNames());
             return;
         }
         declaring.lock();
@@ -135,10 +144,7 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
 
     private void send(Channel channel, Exchange exchange, Target target, BasicProperties properties, byte[] body,
                       RabbitmqBroker current) throws Exception {
-        if (channel.getNextPublishSeqNo() == 0) {
-            channel.confirmSelect();
-        }
-        try (RabbitmqPublication publication = new RabbitmqPublication(channel, channel.getNextPublishSeqNo())) {
+        try (RabbitmqPublication publication = new RabbitmqPublication(channel, confirmedSequenceNumber(channel), false)) {
             channel.basicPublish(target.exchange(), target.routingKey(), getEndpoint().isMandatory(), properties, body);
             publication.outcome().get(current.confirmTimeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException e) {
@@ -150,6 +156,16 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
     }
 
     /**
+     * @return The sequence number of the next message, which the broker confirms
+     */
+    private static long confirmedSequenceNumber(Channel channel) throws IOException {
+        if (channel.getNextPublishSeqNo() == 0) {
+            channel.confirmSelect();
+        }
+        return channel.getNextPublishSeqNo();
+    }
+
+    /**
      * Sends a request, always as mandatory: a request that reaches no queue has no reply to wait for.
      */
     private Delivery request(Channel channel, Exchange exchange, Target target, BasicProperties.Builder properties, byte[] body,
@@ -157,7 +173,8 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
         String correlationId = exchange.getMessage().getHeader(MicronautRabbitmqHeaders.CORRELATION_ID, String.class);
         String requestId = correlationId != null ? correlationId : UUID.randomUUID().toString();
         BasicProperties request = properties.correlationId(requestId).replyTo(DIRECT_REPLY_TO).build();
-        try (RabbitmqPublication publication = new RabbitmqPublication(channel, 0)) {
+        long sequenceNumber = getEndpoint().isConfirm() ? confirmedSequenceNumber(channel) : 0;
+        try (RabbitmqPublication publication = new RabbitmqPublication(channel, sequenceNumber, true)) {
             String consumerTag = channel.basicConsume(DIRECT_REPLY_TO, true, (_, delivery) -> {
                 if (requestId.equals(delivery.getProperties().getCorrelationId())) {
                     publication.outcome().complete(delivery);

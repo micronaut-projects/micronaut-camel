@@ -200,6 +200,30 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
     }
 
     /**
+     * Declares what {@link #declare(Channel, List)} declares, without waiting for the broker, which
+     * handles what is sent on a channel in order. It closes the channel if it refuses a declaration.
+     *
+     * @param channel    The channel
+     * @param queueNames The queues
+     * @throws IOException if the connection fails
+     */
+    final void declareWithoutWaiting(Channel channel, List<String> queueNames) throws IOException {
+        if (!autoDeclare) {
+            return;
+        }
+        String exchange = exchange();
+        if (!exchange.isEmpty() && !exchange.startsWith("amq.")) {
+            channel.exchangeDeclareNoWait(exchange, exchangeType, durable, autoDelete, false, arguments(EXCHANGE_ARGUMENTS));
+        }
+        for (String queue : queueNames) {
+            channel.queueDeclareNoWait(queue, durable, false, autoDelete, arguments(QUEUE_ARGUMENTS));
+            if (!exchange.isEmpty()) {
+                channel.queueBindNoWait(queue, exchange, routingKey != null ? routingKey : "", arguments(BINDING_ARGUMENTS));
+            }
+        }
+    }
+
+    /**
      * @return The arguments of the consumers
      */
     final Map<String, Object> consumerArguments() {

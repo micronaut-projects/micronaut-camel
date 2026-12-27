@@ -35,7 +35,9 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * Consumes the messages of the queues of its endpoint, with {@code concurrentConsumers} subscriptions to
- * each queue, on the consumer executor of the Micronaut RabbitMQ connection.
+ * each queue, each on a thread of its own. The consumer executor of the Micronaut RabbitMQ connection only
+ * hands the messages over, so a route that waits for the reply to a request on the same connection does not
+ * keep the reply from being received.
  *
  * <p>A message is acknowledged once the route has processed it, after its reply is sent if it asks for
  * one, and rejected when the route fails or marks the exchange for rollback.</p>

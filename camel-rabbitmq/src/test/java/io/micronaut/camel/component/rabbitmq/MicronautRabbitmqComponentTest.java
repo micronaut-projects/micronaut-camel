@@ -268,6 +268,19 @@ class MicronautRabbitmqComponentTest implements TestPropertyProvider {
     }
 
     @Test
+    void aRequestThatTheBrokerRefusesFailsAtOnce() throws Exception {
+        String endpoint = SCHEME + "default?routingKey=busy&queues=busy&arg.queue.x-max-length=1&arg.queue.x-overflow=reject-publish";
+        producerTemplate.sendBody(endpoint, "1");
+
+        CamelExecutionException e = assertThrows(CamelExecutionException.class,
+            () -> producerTemplate.requestBody(endpoint + "&replyTimeout=1m", "2"));
+
+        assertInstanceOf(CamelExchangeException.class, e.getCause());
+        assertTrue(e.getCause().getMessage().contains("the broker refused it"), e.getCause().getMessage());
+        assertEquals("1", get("busy"));
+    }
+
+    @Test
     void theDefaultExchangeNeedsARoutingKey() {
         CamelExecutionException e = assertThrows(CamelExecutionException.class,
             () -> producerTemplate.sendBody(SCHEME + "default", "order-1"));
@@ -289,17 +302,44 @@ class MicronautRabbitmqComponentTest implements TestPropertyProvider {
     }
 
     @Test
-    void aProducerDeclaresItsQueuesAgainAfterAFailure() throws Exception {
+    void aProducerDeclaresItsQueueAgainWhenItIsGone() throws Exception {
+        String endpoint = SCHEME + "requeued?queues=requeued&routingKey=r";
+        producerTemplate.sendBody(endpoint, "1");
+        onChannel("default", channel -> channel.queueDelete("requeued"));
+
+        producerTemplate.sendBody(endpoint, "2");
+
+        assertEquals("2", get("requeued"));
+        assertNull(get("requeued"));
+    }
+
+    @Test
+    void aProducerDeclaresItsExchangeAgainWhenItIsGone() throws Exception {
         String endpoint = SCHEME + "redeclared?queues=redeclared&routingKey=r";
         producerTemplate.sendBody(endpoint, "1");
         onChannel("default", channel -> channel.exchangeDelete("redeclared"));
 
-        assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody(endpoint, "2"));
-        producerTemplate.sendBody(endpoint, "3");
+        producerTemplate.sendBody(endpoint, "2");
 
         assertEquals("1", get("redeclared"));
-        assertEquals("3", get("redeclared"));
+        assertEquals("2", get("redeclared"));
         assertNull(get("redeclared"));
+    }
+
+    @Test
+    void aMessageFailsWhenItsQueueIsDeclaredOtherwiseMeanwhile() throws Exception {
+        String endpoint = SCHEME + "default?queues=changed&routingKey=changed";
+        producerTemplate.sendBody(endpoint, "1");
+        onChannel("default", channel -> {
+            channel.queueDelete("changed");
+            channel.queueDeclare("changed", false, false, false, Map.of());
+        });
+
+        assertThrows(CamelExecutionException.class, () -> producerTemplate.sendBody(endpoint, "2"));
+
+        onChannel("default", channel -> channel.queueDelete("changed"));
+        producerTemplate.sendBody(endpoint, "3");
+        assertEquals("3", get("changed"));
     }
 
     @Test

@@ -150,7 +150,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`autoDeclare`
 |`false`
-|Whether to declare the exchange, the queues and the bindings between them. It can also be set for all endpoints, with `camel.component.micronaut-rabbitmq.auto-declare`.
+|Whether to declare the exchange, the queues and the bindings between them. A producer declares them before each message, so that no message is lost when a queue is gone; an application that sends many messages can declare them elsewhere instead, for example in a `ChannelInitializer`. It can also be set for all endpoints, with `camel.component.micronaut-rabbitmq.auto-declare`.
 
 |`exchangeType`, `durable`, `autoDelete`
 |`direct`, `true`, `false`
@@ -178,7 +178,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`confirm`, `confirmTimeout`
 |`true`, the `confirm-timeout` of the connection
-|Whether a producer waits until the broker confirms a message, and for how long. Without it, a message that the broker refuses is lost without an error.
+|Whether a producer waits until the broker confirms a message, and for how long. Without it, a message that the broker refuses is lost without an error, and a request that it refuses fails after the `replyTimeout` only.
 
 |`mandatory`
 |`false`
@@ -199,7 +199,7 @@ A consumer replies to a message that has a `replyTo` property, with the message 
 
 The properties of a message, and of its delivery, are the headers of `MicronautRabbitmqHeaders`, such as `CamelRabbitmqRoutingKey` or `CamelRabbitmqContentType`. A producer sends to another exchange or with another routing key when the message has the headers `CamelRabbitmqExchangeOverrideName` and `CamelRabbitmqRoutingOverrideKey`. Other headers whose name starts with `Camel` are neither sent nor received.
 
-The routes start when the broker is down, and consume their queues once it is up. A consumer that loses its connection, its channel or its queue tries to consume again at the `network-recovery-interval` of the connection, and declares its queue again with `autoDeclare`. As for the listeners of Micronaut RabbitMQ, this needs the automatic and the topology recovery of the connection, which are enabled by default. Messages are processed on the `consumer-executor` of the connection.
+The routes start when the broker is down, and consume their queues once it is up. A consumer that loses its connection, its channel or its queue tries to consume again at the `network-recovery-interval` of the connection, and declares its queue again with `autoDeclare`. As for the listeners of Micronaut RabbitMQ, this needs the automatic and the topology recovery of the connection, which are enabled by default. The messages of each consumer are processed one at a time, on a thread that Camel creates for it. The `consumer-executor` of the connection only hands them over, so a route can send a request on the connection that it consumes from, and wait for the reply.
 
 NOTE: Micronaut RabbitMQ, Micronaut Kafka and Micronaut NATS each declare the executor named `consumer`. An application with more than one of them configures it, for example with `micronaut.executors.consumer.type: fixed`, as Micronaut cannot choose among them otherwise.
 
