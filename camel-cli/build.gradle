@@ -1,0 +1,27 @@
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+description = 'Micronaut integration of the Camel CLI connector of Camel JBang'
+
+dependencies {
+    annotationProcessor(mn.micronaut.inject.java)
+
+    api(projects.micronautCamelCore)
+    api(libs.camel.cli.connector)
+
+    testAnnotationProcessor(mn.micronaut.inject.java)
+    testImplementation(mnTest.micronaut.test.junit5)
+    testImplementation(libs.camel.direct)
+    testRuntimeOnly(mnTest.junit.jupiter.engine)
+    testRuntimeOnly(mnTest.junit.platform.launcher)
+    // compile scope for the tests that assert what the connector logs
+    testImplementation(mnLogging.logback.classic)
+}
+
+tasks.named('test', Test) {
+    // the connector writes its files to ~/.camel: give the tests a home of their own
+    def home = layout.buildDirectory.dir('cli-test-home')
+    doFirst { home.get().asFile.mkdirs() }
+    systemProperty('user.home', home.get().asFile.absolutePath)
+}

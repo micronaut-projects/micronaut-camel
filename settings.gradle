@@ -7,9 +7,13 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
     }
+    includeBuild('settings-build-logic')
 }
 
 plugins {
+    // a module per Camel extension artifact, from the Camel catalog: applied first, as the shared
+    // settings plugin renames the projects
+    id 'io.micronaut.build.internal.camel-extensions'
     id 'io.micronaut.build.shared.settings' version '8.2.10'
 }
 
@@ -27,16 +31,21 @@ rootProject.name = 'camel-parent'
 
 include 'camel-amqp'
 include 'camel-bom'
-include 'camel-components'
+include 'camel-cli'
+include 'camel-configuration'
 include 'camel-core'
-include 'camel-http'
 include 'camel-jms'
 include 'camel-kafka'
 include 'camel-jpa'
 include 'camel-management'
 include 'camel-nats'
 include 'camel-paho-mqtt5'
+include 'camel-ehcache'
+include 'camel-gcp'
+include 'camel-hazelcast'
+include 'camel-platform-http'
 include 'camel-processor'
+include 'camel-servlet'
 include 'camel-sjms'
 include 'camel-spring-rabbitmq'
 include 'camel-http-client'
@@ -52,6 +61,7 @@ include 'test-suite'
 include 'test-suite-graal'
 include 'test-suite-groovy'
 include 'test-suite-kotlin'
+include 'test-suite-python'
 
 enableFeaturePreview 'TYPESAFE_PROJECT_ACCESSORS'
 
@@ -79,4 +89,6 @@ micronautBuild {
     importMicronautCatalog("micronaut-aws")
     importMicronautCatalog("micronaut-azure")
     importMicronautCatalog("micronaut-sql")
+    importMicronautCatalog("micronaut-gcp")
+    importMicronautCatalog("micronaut-pulsar")
 }

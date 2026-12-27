@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Ports the {@code openapi-contract-first} example of camel-spring-boot-examples.
  * <p>
  * The {@code petstore.json} contract is served by the Micronaut HTTP server through
- * {@code micronaut-camel-http}. The model classes, which the example generates with the swagger-codegen Maven
+ * {@code micronaut-camel-platform-http}. The model classes, which the example generates with the swagger-codegen Maven
  * plugin, are written by hand, and the Spring {@code server.servlet.context-path} became
  * {@code micronaut.server.context-path}. Because camel-main creates the {@code rest-openapi} component to apply
  * its {@code base-path} before the route sets the REST configuration, the binding package is also configured

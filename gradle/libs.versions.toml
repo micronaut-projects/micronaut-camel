@@ -41,9 +41,14 @@ micronaut-mcp = "2.1.0"
 micronaut-langchain4j = "2.3.0"
 micronaut-aws = "5.1.1"
 micronaut-azure = "6.2.0"
+micronaut-gcp = "6.2.0"
+micronaut-pulsar = "3.2.0"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
 stringtemplate = "4.3.4"
+# the tests of buildSrc
+junit-build = "6.1.3"
+hapi-hl7v2 = "2.6.0"
 
 # Managed versions appear in the BOM
 managed-camel = "4.22.1"
@@ -73,6 +78,8 @@ micronaut-langchain4j = { module = "io.micronaut.langchain4j:micronaut-langchain
 micronaut-aws = { module = "io.micronaut.aws:micronaut-aws-bom", version.ref = "micronaut-aws" }
 micronaut-azure = { module = "io.micronaut.azure:micronaut-azure-bom", version.ref = "micronaut-azure" }
 micronaut-sql = { module = "io.micronaut.sql:micronaut-sql-bom", version.ref = "micronaut-sql" }
+micronaut-gcp = { module = "io.micronaut.gcp:micronaut-gcp-bom", version.ref = "micronaut-gcp" }
+micronaut-pulsar = { module = "io.micronaut.pulsar:micronaut-pulsar-bom", version.ref = "micronaut-pulsar" }
 
 #
 # Managed dependencies appear in the BOM
@@ -85,9 +92,20 @@ micronaut-sql = { module = "io.micronaut.sql:micronaut-sql-bom", version.ref = "
 boms-camel = { module = "org.apache.camel:camel-bom", version.ref = "managed-camel" }
 
 # Other libraries used by the project but non managed
+# the HL7 v2.4 structures of the fhir example, at the version of the hapi-base that camel-hl7 uses
+hapi-structures-v24 = { module = "ca.uhn.hapi:hapi-structures-v24", version.ref = "hapi-hl7v2" }
 
 # Versions from boms-camel
 camel-main = { module = "org.apache.camel:camel-main" }
+camel-arangodb = { module = "org.apache.camel:camel-arangodb" }
+camel-docling = { module = "org.apache.camel:camel-docling" }
+camel-hl7 = { module = "org.apache.camel:camel-hl7" }
+camel-infinispan = { module = "org.apache.camel:camel-infinispan" }
+camel-kamelet = { module = "org.apache.camel:camel-kamelet" }
+camel-lra = { module = "org.apache.camel:camel-lra" }
+camel-master = { module = "org.apache.camel:camel-master" }
+camel-reactive-streams = { module = "org.apache.camel:camel-reactive-streams" }
+camel-resilience4j = { module = "org.apache.camel:camel-resilience4j" }
 camel-amqp = { module = "org.apache.camel:camel-amqp" }
 camel-avro = { module = "org.apache.camel:camel-avro" }
 camel-ai-tool = { module = "org.apache.camel:camel-ai-tool" }
@@ -104,6 +122,13 @@ camel-controlbus = { module = "org.apache.camel:camel-controlbus" }
 camel-qdrant = { module = "org.apache.camel:camel-qdrant" }
 camel-spring-redis = { module = "org.apache.camel:camel-spring-redis" }
 camel-bean = { module = "org.apache.camel:camel-bean" }
+camel-cli-connector = { module = "org.apache.camel:camel-cli-connector" }
+camel-ehcache = { module = "org.apache.camel:camel-ehcache" }
+camel-google-bigquery = { module = "org.apache.camel:camel-google-bigquery" }
+camel-google-pubsub = { module = "org.apache.camel:camel-google-pubsub" }
+camel-hazelcast = { module = "org.apache.camel:camel-hazelcast" }
+camel-pulsar = { module = "org.apache.camel:camel-pulsar" }
+camel-servlet = { module = "org.apache.camel:camel-servlet" }
 camel-catalog = { module = "org.apache.camel:camel-catalog" }
 camel-csv = { module = "org.apache.camel:camel-csv" }
 camel-direct = { module = "org.apache.camel:camel-direct" }
@@ -156,6 +181,9 @@ testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-rabbitmq = { module = "org.testcontainers:testcontainers-rabbitmq" }
 # Versions from the Testcontainers BOM of Micronaut Test
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+
+# The tests of buildSrc
+junit-build-bom = { module = "org.junit:junit-bom", version.ref = "junit-build" }
 
 # Referenced by the ANTLR code generator in the Groovy JAR, for the native test suite
 stringtemplate = { module = "org.antlr:ST4", version.ref = "stringtemplate" }
