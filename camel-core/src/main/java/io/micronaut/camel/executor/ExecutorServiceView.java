@@ -148,33 +148,13 @@ final class ExecutorServiceView extends AbstractExecutorService {
         Worker worker = null;
         lock.lock();
         try {
-            while (true) {
-                if (shutdown) {
-                    throw new RejectedExecutionException("The Camel thread pool on the Micronaut executor '" + executorName + "' is shut down");
-                }
-                if (running < corePoolSize) {
-                    worker = newWorker(task, future);
-                    break;
-                }
-                if (queue.size() < queueCapacity) {
-                    if (accepted == 0) {
-                        // every worker is still being handed to the Micronaut executor, which may reject them: a task
-                        // that waits for them would be lost after its submitter was told that it is accepted
-                        awaitSignal(handover);
-                        continue;
-                    }
-                    queue.add(new Waiting(task, future, PropagatedContext.getOrEmpty()));
-                    return;
-                }
-                if (running < maxPoolSize) {
-                    // the queue is full: grow, as a JDK thread pool
-                    worker = newWorker(task, future);
-                    break;
-                }
-                if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
-                    break;
-                }
-                awaitSignal(room);
+            Place place = awaitPlace();
+            if (place == Place.QUEUE) {
+                queue.add(new Waiting(task, future, PropagatedContext.getOrEmpty()));
+                return;
+            }
+            if (place == Place.WORKER) {
+                worker = newWorker(task, future);
             }
         } finally {
             lock.unlock();
@@ -188,6 +168,38 @@ final class ExecutorServiceView extends AbstractExecutorService {
         }
     }
 
+    /**
+     * Waits, with the lock, until the place of a new task is known.
+     */
+    private Place awaitPlace() {
+        Place place = nextPlace();
+        while (place == Place.AFTER_HANDOVER || place == Place.AFTER_ROOM) {
+            awaitSignal(place == Place.AFTER_HANDOVER ? handover : room);
+            place = nextPlace();
+        }
+        return place;
+    }
+
+    private Place nextPlace() {
+        if (shutdown) {
+            throw new RejectedExecutionException("The Camel thread pool on the Micronaut executor '" + executorName + "' is shut down");
+        }
+        if (running < corePoolSize) {
+            return Place.WORKER;
+        }
+        if (queue.size() < queueCapacity) {
+            // while every worker is still being handed to the Micronaut executor, which may reject them, a task that waits
+            // for them would be lost after its submitter was told that it is accepted
+            return accepted == 0 ? Place.AFTER_HANDOVER : Place.QUEUE;
+        }
+        if (running < maxPoolSize) {
+            // the queue is full: grow, as a JDK thread pool
+            return Place.WORKER;
+        }
+        return rejectedPolicy == ThreadPoolRejectedPolicy.Block ? Place.AFTER_ROOM : Place.NONE;
+    }
+
+    @SuppressWarnings("java:S2274") // awaitPlace calls it in a loop
     private void awaitSignal(Condition condition) {
         if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
             // as a JDK thread pool, whose execute ignores the interrupt status of the caller
@@ -604,6 +616,22 @@ final class ExecutorServiceView extends AbstractExecutorService {
             }
             // otherwise shutdownNow has returned the task
         }
+    }
+
+    /**
+     * Where a new task goes.
+     */
+    private enum Place {
+        /** To a new worker. */
+        WORKER,
+        /** To the queue, for a worker that ends its task. */
+        QUEUE,
+        /** Known once the Micronaut executor has accepted or rejected a worker. */
+        AFTER_HANDOVER,
+        /** Known once a worker has ended its task. */
+        AFTER_ROOM,
+        /** Nowhere: the pool is full. */
+        NONE
     }
 
     /**
