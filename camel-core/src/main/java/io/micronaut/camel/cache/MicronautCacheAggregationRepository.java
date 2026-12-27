@@ -50,13 +50,14 @@ import java.util.concurrent.TimeUnit;
  * <p>Each stored exchange has a version, which the exchanges read from the repository carry in the
  * {@value #VERSION_PROPERTY} property, as with camel-sql's JDBC repository. A new aggregation starts at a random
  * version, so that an exchange read from an aggregation that was removed is not a version of a new aggregation of the
- * same key. A key is added, replaced and removed
- * atomically, with its entry in the list of keys, and the repository supports the optimistic locking of the
+ * same key. The repository supports the optimistic locking of the
  * aggregator ({@code optimisticLocking()}): {@link #add(CamelContext, String, Exchange, Exchange)} replaces an
  * exchange, and {@link #remove(CamelContext, String, Exchange)} removes it, only if the stored version is the version
  * of the exchange given, and fail with an {@link OptimisticLockingException} otherwise, so no update is lost.
  * {@link SyncCache} has no conditional operations, so the repository locks a key while it changes it: the lock is
- * local to the application.</p>
+ * local to the application, and is not held by {@link #get(CamelContext, String)} and {@link #getKeys()}. The exchange
+ * and the list of keys are written one after the other, so while a key is added or removed, the list may already, or
+ * still, have the key when {@code get} returns {@code null}.</p>
  *
  * <p>The repository keeps the list of its keys in the cache too, under {@code <name>:keys}, read once and then
  * mirrored in memory, and updates it from one application instance only: use a repository name per instance with a
