@@ -31,6 +31,7 @@ rootProject.name = 'camel-parent'
 
 include 'camel-amqp'
 include 'camel-bom'
+include 'camel-cli'
 include 'camel-configuration'
 include 'camel-core'
 include 'camel-jms'
@@ -39,8 +40,12 @@ include 'camel-jpa'
 include 'camel-management'
 include 'camel-nats'
 include 'camel-paho-mqtt5'
+include 'camel-ehcache'
+include 'camel-gcp'
+include 'camel-hazelcast'
 include 'camel-platform-http'
 include 'camel-processor'
+include 'camel-servlet'
 include 'camel-sjms'
 include 'camel-spring-rabbitmq'
 include 'camel-http-client'
@@ -83,4 +88,6 @@ micronautBuild {
     importMicronautCatalog("micronaut-aws")
     importMicronautCatalog("micronaut-azure")
     importMicronautCatalog("micronaut-sql")
+    importMicronautCatalog("micronaut-gcp")
+    importMicronautCatalog("micronaut-pulsar")
 }
