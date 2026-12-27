@@ -43,6 +43,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -81,7 +82,7 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
     private final McpJsonMapper jsonMapper;
     private final Set<String> tools = ConcurrentHashMap.newKeySet();
     private @Nullable CamelContext camelContext;
-    private volatile @Nullable ToolServer server;
+    private final AtomicReference<@Nullable ToolServer> server = new AtomicReference<>();
 
     /**
      * @param beanContext The bean context, to find the MCP server
@@ -99,7 +100,7 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
      */
     MicronautMcpServerEngine(BeanContext beanContext, McpJsonMapper jsonMapper, ToolServer server) {
         this(beanContext, jsonMapper);
-        this.server = server;
+        this.server.set(server);
     }
 
     @Override
@@ -124,7 +125,7 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
 
     @Override
     protected void doStop() throws Exception {
-        ToolServer current = server;
+        ToolServer current = server.get();
         if (current != null) {
             for (String name : Set.copyOf(tools)) {
                 if (removeQuietly(current, name)) {
@@ -136,15 +137,16 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
 
     @Override
     public void toolAdded(McpServerTool tool) {
+        String name = tool.name();
         String schema = tool.inputSchemaJson();
         McpSchema.Tool.Builder builder = McpSchema.Tool.builder()
-            .name(tool.name())
+            .name(name)
             .description(tool.description())
             .inputSchema(jsonMapper, schema == null || schema.isBlank() ? EMPTY_OBJECT_SCHEMA : schema);
         applyAnnotations(builder, tool.annotations());
         server().add(builder.build(), arguments -> call(tool, arguments));
-        tools.add(tool.name());
-        LOG.debug("MCP tool added: {}", tool.name());
+        tools.add(name);
+        LOG.debug("MCP tool added: {}", name);
     }
 
     @Override
@@ -192,10 +194,10 @@ public class MicronautMcpServerEngine extends ServiceSupport implements McpServe
     }
 
     private ToolServer server() {
-        ToolServer result = server;
+        ToolServer result = server.get();
         if (result == null) {
             result = resolveServer();
-            server = result;
+            server.set(result);
         }
         return result;
     }

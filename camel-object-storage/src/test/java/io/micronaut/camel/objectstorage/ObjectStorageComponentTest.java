@@ -18,16 +18,21 @@ package io.micronaut.camel.objectstorage;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.apache.camel.Exchange;
 import org.apache.camel.FluentProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -39,16 +44,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest
 @Property(name = "spec.name", value = "ObjectStorageComponentTest")
-@Property(name = "micronaut.object-storage.local.pictures.path", value = "build/tmp/object-storage-test/pictures")
-class ObjectStorageComponentTest {
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ObjectStorageComponentTest implements TestPropertyProvider {
+
+    // a new directory for each run, without the objects of an earlier one
+    private Path directory;
 
     @Inject
     FluentProducerTemplate producer;
 
+    @Override
+    public Map<String, String> getProperties() {
+        try {
+            directory = Files.createTempDirectory(Files.createDirectories(Path.of("build/tmp")), "object-storage-test");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return Map.of("micronaut.object-storage.local.pictures.path", directory.toString());
+    }
+
     @Test
     void uploadsRetrievesListsAndDeletesObjects() throws Exception {
-        Path directory = Path.of("build/tmp/object-storage-test/pictures");
-        producer.to("direct:store").withHeader(Exchange.FILE_NAME, "cat.txt").withBody("meow").send();
+        Exchange stored = producer.to("direct:store").withHeader(Exchange.FILE_NAME, "cat.txt").withBody("meow").send();
+        assertNull(stored.getException());
         assertEquals("meow", Files.readString(directory.resolve("cat.txt")));
 
         Exchange uploaded = producer.to("object-storage:pictures?operation=put")
@@ -67,22 +85,25 @@ class ObjectStorageComponentTest {
         assertEquals(Boolean.TRUE, producer.to("object-storage:pictures?operation=exists&key=cat.txt").request(Boolean.class));
         assertTrue(producer.to("object-storage:pictures?operation=list").request(Set.class).containsAll(Set.of("cat.txt", "dog.txt")));
 
-        producer.to("object-storage:pictures")
+        Exchange copied = producer.to("object-storage:pictures")
             .withHeader(ObjectStorageConstants.OPERATION, ObjectStorageOperation.COPY)
             .withHeader(ObjectStorageConstants.KEY, "dog.txt")
             .withHeader(ObjectStorageConstants.DESTINATION_KEY, "puppy.txt")
             .send();
+        assertNull(copied.getException());
         assertEquals("woof", Files.readString(directory.resolve("puppy.txt")));
 
-        producer.to("object-storage:pictures?operation=delete").withHeader(ObjectStorageConstants.KEY, "cat.txt").send();
+        Exchange deleted = producer.to("object-storage:pictures?operation=delete").withHeader(ObjectStorageConstants.KEY, "cat.txt").send();
+        assertNull(deleted.getException());
         assertFalse(producer.to("object-storage:pictures?operation=exists&key=cat.txt").request(Boolean.class));
         assertTrue(Files.exists(directory.resolve("dog.txt")));
     }
 
     @Test
     void theDefaultNameIsTheOnlyObjectStorage() {
-        producer.to("object-storage:default?key=bird.txt").withBody("tweet").send();
+        Exchange stored = producer.to("object-storage:default?key=bird.txt").withBody("tweet").send();
 
+        assertNull(stored.getException());
         assertEquals("tweet", producer.to("object-storage:?operation=get&key=bird.txt").request(String.class));
     }
 

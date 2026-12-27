@@ -1,4 +1,4 @@
-Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java and Kotlin, the Micronaut Camel annotation processor turns them into Micronaut injection points and executable methods at compile time, so Camel does not inspect beans by reflection at runtime. Add it to the annotation processor path of your build:
+Camel's bean annotations, such as `@EndpointInject`, `@Produce` and `@Consume`, work on Micronaut beans. In Java and Kotlin, the Micronaut Camel annotation processor finds them at compile time, so Camel does not scan beans for them at runtime: endpoint injections become Micronaut injection points, and `@Consume` methods become executable methods that are subscribed to their endpoints when Camel starts. Camel still calls a `@Consume` method through its reflective `Method`, as it calls any bean method. Add it to the annotation processor path of your build:
 
 dependency:io.micronaut.camel:micronaut-camel-processor[scope="annotationProcessor"]
 
@@ -22,7 +22,7 @@ dependency:io.micronaut.camel:micronaut-camel-processor[scope="annotationProcess
 |Injects the value of a property, with an optional `defaultValue`, like `@Value`, also into a record component. The key must not contain `$`, `{`, `}` or `:`.
 
 |`@BindToRegistry("name")`
-|On a class, makes it a singleton bean with that name
+|On a class, makes it a bean, named with the name when one is given. The bean is a singleton unless the class already has a scope or another bean declaration, such as `@Prototype`, which it keeps
 
 |`@Converter`
 |On a class, registers its `@Converter` methods with Camel's type converters. A converter method with `allowNull = true` can return `null` as its result.

@@ -1,0 +1,7 @@
+# the configuration of micronaut.camel.docs.integrations.PubSubRoutesTest
+gcp:
+  project-id: docs-project
+camel:
+  main:
+    # the routes are created but not started: the test has no Pub/Sub service
+    auto-startup: false
