@@ -81,7 +81,9 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
         this.httpPath = PlatformHttpPath.of(endpoint.getPath(), endpoint.isMatchOnUriPrefix());
         this.methods = Method.parseList(endpoint.getHttpMethodRestrict());
         this.methodNames = methods.stream().map(Enum::name).collect(Collectors.toUnmodifiableSet());
-        this.consumes = mediaTypes(endpoint.getConsumes());
+        List<MediaType> consumed = mediaTypes(endpoint.getConsumes());
+        // */* consumes any content type, also none; in produces it stays, as a request may refuse every type
+        this.consumes = consumed.stream().anyMatch(MicronautPlatformHttpConsumer::isAnyType) ? List.of() : consumed;
         this.produces = mediaTypes(endpoint.getProduces());
         this.binding = new MicronautPlatformHttpBinding(endpoint, httpPath);
     }
@@ -213,19 +215,25 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
     }
 
     /**
-     * @return The media types of an option, or an empty list for any type, also when the option lists
-     * {@code *}{@code /*}
+     * @return The media types of an option, or an empty list if it has none
      */
     private static List<MediaType> mediaTypes(@Nullable String types) {
         if (types == null || types.isBlank()) {
             return List.of();
         }
-        List<MediaType> list = Arrays.stream(types.split(","))
+        return Arrays.stream(types.split(","))
             .map(String::trim)
             .filter(t -> !t.isEmpty())
             .map(MediaType::of)
             .toList();
-        return list.stream().anyMatch(t -> MediaType.ALL_TYPE.getName().equals(t.getName())) ? List.of() : list;
+    }
+
+    /**
+     * @return Whether a media type is {@code *}{@code /*} without parameters: {@code *}{@code /*;charset=UTF-8} still
+     * restricts the charset
+     */
+    private static boolean isAnyType(MediaType type) {
+        return MediaType.ALL_TYPE.getName().equals(type.getName()) && type.getParametersMap().isEmpty();
     }
 
     /**
@@ -264,11 +272,11 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
                         // on the executor, as the route itself started
                         try {
                             executor.execute(() -> {
-                                try (PropagatedContext.Scope ignored = propagatedContext.propagate()) {
+                                try (var _ = propagatedContext.propagate()) {
                                     afterProcess();
                                 }
                             });
-                        } catch (RejectedExecutionException e) {
+                        } catch (RejectedExecutionException _) {
                             afterProcess();
                         }
                     }
@@ -383,6 +391,11 @@ public final class MicronautPlatformHttpConsumer extends DefaultConsumer impleme
         CompletingInputStream(InputStream in, Runnable onClose) {
             super(in);
             this.onClose = onClose;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            return in.read(buffer, offset, length);
         }
 
         @Override

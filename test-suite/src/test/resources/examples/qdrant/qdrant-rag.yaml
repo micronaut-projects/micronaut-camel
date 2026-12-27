@@ -1,7 +1,8 @@
 # Ports qdrant/src/main/resources/camel/qdrant-rag.yaml
 # The embeddings and the chat completions use the EmbeddingModel and ChatModel beans of the application
 # through the langchain4j-embeddings and langchain4j-chat components, instead of the openai component,
-# and the search results are written as JSON with the micronaut-json data format.
+# and the search results are written as JSON with the micronaut-json data format. The documents are indexed once
+# Qdrant has the collection, rather than after a delay.
 - beans:
     - name: ragCreateCollection
       type: org.apache.camel.component.qdrant.rag.RAGCreateCollection
@@ -42,15 +43,26 @@
                 steps:
                   - log:
                       message: "Collection already exists or error: ${exception.message}"
+        # fails without the collection, and then the documents are not indexed
+        - setHeader:
+            name: CamelQdrantAction
+            constant: COLLECTION_INFO
+        - to:
+            uri: qdrant:rag_collection
+        - to:
+            uri: controlbus:route
+            parameters:
+              routeId: index-documents
+              action: start
 
 - route:
     id: index-documents
+    autoStartup: "false"
     from:
       uri: "file:{{input.dir}}"
       parameters:
         noop: "true"
         include: ".*\\.txt"
-        initialDelay: "3000"
       steps:
         - log:
             message: "Indexing document: ${header.CamelFileName}"

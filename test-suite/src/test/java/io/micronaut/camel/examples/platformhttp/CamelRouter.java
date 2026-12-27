@@ -50,15 +50,15 @@ public class CamelRouter extends RouteBuilder {
                 .responseMessage().code(200).message("Todo successfully returned").endResponseMessage()
                 .to("bean:todoService?method=findById(${header.id})")
 
-            .patch("/{id}").description("Update a todo").type(Todo.class)
+            .patch("/{id}").description("Update a todo").type(Todo.class).outType(Todo.class)
                 .param().name("id").type(path).description("The ID of the todo to update").dataType("long").endParam()
                 .param().name("body").type(body).description("The todo to update").endParam()
-                .responseMessage().code(204).message("Todo successfully updated").endResponseMessage()
+                .responseMessage().code(200).message("Todo successfully updated").endResponseMessage()
                 .to("bean:todoService?method=update(${body}, ${header.id})")
 
             .post().description("Create a todo").type(Todo.class)
                 .param().name("body").type(body).endParam()
-                .responseMessage().code(201).message("Todo successfully created").endResponseMessage()
+                .responseMessage().code(200).message("Todo successfully created").endResponseMessage()
                 .to("bean:todoService?method=create")
 
             .delete().description("Delete completed todos")
@@ -67,7 +67,7 @@ public class CamelRouter extends RouteBuilder {
 
             .delete("/{id}").description("Delete by id")
                 .param().name("id").type(path).description("The ID of the todo to delete").dataType("long").endParam()
-                .responseMessage().code(200).message("Todo deleted").endResponseMessage()
+                .responseMessage().code(204).message("Todo deleted").endResponseMessage()
                 .to("bean:todoService?method=deleteOne(${header.id})");
         // @formatter:on
     }

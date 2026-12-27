@@ -68,6 +68,31 @@ class CamelComponentOptionsTest {
         assertFalse(CamelComponentOptions.isSet(resolver, "nats", "servers"));
     }
 
+    @Test
+    void aMapOptionWithDottedKeysIsSet() {
+        // as in application.properties, where each entry of a map or Properties option is a property of its own
+        PropertyResolver resolver = resolver(Map.of(
+            "camel.component.paho-mqtt5.ssl-client-props.com.ibm.ssl.protocol", "TLSv1.3",
+            "camel.component.kafka.configuration.additional-properties.linger.ms", "5",
+            "camel.component.kafka.brokers-extra", "unrelated"));
+        assertTrue(CamelComponentOptions.isSet(resolver, "paho-mqtt5", "sslClientProps"));
+        assertTrue(CamelComponentOptions.isSet(resolver, "kafka", "additionalProperties"));
+        // an option whose name only starts with the name of another
+        assertFalse(CamelComponentOptions.isSet(resolver, "kafka", "brokers"));
+    }
+
+    @Test
+    void optionsOfAComponentDeclaredAsABeanAreSet() {
+        PropertyResolver resolver = resolver(Map.of(
+            "camel.beans.analytics", "#class:org.apache.camel.component.kafka.KafkaComponent",
+            "camel.beans.analytics.configuration.security-protocol", "PLAINTEXT",
+            "camel.beans.telemetry.configuration", "#bean:telemetryConfiguration"));
+        assertTrue(CamelComponentOptions.isSet(resolver, "analytics", "securityProtocol"));
+        assertFalse(CamelComponentOptions.isSet(resolver, "analytics", "brokers"));
+        assertFalse(CamelComponentOptions.isSet(resolver, "kafka", "securityProtocol"));
+        assertTrue(CamelComponentOptions.isSet(resolver, "telemetry", "brokerUrl"));
+    }
+
     private static PropertyResolver resolver(Map<String, Object> properties) {
         return new PropertySourcePropertyResolver(PropertySource.of(properties));
     }

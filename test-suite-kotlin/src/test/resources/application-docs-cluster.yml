@@ -1,0 +1,3 @@
+# the configuration of io.micronaut.camel.docs.operations.ClusterTest: the lock files in a new temporary directory
+cluster:
+  root: ${java.io.tmpdir}/micronaut-camel-docs-cluster-${random.shortuuid}
