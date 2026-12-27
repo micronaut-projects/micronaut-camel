@@ -89,8 +89,11 @@ final class IndexedTypeConverter extends DefaultTypeConverter {
         return scanClasspath;
     }
 
+    /**
+     * @return The classes of a list file, none if the index does not have the file, or {@code null} without an index
+     */
     private @Nullable List<String> indexed(String path) {
         CamelServiceIndex serviceIndex = index.get();
-        return serviceIndex != null ? serviceIndex.list(path).orElse(null) : null;
+        return serviceIndex != null ? serviceIndex.list(path).orElse(List.of()) : null;
     }
 }

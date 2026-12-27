@@ -16,6 +16,7 @@
 package io.micronaut.camel;
 
 import io.micronaut.camel.graal.NativePackageScanResourceResolver;
+import io.micronaut.camel.json.JsonMissTypeConverter;
 import io.micronaut.camel.optimizations.CamelServiceIndex;
 import io.micronaut.camel.optimizations.IndexedCamelContext;
 import io.micronaut.camel.properties.MicronautPropertiesSource;
@@ -36,6 +37,7 @@ import org.apache.camel.ProducerTemplate;
 import org.apache.camel.TypeConverter;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.spi.PackageScanResourceResolver;
+import org.apache.camel.spi.TypeConverterRegistry;
 
 import java.util.List;
 
@@ -75,7 +77,10 @@ final class CamelContextFactory {
         registry.setCamelContext(camelContext);
         camelContext.getCamelContextExtension().setRegistry(registry);
         camelContext.getPropertiesComponent().addPropertiesSource(new MicronautPropertiesSource(environment));
-        camelContext.getTypeConverterRegistry().addFallbackTypeConverter(new ConversionServiceTypeConverter(conversionService), false);
+        TypeConverterRegistry typeConverters = camelContext.getTypeConverterRegistry();
+        // Camel asks the fallback converter that is registered first last
+        typeConverters.addFallbackTypeConverter(new JsonMissTypeConverter(typeConverters), false);
+        typeConverters.addFallbackTypeConverter(new ConversionServiceTypeConverter(conversionService), false);
         if (NativePackageScanResourceResolver.inNativeImage()) {
             camelContext.getCamelContextExtension().addContextPlugin(PackageScanResourceResolver.class, new NativePackageScanResourceResolver());
         }
