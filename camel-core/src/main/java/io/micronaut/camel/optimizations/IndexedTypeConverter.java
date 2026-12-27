@@ -35,7 +35,8 @@ import java.util.function.Supplier;
  * {@link CamelServiceIndex}. The lists of the index are those of every jar of the application when it was built,
  * the jars without directory entries included, so the type converter does not read the list files of the classpath
  * when the index has them, unless the lists of the classpath are merged with those of the index, for jars added to
- * the classpath after the build. The class names are added once.
+ * the classpath after the build. The merged lists have the order of the classpath, by which Camel chooses between
+ * converters, followed by the class names that only the index has. The class names are added once.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -75,10 +76,9 @@ final class IndexedTypeConverter extends DefaultTypeConverter {
         if (indexed == null) {
             return super.findFallbackTypeConverterClasses();
         }
-        Set<String> converters = new LinkedHashSet<>(indexed);
-        if (scanClasspath) {
-            converters.addAll(super.findFallbackTypeConverterClasses());
-        }
+        // the classpath first: its order decides which of the fallback converters Camel tries first
+        Set<String> converters = new LinkedHashSet<>(scanClasspath ? super.findFallbackTypeConverterClasses() : List.of());
+        converters.addAll(indexed);
         return converters;
     }
 
