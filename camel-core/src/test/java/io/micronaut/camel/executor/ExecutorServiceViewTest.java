@@ -779,6 +779,60 @@ class ExecutorServiceViewTest {
     }
 
     @Test
+    void aTaskThatTheExecutorQueuesAsItShutsDownIsRejectedAndDoesNotRun() throws Exception {
+        for (var policy : List.of(ThreadPoolRejectedPolicy.Abort, ThreadPoolRejectedPolicy.CallerRuns)) {
+            ExecutorService single = Executors.newSingleThreadExecutor();
+            var release = new CountDownLatch(1);
+            try {
+                single.execute(() -> await(release));
+                var view = new ExecutorServiceView("test", new ShuttingDown(single, 1), 1, 1, 10, policy);
+                List<Thread> ran = new CopyOnWriteArrayList<>();
+                Runnable task = () -> ran.add(Thread.currentThread());
+                if (policy == ThreadPoolRejectedPolicy.Abort) {
+                    // as ThreadPoolExecutor.execute, which removes the task that it has just queued, and rejects it
+                    assertThrows(RejectedExecutionException.class, () -> view.execute(task));
+                } else {
+                    view.execute(task);
+                }
+                view.shutdown();
+                assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+
+                // the executor ends the tasks of its queue
+                release.countDown();
+                assertTrue(single.awaitTermination(10, TimeUnit.SECONDS));
+                assertEquals(policy == ThreadPoolRejectedPolicy.Abort ? List.of() : List.of(Thread.currentThread()), ran);
+            } finally {
+                release.countDown();
+                single.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    void aWaitingTaskRunsOnceWhenTheExecutorQueuesItsWorkerAsItShutsDown() throws Exception {
+        ExecutorService single = Executors.newSingleThreadExecutor();
+        var release = new CountDownLatch(1);
+        try {
+            single.execute(() -> await(release));
+            var view = new ExecutorServiceView("test", new ShuttingDown(single, 2), 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+            var ran = new AtomicInteger();
+            var waiting = new CompletableFuture<Future<Integer>>();
+            // the first task runs in this thread, and the second waits for it
+            view.execute(() -> waiting.complete(view.submit(ran::incrementAndGet)));
+
+            assertEquals(1, waiting.get().get(5, TimeUnit.SECONDS));
+            view.shutdown();
+            assertTrue(view.awaitTermination(5, TimeUnit.SECONDS));
+            release.countDown();
+            assertTrue(single.awaitTermination(10, TimeUnit.SECONDS));
+            assertEquals(1, ran.get());
+        } finally {
+            release.countDown();
+            single.shutdownNow();
+        }
+    }
+
+    @Test
     void shutdownNowReturnsTheTaskThatACallerLeftToTheExecutor() throws Exception {
         var handedOver = new AtomicInteger();
         var leftToTheExecutor = new CompletableFuture<Runnable>();
@@ -989,6 +1043,30 @@ class ExecutorServiceViewTest {
                 throw new RejectedExecutionException("full");
             }
             executor.execute(command);
+        }
+    }
+
+    /**
+     * An executor that runs the tasks before the given one in their caller, and shuts down once it has queued that one.
+     */
+    private static final class ShuttingDown extends DelegatingExecutor {
+        private final ExecutorService executor;
+        private final AtomicInteger remaining;
+
+        ShuttingDown(ExecutorService executor, int queued) {
+            super(executor);
+            this.executor = executor;
+            this.remaining = new AtomicInteger(queued);
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            if (remaining.decrementAndGet() > 0) {
+                command.run();
+            } else {
+                executor.execute(command);
+                executor.shutdown();
+            }
         }
     }
 

@@ -230,7 +230,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
             // otherwise shutdownNow has returned the task
             return;
         }
-        // the caller-runs policy of the JDK discards a task once its executor is shut down, without an exception
+        // the caller-runs policy of the JDK discards a task once its executor is shut down, without an exception. The executor
+        // may also have queued the task just before: as a JDK thread pool that shuts down while it queues a task, the pool
+        // takes it back and rejects it, so that its submitter knows that it does not run
         if (abandon(worker)) {
             startFailed(worker, new RejectedExecutionException("it is shut down"));
         }
@@ -391,13 +393,14 @@ final class ExecutorServiceView extends AbstractExecutorService {
             boolean handedOver = false;
             try {
                 executor.execute(worker);
-                // an executor that is shut down may have discarded the worker without an exception
+                // an executor that is shut down may have discarded the worker without an exception, or still have it: it does
+                // not say, and a worker runs once
                 handedOver = !executor.isShutdown();
             } catch (Throwable e) {
                 LOG.debug("The Micronaut executor '{}' does not run the waiting tasks of its Camel thread pool", executorName, e);
             }
             if (!handedOver) {
-                // unless the executor has started it, which it does only once
+                // unless the executor has started it
                 worker.run();
             }
         });
