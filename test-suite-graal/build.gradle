@@ -48,6 +48,9 @@ graalvmNative {
         all {
             resources.autodetect()
             buildArgs.add('-H:+ReportExceptionStackTraces')
+            // Netty frees its buffers by closing shared arenas, which GraalVM 25.0 supports only with this option: without
+            // it, each event loop fails when it ends, and closing the Redis client waits for its event loops forever
+            buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport', '-H:-UnlockExperimentalVMOptions')
         }
     }
 }
