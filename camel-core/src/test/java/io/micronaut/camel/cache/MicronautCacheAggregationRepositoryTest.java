@@ -46,13 +46,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -276,6 +279,331 @@ class MicronautCacheAggregationRepositoryTest {
     }
 
     @Test
+    void anExchangeWhoseRemovalFailedIsNotRecovered() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:aggregate:k";
+
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertNotNull(failing.get(camelContext, "k"), "still aggregated");
+        assertFalse(failing.scan(camelContext).contains(read.getExchangeId()), "not completed too");
+        assertNull(failing.recover(camelContext, read.getExchangeId()));
+
+        cache.failing = null;
+        failing.remove(camelContext, "k", read);
+        assertNull(failing.get(camelContext, "k"));
+        assertTrue(failing.scan(camelContext).contains(read.getExchangeId()));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void anExchangeRemovedByAnInvalidationThatFailedAfterwardsIsRecovered() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:aggregate:k";
+        cache.failAfterInvalidation = true;
+
+        // as with a timeout of a remote cache that did remove the entry
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertNull(failing.get(camelContext, "k"));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody(), "the exchange is not lost");
+    }
+
+    @Test
+    void onlyTheRemovalThatFailedToUpdateTheKeysCanBeRetried() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("first"));
+        Exchange stale = failing.get(camelContext, "k");
+        failing.add(camelContext, "k", failing.get(camelContext, "k"), withBody(failing.get(camelContext, "k"), "second"));
+        Exchange current = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", current));
+        cache.failing = null;
+
+        assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", stale));
+        failing.remove(camelContext, "k", current);
+        assertFalse(failing.getKeys().contains("k"));
+        assertEquals("second", failing.recover(camelContext, current.getExchangeId()).getMessage().getBody());
+        assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", current), "removed once");
+    }
+
+    @Test
+    void recoveryEndsARemovalThatFailedToUpdateTheKeys() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody(), "whether the keys can be updated or not");
+        assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", read), "recovered instead");
+        cache.failing = null;
+        // once the cache works again, also for an exchange that is confirmed by then
+        failing.confirm(camelContext, read.getExchangeId());
+        assertTrue(failing.getKeys().contains("k"));
+        assertTrue(failing.scan(camelContext).isEmpty());
+        assertFalse(failing.getKeys().contains("k"));
+    }
+
+    @Test
+    void anExchangeWithAnInvalidVersionIsNotRemoved() {
+        repository.add(camelContext, "k", exchange("v"));
+        Exchange invalid = exchange("other");
+        invalid.setProperty(MicronautCacheAggregationRepository.VERSION_PROPERTY, "not a version");
+
+        assertThrows(RuntimeException.class, () -> repository.remove(camelContext, "k", invalid));
+        assertNotNull(repository.get(camelContext, "k"));
+    }
+
+    @Test
+    void aRemovalCanBeRetriedWhenItsExchangeCannotBeRecovered() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+        String completed = "failing:completed:" + read.getExchangeId();
+        Object json = cache.entries.put(completed, "1:k\nnot JSON");
+        assertNotNull(json, "the entry of the completed exchange");
+        assertThrows(RuntimeException.class, () -> failing.recover(camelContext, read.getExchangeId()));
+        cache.entries.put(completed, json);
+
+        failing.remove(camelContext, "k", read);
+
+        assertFalse(failing.getKeys().contains("k"));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void aKeyIsUsedAgainAfterARecoveryThatFailedToUpdateTheKeys() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        cache.failing = null;
+        failing.add(camelContext, "k", exchange("next"));
+        assertEquals("next", failing.get(camelContext, "k").getMessage().getBody());
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void recoveryUnlistsTheKeyOfAFailedRemoval() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        assertFalse(failing.getKeys().contains("k"));
+    }
+
+    @Test
+    void recoveryUnlistsTheKeyOfAFailedRemovalAfterARestart() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        failing.add(camelContext, "other", exchange("w"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+
+        // the cache still fails to update the keys after the restart, and then works again
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertEquals("v", restarted.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        restarted.confirm(camelContext, read.getExchangeId());
+        cache.failing = null;
+        String listed = (String) cache.entries.get("failing:keys");
+        assertTrue(restarted.scan(camelContext).isEmpty());
+        assertEquals(Set.of("other"), restarted.getKeys());
+
+        // restarted between the confirmation and the scan instead: no completed exchange has the key
+        cache.entries.put("failing:keys", listed);
+        MicronautCacheAggregationRepository again = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertEquals(Set.of("k", "other"), again.getKeys());
+        again.scan(camelContext);
+        assertEquals(Set.of("other"), again.getKeys());
+        assertEquals("w", again.get(camelContext, "other").getMessage().getBody());
+    }
+
+    @Test
+    void unlistsTheKeysWithoutAnExchangeTogetherAfterARestart() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository previous = new MicronautCacheAggregationRepository("failing", cache, codec);
+        for (int i = 0; i < 5; i++) {
+            previous.add(camelContext, "k" + i, exchange("v" + i));
+        }
+        cache.entries.keySet().removeAll(Set.of("failing:aggregate:k0", "failing:aggregate:k2", "failing:aggregate:k4"));
+        int writes = cache.puts.get("failing:keys");
+
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        restarted.scan(camelContext);
+
+        assertEquals(Set.of("k1", "k3"), restarted.getKeys());
+        assertEquals(writes + 1, cache.puts.get("failing:keys"), "one write of the list");
+    }
+
+    @Test
+    void aRemovalCanBeRetriedAfterAReplacementThatIsNotStored() {
+        SlowCache cache = new SlowCache();
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 2000, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, bounded);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+        assertThrows(RuntimeCamelException.class, () -> failing.add(camelContext, "k", exchange("x".repeat(3000))));
+        assertThrows(RuntimeCamelException.class, () -> failing.add(camelContext, "k", null, exchange("x".repeat(3000))));
+
+        failing.remove(camelContext, "k", read);
+
+        assertFalse(failing.getKeys().contains("k"));
+    }
+
+    @Test
+    void anExchangeIsNotRecoveredWhileItsRemovalIsPending() throws Exception {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        CountDownLatch invalidating = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        cache.failing = "failing:aggregate:k";
+        cache.beforeInvalidate = key -> {
+            if (key.equals("failing:aggregate:k")) {
+                invalidating.countDown();
+                await(proceed);
+            }
+        };
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> removal = executor.submit(() -> failing.remove(camelContext, "k", read));
+            assertTrue(invalidating.await(10, TimeUnit.SECONDS));
+            Future<Exchange> recovery = executor.submit(() -> failing.recover(camelContext, read.getExchangeId()));
+            assertThrows(TimeoutException.class, () -> recovery.get(200, TimeUnit.MILLISECONDS), "waits for the removal");
+            proceed.countDown();
+
+            assertThrows(ExecutionException.class, () -> removal.get(10, TimeUnit.SECONDS));
+            assertNull(recovery.get(10, TimeUnit.SECONDS), "still aggregated");
+            assertNotNull(failing.get(camelContext, "k"));
+        }
+    }
+
+    @Test
+    void anExchangeWhoseRemovalIsUncertainIsRecoveredOnlyOnceItIsRemoved() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        // the cache fails to remove the entry, and then to tell whether it did
+        cache.failing = "failing:aggregate:k";
+        cache.beforeInvalidate = key -> cache.failReads = true;
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+        cache.beforeInvalidate = null;
+        cache.failReads = false;
+
+        assertNull(failing.recover(camelContext, read.getExchangeId()), "still aggregated");
+        assertFalse(failing.scan(camelContext).contains(read.getExchangeId()));
+        failing.remove(camelContext, "k", failing.get(camelContext, "k"));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void anExchangeWhoseRemovalIsUncertainIsNotRecoveredAfterARestart() {
+        SlowCache cache = new SlowCache();
+        // a key that needs escaping in the entry of the completed exchange
+        String key = "a\\n:\nb";
+        Exchange read = uncertainRemoval(cache, key);
+
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertNull(restarted.recover(camelContext, read.getExchangeId()), "still aggregated");
+        assertFalse(restarted.scan(camelContext).contains(read.getExchangeId()));
+        restarted.remove(camelContext, key, restarted.get(camelContext, key));
+        assertEquals("v", restarted.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        assertEquals("v", new MicronautCacheAggregationRepository("failing", cache, codec)
+            .recover(camelContext, read.getExchangeId()).getMessage().getBody(), "removed, so completed after another restart too");
+    }
+
+    @Test
+    void anExchangeWhoseRemovalIsUncertainIsNotRecoveredOnceTheAggregationContinuesAfterARestart() {
+        SlowCache cache = new SlowCache();
+        Exchange read = uncertainRemoval(cache, "k");
+        // the entries that cannot be read do not prevent the use of the repository
+        cache.entries.put("failing:completed:unknown", "unknown");
+        cache.entries.put("failing:completed:malformed", "1:k\\\n{}");
+        cache.entries.put("failing:completed-keys", "unknown\nmalformed\n" + cache.entries.get("failing:completed-keys"));
+
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        Exchange current = restarted.get(camelContext, "k");
+        Exchange next = exchange("v+w");
+        restarted.add(camelContext, "k", current, next);
+        restarted.remove(camelContext, "k", next);
+
+        assertNull(restarted.recover(camelContext, read.getExchangeId()), "replaced by the next exchange");
+        assertEquals("v+w", restarted.recover(camelContext, next.getExchangeId()).getMessage().getBody());
+    }
+
+    /**
+     * Adds an exchange, and removes it with a cache that fails to remove the entry, and then to tell whether it did.
+     */
+    private Exchange uncertainRemoval(SlowCache cache, String key) {
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, key, exchange("v"));
+        Exchange read = failing.get(camelContext, key);
+        cache.failing = "failing:aggregate:" + key;
+        cache.beforeInvalidate = invalidated -> cache.failReads = true;
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, key, read));
+        cache.failing = null;
+        cache.beforeInvalidate = null;
+        cache.failReads = false;
+        return read;
+    }
+
+    @Test
+    void aKeyIsListedAgainAfterAWriteOfTheKeysThatFailedAfterwards() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        cache.failAfterInvalidation = true;
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+
+        failing.add(camelContext, "k", exchange("again"));
+
+        assertTrue(new MicronautCacheAggregationRepository("failing", cache, codec).getKeys().contains("k"), "listed in the cache");
+    }
+
+    private static Exchange withBody(Exchange exchange, String body) {
+        exchange.getMessage().setBody(body);
+        return exchange;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     void doesNotStoreAnExchangeTooLargeToBeReadBack() {
         SlowCache cache = new SlowCache();
         JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 256, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
@@ -329,6 +657,9 @@ class MicronautCacheAggregationRepositoryTest {
         final Map<Object, Integer> reads = new ConcurrentHashMap<>();
         volatile @Nullable Consumer<Object> afterPut;
         volatile @Nullable String failing;
+        volatile boolean failAfterInvalidation;
+        volatile boolean failReads;
+        volatile @Nullable Consumer<Object> beforeInvalidate;
 
         @Override
         public String getName() {
@@ -343,6 +674,9 @@ class MicronautCacheAggregationRepositoryTest {
         @Override
         public <T> Optional<T> get(Object key, Argument<T> requiredType) {
             Thread.yield();
+            if (failReads) {
+                throw new IllegalStateException("The cache is not available");
+            }
             reads.merge(key, 1, Integer::sum);
             return Optional.ofNullable(entries.get(key)).map(requiredType.getType()::cast);
         }
@@ -374,7 +708,14 @@ class MicronautCacheAggregationRepositoryTest {
         @Override
         public void invalidate(Object key) {
             Thread.yield();
+            Consumer<Object> hook = beforeInvalidate;
+            if (hook != null) {
+                hook.accept(key);
+            }
             if (key.equals(failing)) {
+                if (failAfterInvalidation) {
+                    entries.remove(key);
+                }
                 throw new IllegalStateException("The cache is not available");
             }
             entries.remove(key);

@@ -20,6 +20,8 @@ import io.micronaut.context.ApplicationContext;
 import org.apache.camel.CamelContext;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.component.timer.TimerComponent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +32,8 @@ import java.util.List;
  * status otherwise.
  */
 public final class Application {
+
+    private static final Logger LOG = LoggerFactory.getLogger(Application.class);
 
     private Application() {
     }
@@ -58,7 +62,7 @@ public final class Application {
                 check(failures, "CAMEL!".equals(reply), "the route replies, got " + reply);
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.error("The application failed", e);
             failures.add("the application failed: " + e);
         }
         if (failures.isEmpty()) {
