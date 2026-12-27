@@ -19,7 +19,7 @@ dependencies {
     testImplementation(mnSql.micronaut.jdbc.hikari)
     testRuntimeOnly(mnTest.junit.jupiter.engine)
     testRuntimeOnly(mnTest.junit.platform.launcher)
-    testRuntimeOnly(mnLogging.logback.classic)
+    testImplementation(mnLogging.logback.classic)
     testRuntimeOnly(mn.micronaut.json.core)
-    testRuntimeOnly(mnSql.h2)
+    testImplementation(mnSql.h2)
 }

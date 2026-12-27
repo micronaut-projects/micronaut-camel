@@ -24,11 +24,13 @@ import org.apache.camel.support.PropertyBindingSupport;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MicronautCamelMetricsServiceConfigurerTest {
@@ -73,5 +75,43 @@ class MicronautCamelMetricsServiceConfigurerTest {
         assertEquals(boolean.class, configurer.getOptionType("enable-message-history", true));
         assertEquals(true, configurer.getOptionValue(metrics, "EnableRoutePolicy", true));
         assertEquals("all", configurer.getOptionValue(metrics, "routePolicyLevel", false));
+    }
+
+    @Test
+    void everyOptionIsSetAndReadByItsName() throws Exception {
+        MicronautCamelMetricsServiceConfigurer configurer = new MicronautCamelMetricsServiceConfigurer();
+        MicronautCamelMetricsService metrics = new MicronautCamelMetricsService(SimpleMeterRegistry::new);
+        try (CamelContext context = new DefaultCamelContext()) {
+            for (Map.Entry<String, Object> option : configurer.getAllOptions(metrics).entrySet()) {
+                String name = option.getKey();
+                // the opposite of each default, and a text of its own for each text
+                Object value = option.getValue() == boolean.class
+                    ? !((Boolean) configurer.getOptionValue(metrics, name, false))
+                    : name.toLowerCase(Locale.ROOT);
+
+                assertTrue(configurer.configure(context, metrics, name, value, false), name);
+                assertEquals(value, configurer.getOptionValue(metrics, name, false), name);
+                assertEquals(option.getValue(), configurer.getOptionType(name, false), name);
+            }
+            assertFalse(configurer.configure(context, metrics, "unknown", "x", true));
+        }
+    }
+
+    @Test
+    void aNameInAnotherCaseOnlyMatchesWhenTheCaseIsIgnored() throws Exception {
+        MicronautCamelMetricsServiceConfigurer configurer = new MicronautCamelMetricsServiceConfigurer();
+        MicronautCamelMetricsService metrics = new MicronautCamelMetricsService(SimpleMeterRegistry::new);
+        String name = "rOuTePoLiCyLeVeL";
+        try (CamelContext context = new DefaultCamelContext()) {
+            assertFalse(configurer.configure(context, metrics, name, "route", false));
+            assertEquals("all", metrics.getRoutePolicyLevel());
+            assertNull(configurer.getOptionType(name, false));
+            assertNull(configurer.getOptionValue(metrics, name, false));
+
+            assertTrue(configurer.configure(context, metrics, name, "route", true));
+            assertEquals("route", metrics.getRoutePolicyLevel());
+            assertEquals(String.class, configurer.getOptionType(name, true));
+            assertEquals("route", configurer.getOptionValue(metrics, name, true));
+        }
     }
 }

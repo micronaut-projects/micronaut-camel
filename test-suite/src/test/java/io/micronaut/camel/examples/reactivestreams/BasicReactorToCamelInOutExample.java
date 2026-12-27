@@ -19,11 +19,14 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.event.StartupEvent;
 import io.micronaut.core.annotation.Order;
 import io.micronaut.runtime.event.annotation.EventListener;
+import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.reactive.streams.api.CamelReactiveStreamsService;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
@@ -53,6 +56,7 @@ public class BasicReactorToCamelInOutExample {
         final AtomicReference<String> latest = new AtomicReference<>();
 
         private final CamelReactiveStreamsService camel;
+        private volatile @Nullable Disposable subscription;
 
         BasicReactorToCamelInOutExampleStreams(CamelReactiveStreamsService camel) {
             this.camel = camel;
@@ -62,7 +66,7 @@ public class BasicReactorToCamelInOutExample {
         @Order(1) // once Camel has started
         void setupStreams(StartupEvent event) {
 
-            Flux.interval(Duration.ofSeconds(8))
+            subscription = Flux.interval(Duration.ofSeconds(8))
                     .map(i -> i + 1) // to start from 1
                     .flatMap(camel.toStream("sqrt", Double.class)) // call Camel and continue
                     .map(d -> "BasicReactorToCamelInOut - sqrt=" + d)
@@ -70,6 +74,13 @@ public class BasicReactorToCamelInOutExample {
                     .doOnNext(latest::set)
                     .subscribe();
 
+        }
+
+        @PreDestroy
+        void stopStreams() { // the timer of Reactor does not stop with the application
+            if (subscription != null) {
+                subscription.dispose();
+            }
         }
     }
 

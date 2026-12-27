@@ -29,6 +29,7 @@ import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.component.nats.NatsComponent;
+import org.apache.camel.component.nats.NatsEndpoint;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -38,6 +39,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 @MicronautTest
@@ -92,6 +94,15 @@ class NatsBridgeTest implements TestPropertyProvider {
         }
 
         orders.assertIsSatisfied();
+    }
+
+    @Test
+    void anEndpointWithServersOfItsOwnConnectsToThem() {
+        NatsEndpoint other = camelContext.getEndpoint("nats:other-orders?servers=nats://other:4222", NatsEndpoint.class);
+        assertNull(other.getConfiguration().getConnection());
+
+        NatsEndpoint same = camelContext.getEndpoint("nats:same-orders?flushTimeout=2000", NatsEndpoint.class);
+        assertSame(connection, same.getConfiguration().getConnection());
     }
 
     @Singleton

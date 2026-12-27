@@ -20,14 +20,15 @@ import jakarta.inject.Singleton
 import org.apache.camel.Produce
 
 /**
- * A Groovy bean with a {@code @Produce} interface, which Camel's post-processor proxies at runtime.
+ * A Groovy bean with a {@code @Produce} interface, which Camel's post-processor proxies at runtime. The interface is
+ * used by this bean only, so the native test fails if the Groovy metadata does not register its proxy.
  */
 @CompileStatic
 @Singleton
 class GroovyShop implements NativeCamelTest.OrderTaker {
 
     @Produce('mock:groovy-orders')
-    NativeCamelTest.Orders orders
+    NativeCamelTest.GroovyOrders orders
 
     @Override
     void order(String order) {

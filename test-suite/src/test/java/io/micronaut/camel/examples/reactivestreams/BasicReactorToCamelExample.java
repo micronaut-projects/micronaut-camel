@@ -19,10 +19,13 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.event.StartupEvent;
 import io.micronaut.core.annotation.Order;
 import io.micronaut.runtime.event.annotation.EventListener;
+import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.reactive.streams.api.CamelReactiveStreamsService;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Subscriber;
+import org.reactivestreams.Subscription;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
@@ -47,6 +50,7 @@ public class BasicReactorToCamelExample {
     public static class BasicReactorToCamelExampleStreams {
 
         private final CamelReactiveStreamsService camel;
+        private volatile @Nullable Subscription subscription;
 
         BasicReactorToCamelExampleStreams(CamelReactiveStreamsService camel) {
             this.camel = camel;
@@ -62,8 +66,16 @@ public class BasicReactorToCamelExample {
             // Emit a string every 7 seconds and push it to the Camel "elements" stream
             Flux.interval(Duration.ofSeconds(7))
                     .map(item -> "element " + item)
+                    .doOnSubscribe(s -> subscription = s)
                     .subscribe(elements);
 
+        }
+
+        @PreDestroy
+        void stopStreams() { // the timer of Reactor does not stop with the application
+            if (subscription != null) {
+                subscription.cancel();
+            }
         }
     }
 
