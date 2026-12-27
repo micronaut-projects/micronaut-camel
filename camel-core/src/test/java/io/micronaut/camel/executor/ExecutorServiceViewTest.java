@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -492,6 +493,38 @@ class ExecutorServiceViewTest {
         context.propagate(() -> view.execute(() -> { }));
         assertSame(next, completionService.poll(10, TimeUnit.SECONDS));
         assertEquals(3, next.get(5, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void onlyTheTaskWhoseContextFailsIsCancelledWhenSeveralAreInvoked() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        Thread submitter = Thread.currentThread();
+        var bindings = new AtomicInteger();
+        // the context fails to bind for the first task only
+        var failingOnce = new ThreadPropagatedContextElement<String>() {
+            @Override
+            public String updateThreadContext() {
+                if (Thread.currentThread() != submitter && bindings.getAndIncrement() == 0) {
+                    throw new IllegalStateException("cannot bind");
+                }
+                return "";
+            }
+
+            @Override
+            public void restoreThreadContext(String previous) {
+                // nothing is bound
+            }
+        };
+        List<Callable<Integer>> tasks = List.of(() -> 1, () -> 2, () -> 3);
+        // with a timeout, all the futures are created before the first task is executed
+        List<Future<Integer>> futures = PropagatedContext.empty().plus(failingOnce)
+            .propagateCall(() -> view.invokeAll(tasks, 10, TimeUnit.SECONDS));
+
+        assertThrows(CancellationException.class, () -> futures.get(0).get(5, TimeUnit.SECONDS));
+        assertEquals(2, futures.get(1).get(5, TimeUnit.SECONDS));
+        assertEquals(3, futures.get(2).get(5, TimeUnit.SECONDS));
         view.shutdown();
         assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
     }

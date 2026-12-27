@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,7 +34,9 @@ import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.TimeUnit;
@@ -80,8 +83,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private final Map<Thread, Integer> threads = new HashMap<>();
     // the workers handed to the Micronaut executor that it has not started yet, in order
     private final Set<Worker> unstarted = new LinkedHashSet<>();
-    // the future that the thread has just created for a task, until it executes it: an ExecutorCompletionService executes
-    // another future, which wraps it
+    // the last future that the thread created, until it executes a task: an ExecutorCompletionService creates one, and at
+    // once executes another future, which wraps it
     private final ThreadLocal<@Nullable Future<?>> created = new ThreadLocal<>();
     private int running;
     // the running workers that the Micronaut executor has accepted or started: only they are sure to run the waiting tasks
@@ -109,12 +112,12 @@ final class ExecutorServiceView extends AbstractExecutorService {
 
     @Override
     protected <T> RunnableFuture<T> newTaskFor(Runnable runnable, T value) {
-        return created(super.newTaskFor(runnable, value));
+        return created(new SubmittedTask<>(Executors.callable(runnable, value)));
     }
 
     @Override
     protected <T> RunnableFuture<T> newTaskFor(Callable<T> callable) {
-        return created(super.newTaskFor(callable));
+        return created(new SubmittedTask<>(callable));
     }
 
     private <T> RunnableFuture<T> created(RunnableFuture<T> future) {
@@ -123,12 +126,23 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     @Override
-    public void execute(Runnable task) {
-        Future<?> future = created.get();
-        created.remove();
-        if (future == null && task instanceof Future<?> executed) {
-            future = executed;
+    public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException {
+        try {
+            return super.invokeAll(tasks, timeout, unit);
+        } finally {
+            // it creates all the futures first, and may time out before it executes any
+            created.remove();
         }
+    }
+
+    @Override
+    public void execute(Runnable task) {
+        Future<?> future = null;
+        if (task instanceof Future<?> executed) {
+            Future<?> last = created.get();
+            future = executed instanceof SubmittedTask || last == null ? executed : last;
+        }
+        created.remove();
         // as any executor: a null task is rejected before it takes a slot that no task would release
         Objects.requireNonNull(task, "task");
         Worker worker = null;
@@ -524,6 +538,18 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 work(takeFirst(), inCaller);
             }
             // otherwise shutdownNow has returned the task
+        }
+    }
+
+    /**
+     * The future of a task submitted to the pool.
+     *
+     * @param <T> The type of the result
+     */
+    private static final class SubmittedTask<T> extends FutureTask<T> {
+
+        SubmittedTask(Callable<T> callable) {
+            super(callable);
         }
     }
 
