@@ -1597,7 +1597,7 @@ runtime = [
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
-The modules are created from the Camel catalog when the project builds, so there is one for each artifact of the Camel version of the release. The Camel extensions that need Spring Boot (<code>camel-spring-batch</code>, <code>camel-spring-ws</code> and <code>camel-spring-ai-*</code>) have no module, nor has <code>camel-jira</code>, whose Jira client is only published to Atlassian&#8217;s Maven repository: add <code>org.apache.camel:camel-jira</code> and that repository to use it. The module of <code>camel-platform-http</code>, <code>micronaut-camel-platform-http</code>, also serves the <code>platform-http</code> component on the Micronaut HTTP server, as described in <a href="#http">HTTP and REST</a>, and the module of <code>camel-servlet</code>, <code>micronaut-camel-servlet</code>, registers Camel&#8217;s servlet with the servlet containers of Micronaut Servlet when <code>camel.servlet.mapping.enabled</code> is <code>true</code>, and the modules of <code>camel-hazelcast</code> and <code>camel-ehcache</code> give their components the Hazelcast instance and the Ehcache cache manager of Micronaut Cache, as described in <a href="#integrations">Integrations</a>: these integrations need the module, not only the Camel artifact.
+The modules are created from the Camel catalog when the project builds, so there is one for each artifact of the Camel version of the release. The Camel extensions that need Spring Boot (<code>camel-spring-batch</code>, <code>camel-spring-ws</code> and <code>camel-spring-ai-*</code>) have no module, nor has <code>camel-jira</code>, whose Jira client is only published to Atlassian&#8217;s Maven repository: add <code>org.apache.camel:camel-jira</code> and that repository to use it. The module of <code>camel-platform-http</code>, <code>micronaut-camel-platform-http</code>, also serves the <code>platform-http</code> component on the Micronaut HTTP server, as described in <a href="#http">HTTP and REST</a>, and the module of <code>camel-servlet</code>, <code>micronaut-camel-servlet</code>, registers Camel&#8217;s servlet with the servlet containers of Micronaut Servlet when <code>camel.servlet.mapping.enabled</code> is <code>true</code>, and the modules of <code>camel-hazelcast</code> and <code>camel-ehcache</code> give their components the Hazelcast instance and the Ehcache cache manager of Micronaut Cache, as described in <a href="#integrations">Integrations</a>: these integrations need the module, not only the Camel artifact. The module of <code>camel-sql</code>, <code>micronaut-camel-sql</code>, also stores the exchanges of camel-sql&#8217;s aggregation repository as JSON with Micronaut Serialization, and so does <code>micronaut-camel-leveldb</code> for <code>camel-leveldb</code>, which has an aggregation repository but no component, as described in <a href="#transactions">Transactions and Databases</a>.
 </td>
 </tr>
 </table>
@@ -6562,6 +6562,186 @@ class OrderRoutes extends RouteBuilder {
 </div>
 </div>
 <div class="sect2">
+<h3 id="_storing_aggregated_exchanges_as_json">Storing aggregated exchanges as JSON</h3>
+<div class="paragraph">
+<p><code>JdbcAggregationRepository</code> stores the exchanges being aggregated with Java serialization by default, so every body and header must be <code>Serializable</code>, and, in a native image, registered for serialization. The <code>JsonJdbcCamelCodec</code> bean of the <code>micronaut-camel-sql</code> module stores them as JSON with the Micronaut <code>JsonMapper</code> instead, when <code>micronaut-serde-jackson</code> (or <code>micronaut-jackson-databind</code>) is on the classpath. The module brings <code>camel-sql</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-sql")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-sql&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-sql"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.serde:micronaut-serde-jackson")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.serde&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-serde-jackson&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.serde:micronaut-serde-jackson"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An aggregation repository storing JSON</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.camel.sql.JsonJdbcCamelCodec;
+import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.camel.processor.aggregate.jdbc.JdbcAggregationRepository;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+@Factory
+public class OrderAggregations {
+
+    @Singleton
+    @Named("orderAggregations")
+    JdbcAggregationRepository orderAggregations(DataSourceTransactionManager transactionManager,
+                                                JsonJdbcCamelCodec codec) { // <b class="conum">(1)</b>
+        JdbcAggregationRepository repository = new JdbcAggregationRepository(
+            transactionManager, "aggregation", transactionManager.getDataSource());
+        repository.setJdbcCamelCodec(codec); // <b class="conum">(2)</b>
+        return repository;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The codec is a bean.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The repository writes and reads its exchanges with the codec.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The JSON keeps the type of every value, so that the body and the headers are read back with their types. The codec stores:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>bodies and headers of JDK value types: strings, numbers, booleans, characters, <code>byte[]</code>, <code>UUID</code>, <code>Date</code>, <code>java.sql.Timestamp</code> and the <code>java.time</code> types</p>
+</li>
+<li>
+<p>bodies and headers of the types that Micronaut Serialization deserializes, <code>@Serdeable</code> (or <code>@Serdeable.Deserializable</code>) types introspected at compile time, which need no reflection in a native image</p>
+</li>
+<li>
+<p>bodies and headers of the types listed in <code>micronaut.camel.json.exchange-codec.allowed-types</code>, by class name, such as <code>@Introspected</code> types with <code>micronaut-jackson-databind</code></p>
+</li>
+<li>
+<p>lists, sets and maps with string keys of such values, such as the list of a body grouped by the aggregation strategy</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Like Camel&#8217;s own codec, it stores the exchange ID, the exchange pattern, the body, the headers, the variables and the aggregation properties. Headers and variables of other types are left out, and a body of another type fails the aggregation. The headers and variables of <code>@Serdeable</code> and allowed types are stored only with the repository&#8217;s <code>allowSerializedHeaders</code> option. Sorted maps and sets keep their order, and are read back sorted when they use the natural order of their elements; those sorted by a comparator are read back as linked maps and sets, in the same order. The tables are the same as with Java serialization.</p>
+</div>
+<div class="paragraph">
+<p>Other types are never instantiated from the stored type names, so the repository&#8217;s <code>deserializationFilter</code> is not needed: the allowed types are indexed once, and the codec fails on any other type name. It also limits what it reads, to protect the application from tampered data:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 16.6666%;">
+<col style="width: 50.0001%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Property</th>
+<th class="tableblock halign-left valign-top">Default</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.camel.json.exchange-codec.allowed-types</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The class names of the types, besides the JDK value types and the <code>@Serdeable</code> types, whose values are stored and read back</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.camel.json.exchange-codec.max-size</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>16777216</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The maximum size in bytes, in UTF-8, of the JSON of an exchange: a larger exchange is neither stored nor read</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.camel.json.exchange-codec.max-depth</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>32</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The maximum depth of nested collections and maps</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>The <code>JsonExchangeCodec</code> bean behind the codec can be used by other repositories, such as <code>MicronautCacheAggregationRepository</code> (see the <a href="#integrations">Micronaut integrations</a>), and the <code>JsonLevelDBSerializer</code> bean of the <code>micronaut-camel-leveldb</code> module, which brings <code>camel-leveldb</code>, stores the exchanges of camel-leveldb&#8217;s <code>LevelDBAggregationRepository</code> with it, with <code>repository.setSerializer(serializer)</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-leveldb")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-leveldb&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-leveldb"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_jpa">JPA</h3>
 <div class="paragraph">
 <p>The Micronaut Camel JPA module runs the <code>jpa</code> component in native Micronaut Hibernate transactions, with the Hibernate transaction manager of Micronaut Data:</p>
@@ -7000,6 +7180,50 @@ public class ImportRepositories {
 </div>
 </div>
 <div class="sect2">
+<h3 id="_aggregation_repositories_on_micronaut_caches">Aggregation repositories on Micronaut caches</h3>
+<div class="paragraph">
+<p><code>MicronautCacheAggregationRepository</code> stores the exchanges that the aggregator EIP is aggregating in a Micronaut cache, as JSON written by the <code>JsonExchangeCodec</code> bean, which needs <code>micronaut-serde-jackson</code> or <code>micronaut-jackson-databind</code>. Bodies and headers can be JDK value types, collections of them, <code>@Serdeable</code> types and the types of <code>micronaut.camel.json.exchange-codec.allowed-types</code>, as for the <a href="#transactions">JDBC aggregation repository</a>.</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An aggregation repository on a cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.cache.SyncCache;
+import io.micronaut.camel.cache.MicronautCacheAggregationRepository;
+import io.micronaut.camel.json.JsonExchangeCodec;
+import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.camel.spi.AggregationRepository;
+
+@Factory
+public class BasketRepositories {
+
+    @Singleton
+    @Named("baskets")
+    AggregationRepository baskets(@Named("baskets") SyncCache&lt;?&gt; cache, // <b class="conum">(1)</b>
+                                  JsonExchangeCodec codec) { // <b class="conum">(2)</b>
+        return new MicronautCacheAggregationRepository(cache, codec);
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The cache configured under <code>micronaut.caches.baskets</code>. It must not evict the entries of the repository, so configure it without a <code>maximum-size</code>, a <code>maximum-weight</code> or an expiry.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The codec that writes the exchanges as JSON.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Use the repository with <code>aggregate(&#8230;&#8203;).aggregationRepository(baskets)</code>. It is recoverable: the completed exchanges stay in the cache until the aggregator confirms them, and are sent again when the route fails, with the <code>recoveryInterval</code>, <code>maximumRedeliveries</code> and <code>deadLetterUri</code> options of Camel&#8217;s recoverable repositories. Setting <code>useRecovery</code> to <code>false</code> disables recovery. The repository supports the optimistic locking of the aggregator, <code>aggregate(&#8230;&#8203;).optimisticLocking()</code>: each stored exchange has a version, carried by the exchanges read from the repository in the <code>CamelOptimisticLockVersion</code> property, and an exchange is replaced or removed only if it was not replaced since it was read. The repository locks a key while it changes it, and the locks are local to the application. Reading takes no lock, and the exchange and the list of keys are separate cache entries, written one after the other: while a key is added or removed, <code>getKeys()</code> can return it although <code>get()</code> returns <code>null</code>, but a stored exchange is always listed. The repository keeps the list of its keys in the cache too, under <code>&lt;name&gt;:keys</code>, read when first needed and then mirrored in memory, and updates it from one application instance only: with a cache shared by several instances, such as a Redis cache, give each instance a repository of its own name, the first argument of the constructor.</p>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_json_with_micronaut_serialization">JSON with Micronaut Serialization</h3>
 <div class="paragraph">
 <p>The <code>micronaut-json</code> data format reads and writes JSON with the Micronaut <code>JsonMapper</code>: <a href="https://micronaut-projects.github.io/micronaut-serialization/latest/guide/">Micronaut Serialization</a>, whose <code>@Serdeable</code> types are introspected at compile time instead of by reflection, or Jackson with <code>micronaut-jackson-databind</code>. Use it in routes with <code>marshal().custom("micronaut-json")</code> and <code>unmarshal().custom("micronaut-json")</code>, or in the REST DSL with <code>camel.rest.json-data-format=micronaut-json</code>. To unmarshal to a type, configure a <code>MicronautJsonDataFormat</code> with <code>setUnmarshalType</code>. Marshalling sets the <code>Content-Type</code> header to <code>application/json</code>, unless <code>setContentTypeHeader(false)</code> turns it off.</p>
@@ -7047,6 +7271,28 @@ public class IntegrationRoutes extends RouteBuilder {
 <td>The body is written as JSON with the Micronaut JSON mapper.</td>
 </tr>
 </table>
+</div>
+<div class="sect3">
+<h4 id="_type_conversion">Type conversion</h4>
+<div class="paragraph">
+<p>When a <code>JsonMapper</code> is present, Camel&#8217;s type converter converts JSON to the types that Micronaut Serialization deserializes, and those types to JSON:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>a JSON object in a <code>String</code>, <code>byte[]</code> or <code>InputStream</code> body to a <code>@Serdeable</code> type, for example with <code>convertBodyTo(Order.class)</code>, <code>getBody(Order.class)</code> or a bean method parameter. Only content whose first character, after a UTF-8 byte order mark, is <code>{</code> is converted, so other content, such as XML, is left to the other converters. Streams are read only when they can be reset, such as Camel&#8217;s stream caches, which stay readable after the conversion, and they are not closed</p>
+</li>
+<li>
+<p>a <code>@Serdeable</code> type to a JSON <code>String</code>, instead of the result of its <code>toString()</code> method</p>
+</li>
+<li>
+<p>a <code>@Serdeable</code> type written as a JSON object to a <code>Map</code></p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The converter is a fallback, so the type converters of Camel and of the application, such as <code>@Converter</code> methods, come first. Maps are converted to <code>@Serdeable</code> types by the Micronaut conversion service, as before, and conversions to other JDK types are left to Camel. Set <code>micronaut.camel.json.type-converter.enabled</code> to <code>false</code> to disable the converter.</p>
+</div>
 </div>
 </div>
 <div class="sect2">
@@ -9951,7 +10197,59 @@ public class PriceService {
 </div>
 </div>
 <div class="paragraph">
-<p>The same applies to the types of message bodies that Camel converts or serializes by reflection, such as POJOs bound by Jackson rather than Micronaut Serialization.</p>
+<p>The same applies to the types of message bodies that Camel converts or serializes by reflection, such as POJOs bound by the <code>jackson</code> data format of camel-jackson rather than Micronaut Serialization.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_data_sources">Data sources</h3>
+<div class="paragraph">
+<p>The <code>sql</code> and <code>jdbc</code> components read the URL and the user of their data source by reflection, to describe the service they connect to. The feature registers these getters (<code>url</code>, <code>jdbcUrl</code>, <code>user</code>, <code>username</code>&#8230;&#8203;) of the data source classes of the image, such as the Hikari data source of <code>micronaut-jdbc-hikari</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_java_serialization_of_exchanges">Java serialization of exchanges</h3>
+<div class="paragraph">
+<p>Some aggregation repositories, such as camel-sql&#8217;s <code>JdbcAggregationRepository</code> and camel-leveldb&#8217;s <code>LevelDBAggregationRepository</code>, store the exchanges with Java serialization by default, in a <code>DefaultExchangeHolder</code>. Java deserialization of data read from a database or a file is a risk, so the feature registers nothing for it unless the image is built with the <code>micronaut.camel.native.exchange-serialization</code> system property set to <code>true</code>. The image build prints a hint when the holder is part of the image but the property is not set, and deserializing an exchange then fails at runtime.</p>
+</div>
+<div class="paragraph">
+<p>Prefer storing the exchanges as JSON with Micronaut Serialization, whose <code>@Serdeable</code> types need no metadata and which never instantiates types from the stored type names: the <code>JsonJdbcCamelCodec</code> of the JDBC aggregation repository, in <code>micronaut-camel-sql</code> (see <a href="#transactions">Transactions and Databases</a>), the <code>JsonLevelDBSerializer</code> of the LevelDB repository, in <code>micronaut-camel-leveldb</code>, or the <code>MicronautCacheAggregationRepository</code> on a Micronaut cache.</p>
+</div>
+<div class="paragraph">
+<p>To keep Java serialization, enable it when the image is built:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">graalvmNative {
+    binaries {
+        main {
+            buildArgs.add("-Dmicronaut.camel.native.exchange-serialization=true")
+        }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>When the holder is part of the image, the feature then registers it for serialization, with the JDK types of the bodies and headers it commonly holds: strings, numbers, booleans, characters, <code>byte[]</code>, <code>char[]</code>, <code>Object[]</code>, <code>String[]</code>, <code>UUID</code>, <code>Date</code> and the <code>ArrayList</code>, <code>LinkedList</code>, <code>HashMap</code>, <code>LinkedHashMap</code>, <code>TreeMap</code>, <code>HashSet</code>, <code>LinkedHashSet</code> and <code>TreeSet</code> collections.</p>
+</div>
+<div class="paragraph">
+<p>Restrict what the image deserializes with a JDK serialization filter, set at runtime with the <code>jdk.serialFilter</code> system property, such as the default <code>deserializationFilter</code> of camel-sql&#8217;s repository, limited to the types the routes store:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">./my-app -Djdk.serialFilter='org.apache.camel.support.DefaultExchangeHolder;java.lang.*;java.math.*;java.util.*;maxdepth=20;maxrefs=10000;maxbytes=10485760;!*'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Register the other types of serialized bodies and headers in the reachability metadata of the application, <code>src/main/resources/META-INF/native-image/&lt;group&gt;/&lt;artifact&gt;/reachability-metadata.json</code>, and allow them in the filter:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">{
+  "reflection": [
+    { "type": "com.example.Order", "serializable": true }
+  ]
+}</code></pre>
+</div>
 </div>
 </div>
 <div class="sect2">
@@ -9968,12 +10266,61 @@ public class PriceService {
 <p>JMX management (<code>camel-management</code>)</p>
 </li>
 <li>
-<p>Java serialization of message bodies of unregistered types, used by some aggregation repositories and by JMS <code>ObjectMessage</code></p>
+<p>Java serialization of message bodies of types that are not registered for serialization, used by some aggregation repositories and by JMS <code>ObjectMessage</code></p>
 </li>
 <li>
 <p>Simple language OGNL calls, <code>${type:&#8230;&#8203;}</code> and <code>#class:</code> references to classes that are not registered for reflection</p>
 </li>
 </ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_micronaut_aot">Micronaut AOT</h3>
+<div class="paragraph">
+<p>Camel looks up a service file on the classpath for each extension it resolves by name, and reads the lists of type converter loaders of every JAR when the context starts. The <code>micronaut-camel-aot</code> module is a <a href="https://micronaut-projects.github.io/micronaut-aot/latest/guide/">Micronaut AOT</a> optimization, <code>camel.service.index</code>, that indexes these service files when the application is built, for the JVM and for native images. The generated code loads the index as a Micronaut static optimization, and Micronaut Camel then creates a Camel context whose factory finders and type converter find the classes in the index. The classes are loaded and initialized at runtime, as without the index.</p>
+</div>
+<div class="paragraph">
+<p>With the Micronaut Gradle plugin, add the module to the AOT plugins, with the version of Micronaut Camel (the <code>aotPlugins</code> configuration does not get the versions of the application&#8217;s BOMs), and enable the optimization:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">dependencies {
+    aotPlugins("io.micronaut.camel:micronaut-camel-aot:1.0.0-SNAPSHOT")
+}
+
+micronaut {
+    aot {
+        configurationProperties.put("camel.service.index.enabled", "true")
+    }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>With Maven, add the module to the <code>aotDependencies</code> of the Micronaut Maven plugin, and <code>camel.service.index.enabled=true</code> to <code>aot.properties</code>.</p>
+</div>
+<div class="paragraph">
+<p>The optimization reads the service files with the class loader of the application that Micronaut AOT analyzes, from every directory and JAR of its classpath, including JARs without directory entries, as some shading plugins write them. Service files that are not valid properties files are skipped and reported in the diagnostics of Micronaut AOT.</p>
+</div>
+<div class="paragraph">
+<p>With the index, Camel finds the type converter loaders and the fallback type converters in the lists of the index only, which are those of every JAR of the application when it was built. Set <code>micronaut.camel.service-index.scan-classpath</code> to <code>true</code> to also read the lists of the classpath when the context starts, for JARs added to the classpath after the build. Components, data formats, languages and the other extensions that are not in the index are still looked up on the classpath, and the classes found in the index are cached like those of the classpath.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_runtime_class_loading">Runtime class loading</h3>
+<div class="paragraph">
+<p>GraalVM 25 has experimental support for loading classes at runtime in a native image (Crema), with <code>-H:+UnlockExperimentalVMOptions -H:+RuntimeClassLoading</code>. Micronaut Camel initializes everything at runtime, so it does not prevent it. <code>./gradlew :test-suite-graal:nativeTest -Pcrema</code> builds the native test image with these options.</p>
+</div>
+<div class="paragraph">
+<p>With GraalVM 25.0.4, the whole native test suite passes in such an image, the Kafka, SQL and Jackson tests included. The image is larger (about 320 MB instead of 170 MB for the test suite), as it keeps the open type world that runtime class loading needs. At runtime the image warns that the boot class loader is unavailable unless <code>java.home</code> is set, which only matters for classes loaded at runtime from the JDK.</p>
+</div>
+<div class="paragraph">
+<p>An image with runtime class loading has no file system of its resources to list, so the feature also writes the list of the route resources of the image (under <code>camel/</code>, <code>camel-rest/</code>, <code>camel-template/</code> and <code>kamelets/</code>), from which YAML routes such as <code>classpath:camel/*</code> are found.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_tested_components">Tested components</h3>
+<div class="paragraph">
+<p>The <code>test-suite-graal</code> project of Micronaut Camel runs routes in a native image with <code>./gradlew :test-suite-graal:nativeTest</code>. It covers the Java and YAML DSLs, bean binding, the Camel annotations, <code>platform-http</code> with the REST DSL, JSON with Micronaut Serialization (including type conversion), the <code>jackson</code> data format of camel-jackson, the <code>sql</code> component and <code>JdbcAggregationRepository</code> (with JSON, and with Java serialization, which the test image enables with <code>-Dmicronaut.camel.native.exchange-serialization=true</code>) on an H2 data source of <code>micronaut-jdbc-hikari</code>, and the <code>kafka</code> component. The Kafka test gets its broker from <a href="https://micronaut-projects.github.io/micronaut-test-resources/latest/guide/">Micronaut Test Resources</a>, whose server, started by the <code>io.micronaut.test-resources</code> Gradle plugin, provides <code>kafka.bootstrap.servers</code> to the native test binary; the test is skipped when the server cannot start Kafka, for example without a container runtime.</p>
 </div>
 <div class="paragraph">
 <p>Camel components whose third-party libraries need reachability metadata get it from the <a href="https://github.com/oracle/graalvm-reachability-metadata">GraalVM Reachability Metadata Repository</a>, which the Micronaut and GraalVM Gradle and Maven plugins enable.</p>

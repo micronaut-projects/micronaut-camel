@@ -1,5 +1,6 @@
 io.micronaut.camel
 io.micronaut.camel.annotation
+io.micronaut.camel.aot
 io.micronaut.camel.cache
 io.micronaut.camel.convert
 io.micronaut.camel.event
@@ -12,9 +13,11 @@ io.micronaut.camel.jms.connection
 io.micronaut.camel.jpa
 io.micronaut.camel.json
 io.micronaut.camel.kafka
+io.micronaut.camel.leveldb
 io.micronaut.camel.mcp
 io.micronaut.camel.micrometer
 io.micronaut.camel.objectstorage
+io.micronaut.camel.optimizations
 io.micronaut.camel.processor
 io.micronaut.camel.properties
 io.micronaut.camel.registry
@@ -22,5 +25,6 @@ io.micronaut.camel.requires
 io.micronaut.camel.scheduling
 io.micronaut.camel.security
 io.micronaut.camel.servlet.mapping
+io.micronaut.camel.sql
 io.micronaut.camel.test
 io.micronaut.camel.transaction

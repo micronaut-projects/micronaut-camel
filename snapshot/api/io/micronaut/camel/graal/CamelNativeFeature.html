@@ -103,6 +103,14 @@ implements org.graalvm.nativeimage.hosted.Feature</span></div>
     <li>the route builders, whose fields and methods Camel inspects, and the exception types that
     <code>onException</code> and <code>doCatch</code> refer to by name</li>
     <li>when the YAML DSL is present, the UTF-32 charsets its parser detects, rather than every charset</li>
+    <li>the getters that Camel reads by reflection to describe the services that components connect to,
+    such as the URL and user of the data sources of the <code>sql</code> and <code>jdbc</code> components</li>
+    <li>the list of the route resources of the image, which the image cannot always list at runtime</li>
+    <li>only when the image is built with the <code>micronaut.camel.native.exchange-serialization</code> system property set to
+    <code>true</code>, and Camel's <code>DefaultExchangeHolder</code> is used, which the JDBC, LevelDB and other
+    aggregation repositories write with Java serialization: the holder and the JDK types of the bodies and
+    headers it holds, for Java deserialization. It is opt-in, as it opens Java deserialization of these
+    types to whatever the repositories read</li>
 </ul>
 
 <p>The classes Camel only instantiates, the type converter loaders, the fallback type converters, the

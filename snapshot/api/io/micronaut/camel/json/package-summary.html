@@ -65,7 +65,9 @@ loadScripts(document, 'script');</script>
 <div class="package-signature"><span class="annotations">@NullMarked
 </span>package <span class="element-name">io.micronaut.camel.json</span></div>
 <section class="package-description" id="package-description">
-<div class="block">A Camel data format on the Micronaut JSON mapper, which is reflection-free with Micronaut Serialization.</div>
+<div class="block">Camel on the Micronaut JSON mapper, which is reflection-free with Micronaut Serialization: a data format, a
+fallback type converter between serializable types and JSON, and a codec of the exchanges that repositories
+persist.</div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>1.0.0</dd>
@@ -95,6 +97,16 @@ loadScripts(document, 'script');</script>
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
 <div class="table-header col-last">Description</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="JsonExchangeCodec.html" title="class in io.micronaut.camel.json">JsonExchangeCodec</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Writes the message of an exchange as JSON with the Micronaut <code>JsonMapper</code>, and reads it back,
+for the repositories that persist exchanges, such as aggregation repositories.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="JsonMissTypeConverter.html" title="class in io.micronaut.camel.json">JsonMissTypeConverter</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">A fallback type converter that keeps Camel from remembering that text, bytes or a stream cannot be converted to a
+serializable type.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">A Camel JSON data format on the Micronaut <code>JsonMapper</code>: Micronaut Serialization, or Jackson
