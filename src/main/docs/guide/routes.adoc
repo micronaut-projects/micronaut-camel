@@ -46,10 +46,10 @@ YAML routes call Micronaut beans by name, as described in <<beans, Beans and the
 
 === XML routes
 
-XML routes, which Camel loads with the XML DSL of `camel-xml-io-dsl`, and Spring XML contexts are not supported: write the routes with the Java DSL or the YAML DSL. When `camel.main.routes-include-pattern` matches XML files, the application fails to start with a message that names the files:
+XML routes, which Camel loads with the XML DSL of `camel-xml-io-dsl`, and Spring XML contexts are not supported: write the routes with the Java DSL or the YAML DSL. When `camel.main.routes-include-pattern` matches XML files, and no `RoutesBuilderLoader` for the `xml` file extension, such as that of `camel-xml-io-dsl`, is on the classpath, the application fails to start with a message that names the files:
 
 ----
 XML routes are not supported by Micronaut Camel: camel.main.routes-include-pattern (classpath:camel/*) matches classpath:camel/orders.xml. Write the routes with the Java DSL, as RouteBuilder beans, or with the YAML DSL (camel-yaml-dsl), or exclude the XML files from camel.main.routes-include-pattern
 ----
 
-Without the check, Camel would only report that it cannot find a `RoutesBuilderLoader` for the `xml` file extension. To keep XML files next to the routes, for example for another tool, exclude them with `camel.main.routes-exclude-pattern`, or narrow the include pattern, such as `classpath:camel/*.yaml`.
+Without the check, Camel would only report that it cannot find the loader. With such a loader, there is no check, and Camel loads the files. To keep XML files next to the routes, for example for another tool, exclude them with `camel.main.routes-exclude-pattern`, or narrow the include pattern, such as `classpath:camel/*.yaml`.
