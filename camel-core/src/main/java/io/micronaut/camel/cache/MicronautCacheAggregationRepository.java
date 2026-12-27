@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -252,25 +253,20 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     }
 
     /**
-     * Ends the pending removal of a completed exchange that is to be recovered, after any removal in progress of its key.
+     * Ends a removal whose exchange was recovered: it is not to be retried, and its key is no longer listed. When the
+     * cache fails, the next scan tries again.
      */
-    private void endRemoval(Removal removal) {
+    private void endRecovered(Removal removal) {
         String key = removal.key();
         synchronized (lock(key)) {
             if (removals.get(key) != removal) {
                 return;
             }
-            Stored current = stored(aggregateKey(key));
-            undoRemoval(key, current);
-            if (current != null) {
-                // still aggregated, or replaced by another exchange
-                removals.remove(key);
-                return;
-            }
-            // recovered, so the removal is not to be retried
-            removals.put(key, removal.asRecovered());
             try {
-                finishRemoval(key);
+                if (stored(aggregateKey(key)) == null) {
+                    keys.remove(key);
+                }
+                removals.remove(key);
             } catch (RuntimeException e) {
                 LOG.debug("Failed to remove the key {} from the list of keys: {}", key, e.getMessage(), e);
             }
@@ -321,17 +317,25 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     @Override
     public Set<String> scan(CamelContext camelContext) {
+        for (Removal removal : removals.values()) {
+            if (removal.recovered()) {
+                endRecovered(removal);
+            }
+        }
         return completedKeys.snapshot();
     }
 
     @Override
     public @Nullable Exchange recover(CamelContext camelContext, String exchangeId) {
-        String cacheKey = completedKey(exchangeId);
         while (true) {
             Removal pending = pendingRemoval(exchangeId);
             if (pending != null) {
-                // without the lock of the completed exchange, which a removal takes after that of its key
-                endRemoval(pending);
+                // the lock of the key first, as a removal does
+                synchronized (lock(pending.key())) {
+                    if (removals.get(pending.key()) == pending) {
+                        return recover(camelContext, pending);
+                    }
+                }
             }
             Stored stored;
             synchronized (completedLock(exchangeId)) {
@@ -339,15 +343,41 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
                     // a removal failed in the meantime
                     continue;
                 }
-                stored = stored(cacheKey);
-                if (stored == null) {
-                    // listed by a removal that failed to store the exchange: no longer scanned
-                    completedKeys.remove(exchangeId);
-                    return null;
-                }
+                stored = storedCompleted(exchangeId);
             }
-            return decode(camelContext, cacheKey, stored);
+            return stored != null ? decode(camelContext, completedKey(exchangeId), stored) : null;
         }
+    }
+
+    /**
+     * Recovers the exchange of a removal that the cache failed to finish, unless it is still aggregated.
+     */
+    private @Nullable Exchange recover(CamelContext camelContext, Removal pending) {
+        String key = pending.key();
+        String exchangeId = Objects.requireNonNull(pending.exchangeId());
+        undoRemoval(key, stored(aggregateKey(key)));
+        Stored stored;
+        synchronized (completedLock(exchangeId)) {
+            stored = storedCompleted(exchangeId);
+        }
+        if (stored == null) {
+            return null;
+        }
+        // the removal can be retried until the exchange is read
+        Exchange exchange = decode(camelContext, completedKey(exchangeId), stored);
+        Removal recovered = pending.asRecovered();
+        removals.put(key, recovered);
+        endRecovered(recovered);
+        return exchange;
+    }
+
+    private @Nullable Stored storedCompleted(String exchangeId) {
+        Stored stored = stored(completedKey(exchangeId));
+        if (stored == null) {
+            // listed by a removal that failed to store the exchange: no longer scanned
+            completedKeys.remove(exchangeId);
+        }
+        return stored;
     }
 
     @Override

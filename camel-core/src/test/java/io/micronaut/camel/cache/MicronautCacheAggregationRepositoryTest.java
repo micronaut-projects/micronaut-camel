@@ -343,6 +343,44 @@ class MicronautCacheAggregationRepositoryTest {
         assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody(), "whether the keys can be updated or not");
         assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", read), "recovered instead");
         cache.failing = null;
+        // once the cache works again, also for an exchange that is confirmed by then
+        failing.confirm(camelContext, read.getExchangeId());
+        assertTrue(failing.getKeys().contains("k"));
+        assertTrue(failing.scan(camelContext).isEmpty());
+        assertFalse(failing.getKeys().contains("k"));
+    }
+
+    @Test
+    void aRemovalCanBeRetriedWhenItsExchangeCannotBeRecovered() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+        String completed = "failing:completed:" + read.getExchangeId();
+        Object json = cache.entries.put(completed, "1:not JSON");
+        assertNotNull(json, "the entry of the completed exchange");
+        assertThrows(RuntimeException.class, () -> failing.recover(camelContext, read.getExchangeId()));
+        cache.entries.put(completed, json);
+
+        failing.remove(camelContext, "k", read);
+
+        assertFalse(failing.getKeys().contains("k"));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void aKeyIsUsedAgainAfterARecoveryThatFailedToUpdateTheKeys() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        cache.failing = null;
         failing.add(camelContext, "k", exchange("next"));
         assertEquals("next", failing.get(camelContext, "k").getMessage().getBody());
         assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
