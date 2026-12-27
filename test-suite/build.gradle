@@ -84,6 +84,15 @@ dependencies {
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelMcp)
     testImplementation(libs.camel.ai.tool)
+    // the integrations of the guide's inline samples
+    testImplementation(projects.micronautCamelHazelcast)
+    testImplementation(mnCache.micronaut.cache.hazelcast)
+    testImplementation(projects.micronautCamelEhcache)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(projects.micronautCamelGcp)
+    testImplementation(libs.camel.google.pubsub)
+    testImplementation(projects.micronautCamelServlet)
+    testImplementation(mnServlet.servlet.api)
 
     // cloud and AI examples
     testImplementation(libs.camel.aws2.s3)
