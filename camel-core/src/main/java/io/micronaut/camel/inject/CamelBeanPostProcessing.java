@@ -58,8 +58,11 @@ final class CamelBeanPostProcessing implements BeanCreatedEventListener<Object> 
         String name = definition.getBeanType().getName();
         CamelBeanPostProcessor postProcessor = PluginHelper.getBeanPostProcessor(camelContext.get());
         try {
-            Object processed = postProcessor.postProcessBeforeInitialization(bean, name);
-            return postProcessor.postProcessAfterInitialization(processed, name);
+            // Camel's post-processor gives back the bean, or one that replaces it: the bean stays if it gives back none
+            Object before = postProcessor.postProcessBeforeInitialization(bean, name);
+            Object processed = before != null ? before : bean;
+            Object after = postProcessor.postProcessAfterInitialization(processed, name);
+            return after != null ? after : processed;
         } catch (Exception e) {
             throw RuntimeCamelException.wrapRuntimeCamelException(e);
         }

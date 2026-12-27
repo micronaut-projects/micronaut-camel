@@ -54,6 +54,9 @@ dependencies {
     testRuntimeOnly(mn.snakeyaml)
     testRuntimeOnly(mnLogging.logback.classic)
     testRuntimeOnly(mnSql.h2)
+    // the GraalVM metadata of Groovy registers its ANTLR code generator, which refers to StringTemplate: without it,
+    // the image build of GraalVM 25.0 fails with "Type not found during analysis"
+    testRuntimeOnly(libs.stringtemplate)
 }
 
 graalvmNative {

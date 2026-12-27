@@ -10,6 +10,7 @@ dependencies {
     api(libs.camel.servlet)
     // provided by the servlet container of the application, such as micronaut-http-server-jetty
     compileOnly(mnServlet.servlet.api)
+    compileOnly(mnServlet.micronaut.servlet.engine)
     // to warn of the Micronaut routes that the mapping hides, when the application has the router
     compileOnly(mn.micronaut.router)
 

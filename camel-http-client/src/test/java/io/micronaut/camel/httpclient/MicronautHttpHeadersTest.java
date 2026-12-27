@@ -18,9 +18,11 @@ package io.micronaut.camel.httpclient;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
+import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.FluentProducerTemplate;
 import org.apache.camel.Message;
+import org.apache.camel.support.DefaultHeaderFilterStrategy;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,9 @@ class MicronautHttpHeadersTest implements TestPropertyProvider {
 
     @Inject
     FluentProducerTemplate producer;
+
+    @Inject
+    CamelContext camelContext;
 
     @Override
     public Map<String, String> getProperties() {
@@ -94,6 +99,33 @@ class MicronautHttpHeadersTest implements TestPropertyProvider {
         assertEquals("Bearer token", request.headers().get("Authorization").get(0));
         assertEquals("SESSION=abc", request.headers().get("Cookie").get(0));
         assertFalse(request.hasHeader("Proxy-Authorization"), "hop-by-hop");
+    }
+
+    @Test
+    void theContentTypeOfTheResponseReplacesTheOneOfTheRequest() {
+        Exchange exchange = producer.to("micronaut-http:inventory/stock")
+            .withHeader(Exchange.CONTENT_TYPE, "application/json")
+            .withBody("{}")
+            .send();
+
+        assertEquals("text/plain", exchange.getMessage().getHeader(Exchange.CONTENT_TYPE));
+    }
+
+    @Test
+    void aContentTypeThatTheFilterRejectsIsNotAMessageHeader() {
+        DefaultHeaderFilterStrategy strategy = new DefaultHeaderFilterStrategy();
+        strategy.setLowerCase(true);
+        strategy.getInFilter().add("content-type");
+        camelContext.getRegistry().bind("noContentType", strategy);
+
+        Exchange exchange = producer.to("micronaut-http:inventory/stock?headerFilterStrategy=#noContentType")
+            .withHeader(Exchange.CONTENT_TYPE, "application/json")
+            .withBody("{}")
+            .send();
+
+        assertNull(exchange.getException());
+        assertEquals("ok", exchange.getMessage().getBody(String.class));
+        assertNull(exchange.getMessage().getHeader(Exchange.CONTENT_TYPE));
     }
 
     @Test

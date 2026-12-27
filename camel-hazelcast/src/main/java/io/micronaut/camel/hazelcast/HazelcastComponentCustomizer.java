@@ -17,11 +17,11 @@ package io.micronaut.camel.hazelcast;
 
 import com.hazelcast.cluster.Member;
 import com.hazelcast.core.HazelcastInstance;
+import io.micronaut.camel.BeanProviders;
 import io.micronaut.camel.properties.CamelComponentOptions;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
-import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.util.StringUtils;
 import jakarta.inject.Singleton;
 import org.apache.camel.Component;
@@ -32,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -40,7 +41,8 @@ import java.util.Optional;
  * unless {@code camel.component.<name>.hazelcast-instance} is set. Without it, each component would
  * start a Hazelcast member of its own.
  *
- * <p>When {@code camel.component.<name>.hazelcast-mode} is set, the instance of Micronaut is only
+ * <p>When {@code camel.component.<name>.hazelcast-mode}, or {@code camel.beans.<name>.hazelcast-mode} for a
+ * component declared as a bean, is set, the instance of Micronaut is only
  * given to the component if it is of that kind: a client for {@code client}, a member for
  * {@code node}. Otherwise the component creates its own, as configured.</p>
  *
@@ -84,13 +86,8 @@ final class HazelcastComponentCustomizer implements ComponentCustomizer {
             || CamelComponentOptions.isSet(environment, name, "hazelcastInstance")) {
             return;
         }
-        Optional<HazelcastInstance> instance;
-        try {
-            instance = instances.find(null);
-        } catch (NonUniqueBeanException e) {
-            // several instances and none is primary: the routes must choose
-            return;
-        }
+        // empty too when there are several and none is primary: the routes must then choose
+        Optional<HazelcastInstance> instance = BeanProviders.findSingle(instances, null);
         if (instance.isEmpty()) {
             return;
         }
@@ -107,15 +104,17 @@ final class HazelcastComponentCustomizer implements ComponentCustomizer {
     /**
      * @param name      The name of the component
      * @param component The component
-     * @return The mode of the component, if it is configured: camel-main applies the
-     * {@code camel.component.*} options after the customizers, so they are read from the environment
+     * @return The mode of the component, if it is configured. It is read from the environment: camel-main applies the
+     * {@code camel.component.*} options after the customizers, and a component that {@code camel.beans.*} sets to
+     * {@code node} is not told from one with the default mode
      */
     private @Nullable String mode(String name, HazelcastDefaultComponent component) {
-        String prefix = "camel.component." + name + '.';
-        Optional<String> configured = environment.getProperty(prefix + "hazelcast-mode", String.class)
-            .or(() -> environment.getProperty(prefix + "hazelcastMode", String.class));
-        if (configured.isPresent()) {
-            return configured.get();
+        for (String prefix : List.of("camel.component.", "camel.beans.")) {
+            Optional<String> configured = environment.getProperty(prefix + name + ".hazelcast-mode", String.class)
+                .or(() -> environment.getProperty(prefix + name + ".hazelcastMode", String.class));
+            if (configured.isPresent()) {
+                return configured.get();
+            }
         }
         String mode = component.getHazelcastMode();
         // the component's default is a member

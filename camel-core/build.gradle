@@ -15,6 +15,7 @@ dependencies {
     // integrations that apply when the Micronaut module is present
     compileOnly(mn.micronaut.json.core)
     compileOnly(mnCache.micronaut.cache.core)
+    compileOnly(mnJms.micronaut.jms.core)
     compileOnly(libs.camel.hashicorp.vault)
     // the GraalVM feature, only used when building a native image
     compileOnly(mn.graalvm.nativeimage)
@@ -99,4 +100,10 @@ testing {
 
 tasks.named('check') {
     dependsOn(testing.suites.pulsarTest, testing.suites.autowireTest)
+}
+
+tasks.named('prepareJavadocAggregation') {
+    // the @RequiresCamel* annotations that the processor generates are public API, used by the other modules
+    dependsOn('compileJava')
+    sources.from(tasks.named('compileJava', JavaCompile).flatMap { it.options.generatedSourceOutputDirectory })
 }

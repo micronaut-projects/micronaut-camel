@@ -34,9 +34,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import reactor.core.publisher.Mono;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -126,6 +128,12 @@ class ReactiveStreamsTest implements TestPropertyProvider {
         await(reactorToCamelInOut.latest::get, ReactiveStreamsTest::isSquareRoot, "the square root of a whole number");
         assertTrue(elements.matches(20, TimeUnit.SECONDS));
         assertTrue(userInfo.matches(20, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void camelComputesTheSquareRootForReactor() {
+        // a known number, as an unchanged one is also the square root of a whole number
+        assertEquals(3.0, Mono.from(camelReactiveStreamsService.toStream("sqrt", 9L, Double.class)).block(Duration.ofSeconds(20)));
     }
 
     @Test

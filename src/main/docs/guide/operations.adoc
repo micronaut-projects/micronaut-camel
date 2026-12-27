@@ -148,7 +148,7 @@ camel:
 
 The metrics are recorded by Camel's route policy (`camel.route.policy` and `camel.exchanges.*`), exchange event notifier (`camel.exchange.event.notifier`), route event notifier (`camel.routes.added` and `camel.routes.running`) and, when `enable-message-history` is set, message history (`camel.message.history`). `naming-strategy: legacy` switches to Camel's earlier meter names.
 
-Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`. When routes are reloaded, `camel.metrics.clear-on-reload` (enabled by default) removes the message history meters of the reloaded routes, and of the routes the reload removed, so that the timers of nodes that no longer exist do not remain. Only the meters of the Camel context are removed, since the registry is shared with the application. The route policy resets the meters of a reloaded route itself, and the meters of the other routes are kept. A `CamelMetricsService` bean of the application replaces the one of Micronaut Camel.
+Camel Main's `camel.metrics.path` and `camel.metrics.text-format-version` options configure Camel's own Prometheus endpoint, so they are ignored. Micrometer binders are configured with Micronaut's `micronaut.metrics.binders.*` options rather than `camel.metrics.binders`. When routes are reloaded, `camel.metrics.clear-on-reload` (enabled by default) removes the message history meters of the reloaded routes, and those of a route when it is removed, also by a reload that removes every route, so that the timers of nodes that no longer exist do not remain. Only the meters of the Camel context are removed, since the registry is shared with the application. The route policy resets the meters of a reloaded route itself, and the meters of the other routes are kept. A `CamelMetricsService` bean of the application replaces the one of Micronaut Camel.
 
 The `micrometer` component also uses the Micronaut registry, whether or not `camel.metrics.enabled` is set:
 
@@ -196,13 +196,13 @@ camel:
 
 The services of `camel-kubernetes` (`camel.cluster.kubernetes.*`), `camel-zookeeper` (`camel.cluster.zookeeper.*`), `camel-consul`, `camel-infinispan` and `camel-jgroups-raft` are configured the same way. A bean that implements `CamelClusterService` is also added to the `CamelContext`, so a cluster service can be created as a Micronaut bean instead:
 
-snippet::io.micronaut.camel.docs.operations.ClusterFactory[tags="factory", indent=0, title="A cluster service bean", languages="java,python"]
+snippet::io.micronaut.camel.docs.operations.ClusterFactory[tags="factory", indent=0, title="A cluster service bean"]
 
 <1> The directory of the lock files, which the instances share, from the `cluster.root` property.
 
 A route then runs on the leader only when it consumes from a `master:` endpoint, of `camel-master`, which wraps the endpoint of the route, or when it has a `ClusteredRoutePolicy`:
 
-snippet::io.micronaut.camel.docs.operations.ReportRoutes[tags="routes", indent=0, title="A route that runs on the leader", languages="java,python"]
+snippet::io.micronaut.camel.docs.operations.ReportRoutes[tags="routes", indent=0, title="A route that runs on the leader"]
 
 <1> The instance that holds the leadership of the `reports` namespace consumes from `timer:reports`.
 
