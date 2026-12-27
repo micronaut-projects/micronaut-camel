@@ -15,25 +15,21 @@
  */
 package io.micronaut.camel;
 
-import io.micronaut.context.BeanContext;
+import io.micronaut.context.BeanProvider;
+import io.micronaut.context.Qualifier;
+import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.inject.BeanDefinition;
-import io.micronaut.inject.qualifiers.Qualifiers;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
 
 /**
  * Finds the one bean that an integration gives a Camel component, such as the connection factory of
- * a Micronaut messaging module: the only candidate, or the primary one when there are several. When
- * there are several candidates and none is primary, there is no bean to give, and the component is
- * left for the application to configure, instead of failing with a
- * {@link io.micronaut.context.exceptions.NonUniqueBeanException}.
+ * a Micronaut messaging module: the one that an injection point would get, so the only candidate, or
+ * the primary one when there are several. When Micronaut cannot choose among several, there is no bean
+ * to give, and the component is left for the application to configure.
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -47,40 +43,20 @@ public final class BeanProviders {
     }
 
     /**
-     * @param beanContext The bean context
-     * @param type        The type of bean
-     * @param <T>         The type of bean
-     * @return The only bean of the type, or the primary one, if any
+     * {@link BeanProvider#isResolvable()} is no alternative: it is {@code false} when there are several
+     * beans, even if one of them is primary.
+     *
+     * @param provider  The provider of the beans
+     * @param qualifier Selects the candidates, or {@code null} for all the beans of the provider
+     * @param <T>       The type of bean
+     * @return The bean, or empty when there is none or Micronaut cannot choose among several
      */
-    public static <T> Optional<T> findSingle(BeanContext beanContext, Class<T> type) {
-        return findSingle(beanContext, type, null, definition -> true);
-    }
-
-    /**
-     * @param beanContext The bean context
-     * @param type        The type of bean
-     * @param name        The name of the bean, or {@code null} for a bean of any name
-     * @param filter      Selects the candidates among the beans of the type, by their definition
-     * @param <T>         The type of bean
-     * @return The only bean that matches, or the primary one, if any
-     */
-    public static <T> Optional<T> findSingle(BeanContext beanContext,
-                                             Class<T> type,
-                                             @Nullable String name,
-                                             Predicate<? super BeanDefinition<T>> filter) {
-        Collection<BeanDefinition<T>> definitions = name == null
-            ? beanContext.getBeanDefinitions(type)
-            : beanContext.getBeanDefinitions(type, Qualifiers.byName(name));
-        List<BeanDefinition<T>> candidates = definitions.stream().filter(filter).toList();
-        List<BeanDefinition<T>> matching = candidates.size() > 1
-            ? candidates.stream().filter(BeanDefinition::isPrimary).toList()
-            : candidates;
-        if (matching.size() == 1) {
-            return Optional.of(beanContext.getBean(matching.get(0)));
+    public static <T> Optional<T> findSingle(BeanProvider<T> provider, @Nullable Qualifier<T> qualifier) {
+        try {
+            return provider.find(qualifier);
+        } catch (NonUniqueBeanException e) {
+            LOG.debug("Not selecting a bean for Camel: {}", e.getMessage());
+            return Optional.empty();
         }
-        if (!candidates.isEmpty() && LOG.isDebugEnabled()) {
-            LOG.debug("Not selecting a {} for Camel among {} beans, none of which is primary", type.getSimpleName(), candidates.size());
-        }
-        return Optional.empty();
     }
 }

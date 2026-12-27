@@ -16,10 +16,12 @@
 package io.micronaut.camel;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BeanProvidersTest {
@@ -35,32 +38,37 @@ class BeanProvidersTest {
     @Test
     void theOnlyBeanIsFound() {
         try (ApplicationContext context = run("single")) {
-            assertEquals(Optional.of(new Greeting("only")), BeanProviders.findSingle(context, Greeting.class));
+            assertEquals(Optional.of(new Greeting("only")), BeanProviders.findSingle(greetings(context), null));
         }
     }
 
     @Test
     void thePrimaryBeanIsFoundAmongSeveral() {
         try (ApplicationContext context = run("primary")) {
-            assertEquals(Optional.of(new Greeting("primary")), BeanProviders.findSingle(context, Greeting.class));
+            // several beans match, so BeanProvider.isResolvable() does not account for the primary one
+            assertFalse(greetings(context).isResolvable());
+            assertEquals(Optional.of(new Greeting("primary")), BeanProviders.findSingle(greetings(context), null));
         }
     }
 
     @Test
     void noBeanIsFoundAmongSeveralWithoutAPrimaryOne() {
         try (ApplicationContext context = run("several")) {
-            assertTrue(BeanProviders.findSingle(context, Greeting.class).isEmpty());
+            assertTrue(BeanProviders.findSingle(greetings(context), null).isEmpty());
         }
     }
 
     @Test
-    void beansAreSelectedByNameAndDefinition() {
+    void beansAreSelectedByQualifier() {
         try (ApplicationContext context = run("several")) {
             assertEquals(Optional.of(new Greeting("second")),
-                BeanProviders.findSingle(context, Greeting.class, "second", definition -> true));
-            assertTrue(BeanProviders.findSingle(context, Greeting.class, "third", definition -> true).isEmpty());
-            assertTrue(BeanProviders.findSingle(context, Greeting.class, null, definition -> false).isEmpty());
+                BeanProviders.findSingle(greetings(context), Qualifiers.byName("second")));
+            assertTrue(BeanProviders.findSingle(greetings(context), Qualifiers.byName("third")).isEmpty());
         }
+    }
+
+    private static BeanProvider<Greeting> greetings(ApplicationContext context) {
+        return context.getBean(BeanProvider.argumentOf(Greeting.class));
     }
 
     private static ApplicationContext run(String spec) {

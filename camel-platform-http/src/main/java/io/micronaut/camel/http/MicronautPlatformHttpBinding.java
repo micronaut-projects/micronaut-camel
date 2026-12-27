@@ -78,6 +78,7 @@ final class MicronautPlatformHttpBinding {
 
     private static final Logger LOG = LoggerFactory.getLogger(MicronautPlatformHttpBinding.class);
     private static final String CONTENT_TYPE_ON_EXCEPTION = "text/plain; charset=utf-8";
+    private static final String BASIC = "Basic";
     private static final String COOKIES_TO_ADD = MicronautPlatformHttpBinding.class.getName() + ".cookies";
     private static final Set<String> BODILESS_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
     // request headers that never belong in a response, even when a route sets them
@@ -117,40 +118,78 @@ final class MicronautPlatformHttpBinding {
         Set<String> headerNames = caseInsensitive(Set.of());
         Set<String> parameterNames = caseInsensitive(Set.of());
 
-        HttpHeaders requestHeaders = request.getHeaders();
-        for (String name : requestHeaders.names()) {
-            for (String value : requestHeaders.getAll(name)) {
-                if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
-                    appendEntry(headers, name, value);
-                    headerNames.add(name);
-                }
-            }
-        }
-        String authorization = requestHeaders.get(HttpHeaders.AUTHORIZATION);
-        if (authorization != null && authorization.trim().startsWith("Basic")
-            && !filter.applyFilterToExternalHeaders(Exchange.AUTHENTICATION, "Basic", exchange)) {
-            appendEntry(headers, Exchange.AUTHENTICATION, "Basic");
-        }
-        try {
-            HttpParameters parameters = request.getParameters();
-            for (String name : parameters.names()) {
-                for (String value : parameters.getAll(name)) {
-                    if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
-                        appendEntry(headers, name, value);
-                        parameterNames.add(name);
-                    }
-                }
-            }
-        } catch (IllegalArgumentException e) {
-            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed query string");
-        }
+        readHeaders(exchange, request.getHeaders(), headers, headerNames);
+        readParameters(exchange, request, headers, parameterNames);
         // a path parameter wins over a query parameter or header of the same name, if the strategy lets it in
         pathParameters.forEach((name, value) -> {
             if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
                 headers.put(name, value);
             }
         });
+        Charset charset = readRequestLine(exchange, request, path, headers);
+        if (endpoint.isUseCookieHandler()) {
+            exchange.setProperty(Exchange.COOKIE_HANDLER, new MicronautCookieHandler(request, exchange));
+        }
 
+        if (body instanceof byte[] bytes && isFormUrlEncoded(request)) {
+            readForm(exchange, message, bytes, charset, parameterNames);
+        } else {
+            message.setBody(body);
+        }
+        return new RequestData(request.getMethodName(), snapshot(headers, headerNames), snapshot(headers, parameterNames),
+            headers.get(Exchange.CONTENT_TYPE));
+    }
+
+    /**
+     * Copies the request headers that the header filter strategy lets in to the message headers.
+     */
+    private void readHeaders(Exchange exchange, HttpHeaders requestHeaders, Map<String, Object> headers, Set<String> names) {
+        HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
+        for (String name : requestHeaders.names()) {
+            for (String value : requestHeaders.getAll(name)) {
+                if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
+                    appendEntry(headers, name, value);
+                    names.add(name);
+                }
+            }
+        }
+        String authorization = requestHeaders.get(HttpHeaders.AUTHORIZATION);
+        if (authorization != null && authorization.trim().startsWith(BASIC)
+            && !filter.applyFilterToExternalHeaders(Exchange.AUTHENTICATION, BASIC, exchange)) {
+            appendEntry(headers, Exchange.AUTHENTICATION, BASIC);
+        }
+    }
+
+    /**
+     * Copies the query parameters that the header filter strategy lets in to the message headers.
+     *
+     * @throws HttpStatusException with status {@code 400} if a parameter is not validly percent-encoded
+     */
+    private void readParameters(Exchange exchange, HttpRequest<?> request, Map<String, Object> headers, Set<String> names) {
+        HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
+        try {
+            HttpParameters parameters = request.getParameters();
+            for (String name : parameters.names()) {
+                for (String value : parameters.getAll(name)) {
+                    if (!filter.applyFilterToExternalHeaders(name, value, exchange)) {
+                        appendEntry(headers, name, value);
+                        names.add(name);
+                    }
+                }
+            }
+        } catch (IllegalArgumentException _) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed query string");
+        }
+    }
+
+    /**
+     * Sets the headers of Camel's HTTP components that describe the request: its method, path, URI, query,
+     * content type and charset, the request itself and the addresses of the connection.
+     *
+     * @return The charset of the request body, if it has one
+     */
+    private static @Nullable Charset readRequestLine(Exchange exchange, HttpRequest<?> request, String path,
+                                                     Map<String, Object> headers) {
         URI uri = request.getUri();
         String rawQuery = uri.getRawQuery();
         headers.put(Exchange.HTTP_METHOD, request.getMethodName());
@@ -167,25 +206,9 @@ final class MicronautPlatformHttpBinding {
             headers.put(Exchange.HTTP_CHARACTER_ENCODING, charset.name());
         }
         headers.put(MicronautPlatformHttpConstants.HTTP_REQUEST, request);
-        InetSocketAddress remoteAddress = request.getRemoteAddress();
-        if (remoteAddress != null) {
-            headers.put(MicronautPlatformHttpConstants.REMOTE_ADDRESS, remoteAddress);
-        }
-        InetSocketAddress serverAddress = request.getServerAddress();
-        if (serverAddress != null) {
-            headers.put(MicronautPlatformHttpConstants.LOCAL_ADDRESS, serverAddress);
-        }
-        if (endpoint.isUseCookieHandler()) {
-            exchange.setProperty(Exchange.COOKIE_HANDLER, new MicronautCookieHandler(request, exchange));
-        }
-
-        if (body instanceof byte[] bytes && isFormUrlEncoded(request)) {
-            readForm(exchange, message, bytes, charset, parameterNames);
-        } else {
-            message.setBody(body);
-        }
-        return new RequestData(request.getMethodName(), snapshot(headers, headerNames), snapshot(headers, parameterNames),
-            headers.get(Exchange.CONTENT_TYPE));
+        headers.put(MicronautPlatformHttpConstants.REMOTE_ADDRESS, request.getRemoteAddress());
+        headers.put(MicronautPlatformHttpConstants.LOCAL_ADDRESS, request.getServerAddress());
+        return charset;
     }
 
     /**
@@ -212,7 +235,7 @@ final class MicronautPlatformHttpBinding {
      * @throws IOException if the body cannot be read
      * @throws NoTypeConversionAvailableException if the body cannot be converted to bytes
      */
-    MutableHttpResponse<?> writeResponse(Exchange exchange, RequestData request)
+    MutableHttpResponse<Object> writeResponse(Exchange exchange, RequestData request)
         throws IOException, NoTypeConversionAvailableException {
         Message message = exchange.getMessage();
         Exception exception = exchange.getException();
@@ -226,7 +249,32 @@ final class MicronautPlatformHttpBinding {
         }
         int code = HttpUtil.determineResponseCode(exchange, body);
         MutableHttpResponse<Object> response = HttpResponse.status(code, reason(code));
+        writeHeaders(exchange, message, request, response);
+        String contentType = responseContentType(message, request);
+        if (contentType == null && body != null) {
+            // Micronaut would otherwise describe the body as JSON
+            contentType = body instanceof String
+                ? MediaType.TEXT_PLAIN + ";charset=" + ExchangeHelper.getCharsetName(exchange, true)
+                : MediaType.APPLICATION_OCTET_STREAM;
+        }
+        if (contentType != null) {
+            response.contentType(contentType);
+        }
+        @SuppressWarnings("unchecked")
+        List<Cookie> cookies = exchange.getProperty(COOKIES_TO_ADD, List.class);
+        if (cookies != null) {
+            cookies.forEach(response::cookie);
+        }
+        if (body != null) {
+            writeBody(exchange, request, code, body, exception == null, charset(contentType), response);
+        }
+        return response;
+    }
 
+    /**
+     * Copies the message headers to the response, but for the request data that must not be returned.
+     */
+    private void writeHeaders(Exchange exchange, Message message, RequestData request, MutableHttpResponse<Object> response) {
         HeaderFilterStrategy filter = endpoint.getHeaderFilterStrategy();
         TypeConverter typeConverter = exchange.getContext().getTypeConverter();
         boolean returnRequestHeaders = endpoint.isReturnHttpRequestHeaders();
@@ -247,39 +295,45 @@ final class MicronautPlatformHttpBinding {
                 }
             });
         }
-        String contentType = responseContentType(message, request);
-        if (contentType == null && body != null) {
-            // Micronaut would otherwise describe the body as JSON
-            contentType = body instanceof String
-                ? MediaType.TEXT_PLAIN + ";charset=" + ExchangeHelper.getCharsetName(exchange, true)
-                : MediaType.APPLICATION_OCTET_STREAM;
-        }
-        if (contentType != null) {
-            response.contentType(contentType);
-        }
-        @SuppressWarnings("unchecked")
-        List<Cookie> cookies = exchange.getProperty(COOKIES_TO_ADD, List.class);
-        if (cookies != null) {
-            cookies.forEach(response::cookie);
-        }
-        if (body == null) {
-            return response;
-        }
+    }
+
+    /**
+     * Sets the body of the response, unless the response has none, such as for a {@code HEAD} request.
+     *
+     * @param streamable Whether an {@link InputStream} body may be streamed: not the stack trace of a failure
+     * @param charset    The charset of the response content type, if it has one, to encode a text body
+     */
+    private void writeBody(Exchange exchange, RequestData request, int code, Object body, boolean streamable,
+                           @Nullable String charset, MutableHttpResponse<Object> response) throws IOException, NoTypeConversionAvailableException {
         if (!mayHaveBody(request.method(), code)) {
             if (body instanceof InputStream stream) {
                 IOHelper.close(stream);
             }
-            return response;
+            return;
         }
-        if (body instanceof InputStream stream && endpoint.isUseStreaming() && exception == null) {
+        if (body instanceof InputStream stream && endpoint.isUseStreaming() && streamable) {
             response.body(stream);
-            return response;
+            return;
         }
-        byte[] bytes = toBytes(exchange, body);
+        byte[] bytes = toBytes(exchange, body, charset);
         if (bytes != null) {
             response.body(bytes);
         }
-        return response;
+    }
+
+    /**
+     * @return The name of the charset of a content type, if it has a charset that Java supports
+     */
+    private static @Nullable String charset(@Nullable String contentType) {
+        if (contentType == null) {
+            return null;
+        }
+        try {
+            return MediaType.of(contentType).getCharset().map(Charset::name).orElse(null);
+        } catch (IllegalArgumentException _) {
+            // not a media type, or an unknown charset
+            return null;
+        }
     }
 
     /**
@@ -299,7 +353,7 @@ final class MicronautPlatformHttpBinding {
         }
         try {
             return MediaType.of(contentType).toString();
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             LOG.debug("Dropping the response content type {}: not a media type", contentType);
             return null;
         }
@@ -369,7 +423,7 @@ final class MicronautPlatformHttpBinding {
         return set;
     }
 
-    private static byte @Nullable [] toBytes(Exchange exchange, @Nullable Object body)
+    private static byte @Nullable [] toBytes(Exchange exchange, @Nullable Object body, @Nullable String charset)
         throws IOException, NoTypeConversionAvailableException {
         if (body == null) {
             return null;
@@ -378,7 +432,8 @@ final class MicronautPlatformHttpBinding {
             return bytes;
         }
         if (body instanceof String string) {
-            return string.getBytes(ExchangeHelper.getCharsetName(exchange, true));
+            // the charset the response declares, else that of the exchange
+            return string.getBytes(charset != null ? charset : ExchangeHelper.getCharsetName(exchange, true));
         }
         if (body instanceof ByteBuffer buffer) {
             byte[] bytes = new byte[buffer.remaining()];
@@ -430,7 +485,7 @@ final class MicronautPlatformHttpBinding {
     private static String decodeFormComponent(String component, Charset charset) {
         try {
             return URLDecoder.decode(component, charset);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Malformed form body");
         }
     }
@@ -449,10 +504,7 @@ final class MicronautPlatformHttpBinding {
         String host = request.getHeaders().get(HttpHeaders.HOST);
         if (host == null || host.isBlank()) {
             InetSocketAddress server = request.getServerAddress();
-            host = server != null ? server.getHostString() + ":" + server.getPort() : uri.getRawAuthority();
-        }
-        if (host == null) {
-            host = "localhost";
+            host = server.getHostString() + ":" + server.getPort();
         }
         return (request.isSecure() ? "https" : "http") + "://" + host + uri.getRawPath();
     }
@@ -460,7 +512,7 @@ final class MicronautPlatformHttpBinding {
     private static String reason(int code) {
         try {
             return HttpStatus.getDefaultReason(code);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return String.valueOf(code);
         }
     }

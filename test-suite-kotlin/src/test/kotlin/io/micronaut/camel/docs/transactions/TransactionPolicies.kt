@@ -29,7 +29,7 @@ class TransactionPolicies {
 
     @Singleton
     @Named("readOnly") // <1>
-    fun readOnly(transactionOperations: TransactionOperations<*>): MicronautTransactionPolicy {
+    fun readOnly(transactionOperations: TransactionOperations<*>): MicronautTransactionPolicy<*> {
         val definition = DefaultTransactionDefinition()
         definition.setReadOnly(true)
         definition.setTimeout(Duration.ofSeconds(5))

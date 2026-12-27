@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 /**
@@ -57,7 +58,7 @@ import java.util.stream.Stream;
 public final class MicronautBeanRepository implements BeanRepository {
 
     private final BeanContext beanContext;
-    private volatile @Nullable List<CamelBeanAdapter> adapters;
+    private final AtomicReference<@Nullable List<CamelBeanAdapter>> adapters = new AtomicReference<>();
 
     /**
      * @param beanContext The bean context
@@ -110,11 +111,11 @@ public final class MicronautBeanRepository implements BeanRepository {
                 continue;
             }
             // as for a lookup by name, an explicit qualifier wins over a match on the class name
-            @Nullable BeanDefinition<T> owner = select(sameName, name).orElse(null);
+            Optional<BeanDefinition<T>> owner = select(sameName, name);
             Map<BeanDefinition<?>, String> collisionNames = collisionNames(name);
             for (BeanDefinition<T> definition : sameName) {
-                String unique = definition == owner ? name : collisionNames.get(definition);
-                beans.put(unique != null ? unique : name, getBean(definition, type));
+                boolean keepsName = owner.filter(selected -> selected == definition).isPresent();
+                beans.put(keepsName ? name : collisionNames.getOrDefault(definition, name), getBean(definition, type));
             }
         }
         return beans;
@@ -298,10 +299,10 @@ public final class MicronautBeanRepository implements BeanRepository {
 
     @SuppressWarnings("unchecked")
     private <T> T adapt(Object bean, Class<T> type) {
-        List<CamelBeanAdapter> beanAdapters = adapters;
+        List<CamelBeanAdapter> beanAdapters = adapters.get();
         if (beanAdapters == null) {
             beanAdapters = List.copyOf(beanContext.getBeansOfType(CamelBeanAdapter.class));
-            adapters = beanAdapters;
+            adapters.set(beanAdapters);
         }
         Object result = bean;
         for (CamelBeanAdapter adapter : beanAdapters) {

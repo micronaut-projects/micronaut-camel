@@ -25,6 +25,7 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
                   groovy: [file('test-suite-groovy'), 'groovy', 'groovy'],
                   python: [file('test-suite-python'), 'python', 'py'],
                   typescript: [file('test-suite-typescript'), 'typescript', 'ts']]
+    // those of the macro
     def defaultLanguages = ['java', 'kotlin', 'groovy', 'python', 'typescript']
     inputs.dir(guide)
     suites.values().each { suite -> inputs.files(fileTree(new File(suite[0], 'src/test'))) }

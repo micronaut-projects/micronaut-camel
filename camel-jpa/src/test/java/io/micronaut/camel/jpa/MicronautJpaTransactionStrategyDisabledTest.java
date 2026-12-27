@@ -44,6 +44,6 @@ class MicronautJpaTransactionStrategyDisabledTest {
         JpaComponent component = camelContext.getComponent("jpa", JpaComponent.class);
 
         assertFalse(component.getTransactionStrategy() instanceof MicronautJpaTransactionStrategy);
-        assertFalse(TransactionAwareEntityManagerFactory.isTransactionAware(component.getEntityManagerFactory()));
+        assertFalse(component.getEntityManagerFactory() instanceof TransactionAwareEntityManagerFactory);
     }
 }
