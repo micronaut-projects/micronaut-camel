@@ -91,7 +91,7 @@ final class JsonTypeConverter extends TypeConverterSupport {
                 }
                 return null;
             }
-            if (!isSerdeable(type, DESERIALIZABLE) || type.isInstance(value)) {
+            if (!isDeserializable(type) || type.isInstance(value)) {
                 return null;
             }
             if (value instanceof CharSequence text) {
@@ -186,6 +186,14 @@ final class JsonTypeConverter extends TypeConverterSupport {
             }
         }
         return false;
+    }
+
+    /**
+     * @param type The type
+     * @return Whether JSON can be converted to the type
+     */
+    static boolean isDeserializable(Class<?> type) {
+        return isSerdeable(type, DESERIALIZABLE);
     }
 
     private static boolean isSerdeable(Class<?> type, String annotation) {

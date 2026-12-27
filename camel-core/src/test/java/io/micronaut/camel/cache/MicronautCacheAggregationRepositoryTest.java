@@ -276,6 +276,41 @@ class MicronautCacheAggregationRepositoryTest {
     }
 
     @Test
+    void anExchangeWhoseRemovalFailedIsNotRecovered() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:aggregate:k";
+
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertNotNull(failing.get(camelContext, "k"), "still aggregated");
+        assertFalse(failing.scan(camelContext).contains(read.getExchangeId()), "not completed too");
+        assertNull(failing.recover(camelContext, read.getExchangeId()));
+
+        cache.failing = null;
+        failing.remove(camelContext, "k", read);
+        assertNull(failing.get(camelContext, "k"));
+        assertTrue(failing.scan(camelContext).contains(read.getExchangeId()));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void anExchangeRemovedByAnInvalidationThatFailedAfterwardsIsRecovered() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:aggregate:k";
+        cache.failAfterInvalidation = true;
+
+        // as with a timeout of a remote cache that did remove the entry
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        assertNull(failing.get(camelContext, "k"));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody(), "the exchange is not lost");
+    }
+
+    @Test
     void doesNotStoreAnExchangeTooLargeToBeReadBack() {
         SlowCache cache = new SlowCache();
         JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 256, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
@@ -329,6 +364,7 @@ class MicronautCacheAggregationRepositoryTest {
         final Map<Object, Integer> reads = new ConcurrentHashMap<>();
         volatile @Nullable Consumer<Object> afterPut;
         volatile @Nullable String failing;
+        volatile boolean failAfterInvalidation;
 
         @Override
         public String getName() {
@@ -375,6 +411,9 @@ class MicronautCacheAggregationRepositoryTest {
         public void invalidate(Object key) {
             Thread.yield();
             if (key.equals(failing)) {
+                if (failAfterInvalidation) {
+                    entries.remove(key);
+                }
                 throw new IllegalStateException("The cache is not available");
             }
             entries.remove(key);

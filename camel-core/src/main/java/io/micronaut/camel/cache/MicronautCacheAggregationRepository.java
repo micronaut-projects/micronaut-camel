@@ -57,7 +57,8 @@ import java.util.concurrent.TimeUnit;
  * mirrored in memory, and updates it from one application instance only: use a repository name per instance with a
  * shared cache, and make sure the cache does not evict the entries of the repository. A key is listed before its exchange is
  * stored, and removed from the list after its exchange: when a cache write fails, the list may have a key without an
- * exchange, which the repository ignores, but never misses an exchange, and the operation can be retried.</p>
+ * exchange, which the repository ignores, but never misses an exchange, and the operation can be retried. When the
+ * exchange of a completed aggregation cannot be removed, the aggregation continues and the exchange is not recovered.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -180,8 +181,34 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
                 }
             }
             // the exchange first: a failure then leaves a listed key without an exchange
-            cache.invalidate(cacheKey);
+            try {
+                cache.invalidate(cacheKey);
+            } catch (RuntimeException e) {
+                forgetCompletedIfAggregated(cacheKey, exchange.getExchangeId(), e);
+                throw e;
+            }
             keys.remove(key);
+        }
+    }
+
+    /**
+     * Removes a completed exchange after a failure to remove its aggregation, so that an exchange that is still
+     * aggregated is not recovered too. The completed exchange is kept if the cache did remove the aggregation, or if it
+     * cannot tell: it is then the only copy.
+     */
+    private void forgetCompletedIfAggregated(String cacheKey, String exchangeId, RuntimeException failure) {
+        if (!useRecovery) {
+            return;
+        }
+        try {
+            if (stored(cacheKey) != null) {
+                synchronized (completedLock(exchangeId)) {
+                    cache.invalidate(completedKey(exchangeId));
+                    completedKeys.remove(exchangeId);
+                }
+            }
+        } catch (RuntimeException e) {
+            failure.addSuppressed(e);
         }
     }
 
