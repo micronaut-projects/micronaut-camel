@@ -480,13 +480,14 @@ public class JsonExchangeCodec {
             return writeCollection(collection, allTypes, depth);
         }
         Class<Object> type = (Class<Object>) value.getClass();
-        if (value instanceof BigDecimal || value instanceof BigInteger) {
+        // the exact classes: a subclass is stored with its own name, so only if it is a type that is read back
+        if (value.getClass() == BigDecimal.class || value.getClass() == BigInteger.class) {
             // as a string, which keeps the scale
             return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(value.toString())));
         }
-        if (value instanceof Timestamp timestamp) {
+        if (value.getClass() == Timestamp.class) {
             // as an instant, which keeps the nanoseconds
-            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(timestamp.toInstant().toString())));
+            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(((Timestamp) value).toInstant().toString())));
         }
         if (VALUE_TYPES.containsKey(type.getName()) || (allTypes && isSupported(type))) {
             JsonNode node = jsonMapper.writeValueToTree(Argument.of(type), value);
