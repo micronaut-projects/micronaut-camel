@@ -185,6 +185,8 @@ The component uses the client of `redis.uri`, or of the cluster of `redis.uris`,
 
 Values are the `CamelRedis.Value` header or, without it, the message body. Text and numbers are stored as UTF-8 text, as `@Inject StatefulRedisConnection<String, String>` reads and writes them, and other bodies as the bytes that Camel converts them to. Marshal objects first, for example to JSON.
 
+With `binary=true`, the keys of the `Map` that `hgetall` returns are `byte[]`, which Java compares by identity: `get` does not find a field by its content. Iterate over the entries, and compare their keys with `Arrays.equals`.
+
 Redis delivers a message to the consumers that are subscribed when it is published, and does not keep it: a consumer misses those published while its route is suspended or its connection is lost. It subscribes again once the connection is back. A route that consumes from Redis cannot start while Redis is down, and neither can the application, unless `camel.routecontroller.enabled` is `true`: Camel then starts the route once Redis is up.
 
 ==== Moving from spring-redis
