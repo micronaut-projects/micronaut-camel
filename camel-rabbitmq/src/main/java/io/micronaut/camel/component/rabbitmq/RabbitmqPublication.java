@@ -39,34 +39,49 @@ final class RabbitmqPublication implements ConfirmListener, ReturnListener, Shut
 
     private final Channel channel;
     private final long sequenceNumber;
-    private final boolean replyExpected;
+    private final CompletableFuture<@Nullable Void> confirmation = new CompletableFuture<>();
+    private final CompletableFuture<@Nullable Delivery> reply = new CompletableFuture<>();
     private final CompletableFuture<@Nullable Delivery> outcome = new CompletableFuture<>();
 
     /**
      * @param channel        The channel
      * @param sequenceNumber The sequence number of the message, or zero if its confirmation is of no interest
-     * @param replyExpected  Whether the message is a request, which is complete with its reply only
+     * @param replyExpected  Whether the message is a request, which is complete once it has its reply too
      */
     RabbitmqPublication(Channel channel, long sequenceNumber, boolean replyExpected) {
         this.channel = channel;
         this.sequenceNumber = sequenceNumber;
-        this.replyExpected = replyExpected;
+        if (sequenceNumber == 0) {
+            confirmation.complete(null);
+        }
+        if (!replyExpected) {
+            reply.complete(null);
+        }
+        confirmation.thenAcceptBoth(reply, (_, delivery) -> outcome.complete(delivery));
         channel.addConfirmListener(this);
         channel.addReturnListener(this);
         channel.addShutdownListener(this);
     }
 
     /**
-     * @return Completes with the reply to the message, or with {@code null} once a message without a reply is confirmed
+     * @return Completes with the reply to the message, or with {@code null} if none is expected, once the
+     *     message is confirmed too: a queue may refuse a request that the consumer of another one has answered
      */
     CompletableFuture<@Nullable Delivery> outcome() {
         return outcome;
     }
 
+    /**
+     * @param delivery The reply to the message
+     */
+    void handleReply(Delivery delivery) {
+        reply.complete(delivery);
+    }
+
     @Override
     public void handleAck(long deliveryTag, boolean multiple) {
-        if (!replyExpected && isConfirmed(deliveryTag, multiple)) {
-            outcome.complete(null);
+        if (isConfirmed(deliveryTag, multiple)) {
+            confirmation.complete(null);
         }
     }
 

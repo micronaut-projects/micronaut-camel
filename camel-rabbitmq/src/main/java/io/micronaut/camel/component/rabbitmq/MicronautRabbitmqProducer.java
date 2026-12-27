@@ -31,8 +31,6 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Sends messages to a RabbitMQ exchange, each on a channel of its own from the pool of Micronaut RabbitMQ.
@@ -51,7 +49,6 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
     private static final int PERSISTENT = 2;
     private static final int TRANSIENT = 1;
 
-    private final Lock declaring = new ReentrantLock();
     private volatile boolean declared;
     private @Nullable RabbitmqBroker broker;
 
@@ -121,7 +118,8 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
 
     /**
      * Declares the exchange and the queues before each message, as they may be gone: the broker confirms
-     * a message that reaches no queue. Only the first time waits for the broker, to report what it refuses.
+     * a message that reaches no queue. Only the first time waits for the broker, to report what it refuses:
+     * several threads may do so at once, as it is no error to declare what exists.
      */
     private void declare(Channel channel) throws IOException {
         if (!getEndpoint().isAutoDeclare()) {
@@ -129,16 +127,9 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
         }
         if (declared) {
             getEndpoint().declareWithoutWaiting(channel, getEndpoint().queueNames());
-            return;
-        }
-        declaring.lock();
-        try {
-            if (!declared) {
-                getEndpoint().declare(channel, getEndpoint().queueNames());
-                declared = true;
-            }
-        } finally {
-            declaring.unlock();
+        } else {
+            getEndpoint().declare(channel, getEndpoint().queueNames());
+            declared = true;
         }
     }
 
@@ -177,7 +168,7 @@ final class MicronautRabbitmqProducer extends DefaultProducer {
         try (RabbitmqPublication publication = new RabbitmqPublication(channel, sequenceNumber, true)) {
             String consumerTag = channel.basicConsume(DIRECT_REPLY_TO, true, (_, delivery) -> {
                 if (requestId.equals(delivery.getProperties().getCorrelationId())) {
-                    publication.outcome().complete(delivery);
+                    publication.handleReply(delivery);
                 }
             }, _ -> publication.outcome().completeExceptionally(new IOException("The broker cancelled the consumer of the reply")));
             channel.basicPublish(target.exchange(), target.routingKey(), true, request, body);

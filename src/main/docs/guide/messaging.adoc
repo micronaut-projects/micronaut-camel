@@ -162,7 +162,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`acknowledgeMode`
 |`auto`
-|Whether a consumer acknowledges a message once the route has processed it, `auto`, or the broker takes it for acknowledged when it sends it, `none`.
+|Whether a consumer acknowledges a message once the route has processed it, `auto`, or the broker takes it for acknowledged when it sends it, `none`. The `prefetchCount` does not limit the messages of `none`: once 1000 of them wait for a consumer, the connection waits too, with everything else that uses it.
 
 |`requeue`
 |`false`

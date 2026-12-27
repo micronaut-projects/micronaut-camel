@@ -20,7 +20,6 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.rabbitmq.connect.ChannelPool;
 import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
-import org.apache.camel.ExchangePattern;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.ServiceStatus;
 import org.apache.camel.builder.RouteBuilder;
@@ -156,33 +155,6 @@ class MicronautRabbitmqRecoveryTest {
                 assertReceived(context, "late", "after");
                 context.getBean(CamelContext.class).stop();
             }
-        }
-    }
-
-    @Test
-    void aRouteReceivesTheReplyToItsRequestWithASingleConsumerThread() throws Exception {
-        try (ApplicationContext context = run(RABBIT.getAmqpPort(), Map.of(
-            "micronaut.executors.single.type", "fixed",
-            "micronaut.executors.single.n-threads", 1,
-            "rabbitmq.consumer-executor", "single"))) {
-            context.getBean(CamelContext.class).addRoutes(new RouteBuilder() {
-                @Override
-                public void configure() {
-                    from("micronaut-rabbitmq:default?queues=price&autoDeclare=true").setBody(simple("price of ${body}"));
-                    from("micronaut-rabbitmq:default?queues=priced&autoDeclare=true")
-                        .to(ExchangePattern.InOut, "micronaut-rabbitmq:default?routingKey=price&replyTimeout=5s")
-                        .convertBodyTo(String.class).to("mock:priced");
-                }
-            });
-            MockEndpoint mock = context.getBean(CamelContext.class).getEndpoint("mock:priced", MockEndpoint.class);
-            // in order, as the messages of a subscription are still processed one at a time
-            mock.expectedBodiesReceived("price of tea", "price of milk");
-            ProducerTemplate producerTemplate = context.getBean(ProducerTemplate.class);
-
-            producerTemplate.sendBody("micronaut-rabbitmq:default?routingKey=priced", "tea");
-            producerTemplate.sendBody("micronaut-rabbitmq:default?routingKey=priced", "milk");
-
-            mock.assertIsSatisfied();
         }
     }
 

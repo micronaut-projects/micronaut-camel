@@ -281,6 +281,24 @@ class MicronautRabbitmqComponentTest implements TestPropertyProvider {
     }
 
     @Test
+    void aRequestThatOneOfItsQueuesRefusesFails() throws Exception {
+        camelContext.addRoutes(new RouteBuilder() {
+            @Override
+            public void configure() {
+                from(SCHEME + "shared?queues=answering&routingKey=s").setBody(constant("answer"));
+            }
+        });
+        String endpoint = SCHEME + "shared?routingKey=s&queues=refusing&arg.queue.x-max-length=1&arg.queue.x-overflow=reject-publish";
+        producerTemplate.sendBody(endpoint, "1");
+
+        CamelExecutionException e = assertThrows(CamelExecutionException.class,
+            () -> producerTemplate.requestBody(endpoint + "&replyTimeout=1m", "2"));
+
+        assertTrue(e.getCause().getMessage().contains("the broker refused it"), e.getCause().getMessage());
+        assertEquals("answer", producerTemplate.requestBody(endpoint + "&confirm=false", "3", String.class));
+    }
+
+    @Test
     void theDefaultExchangeNeedsARoutingKey() {
         CamelExecutionException e = assertThrows(CamelExecutionException.class,
             () -> producerTemplate.sendBody(SCHEME + "default", "order-1"));
