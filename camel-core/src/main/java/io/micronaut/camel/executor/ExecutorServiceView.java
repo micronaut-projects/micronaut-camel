@@ -121,7 +121,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
                     if (accepted == 0) {
                         // every worker is still being handed to the Micronaut executor, which may reject them: a task
                         // that waits for them would be lost after its submitter was told that it is accepted
-                        handover.awaitUninterruptibly();
+                        awaitSignal(handover);
                         continue;
                     }
                     queue.add(new Waiting(task, PropagatedContext.getOrEmpty()));
@@ -135,14 +135,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
                     break;
                 }
-                try {
-                    room.await();
-                } catch (InterruptedException e) {
-                    // as Camel's Block policy: an interrupted caller stops waiting, and the task is rejected
-                    Thread.currentThread().interrupt();
-                    throw new RejectedExecutionException("Interrupted while waiting for room in the Camel thread pool on the Micronaut executor '"
-                        + executorName + "'", e);
-                }
+                awaitSignal(room);
             }
         } finally {
             lock.unlock();
@@ -153,6 +146,22 @@ final class ExecutorServiceView extends AbstractExecutorService {
             task.run();
         } else {
             throw rejected(null);
+        }
+    }
+
+    private void awaitSignal(Condition condition) {
+        if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
+            // as a JDK thread pool, whose execute ignores the interrupt status of the caller
+            condition.awaitUninterruptibly();
+            return;
+        }
+        try {
+            condition.await();
+        } catch (InterruptedException e) {
+            // as Camel's Block policy: an interrupted caller stops waiting, and the task is rejected
+            Thread.currentThread().interrupt();
+            throw new RejectedExecutionException("Interrupted while waiting for room in the Camel thread pool on the Micronaut executor '"
+                + executorName + "'", e);
         }
     }
 
@@ -266,13 +275,12 @@ final class ExecutorServiceView extends AbstractExecutorService {
     /**
      * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does.
      *
-     * @param first    The first task, which is not kept while the others run
+     * @param next     The first task, which is not kept while the others run
      * @param inCaller Whether the thread is the one that submitted the task: it keeps its interrupt status, which is not
      *                 the pool's
      */
-    private void work(Waiting first, boolean inCaller) {
+    private void work(@Nullable Waiting next, boolean inCaller) {
         Thread thread = Thread.currentThread();
-        Waiting next = first;
         boolean interrupted = inCaller && Thread.interrupted();
         while (next != null) {
             lock.lock();
@@ -319,7 +327,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
             waiting.context().propagate(task);
         } catch (Throwable e) {
             // the worker goes on with the waiting tasks, where a JDK thread pool replaces its thread
-            LOG.warn("A task of the Camel thread pool on the Micronaut executor '{}' failed: {}", executorName, e.getMessage(), e);
+            logFailure("A task", e);
             if (task instanceof Future<?> future) {
                 // which completes with the exceptions of its task: its context failed, so it may not have run
                 cancel(future);
@@ -332,7 +340,16 @@ final class ExecutorServiceView extends AbstractExecutorService {
             future.cancel(false);
         } catch (Throwable e) {
             // a callback of the future: the pool still releases the slot, and handles the other waiting tasks
-            LOG.warn("The cancellation of a task of the Camel thread pool on the Micronaut executor '{}' failed: {}", executorName, e.getMessage(), e);
+            logFailure("The cancellation of a task", e);
+        }
+    }
+
+    private void logFailure(String what, Throwable failure) {
+        try {
+            LOG.warn("{} of the Camel thread pool on the Micronaut executor '{}' failed", what, executorName, failure);
+        } catch (Throwable e) {
+            // an exception that cannot be logged, such as one whose message fails, does not stop the worker
+            LOG.warn("{} of the Camel thread pool on the Micronaut executor '{}' failed with a {}", what, executorName, failure.getClass().getName());
         }
     }
 

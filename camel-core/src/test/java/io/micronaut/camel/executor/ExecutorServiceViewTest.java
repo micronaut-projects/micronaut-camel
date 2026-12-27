@@ -620,6 +620,51 @@ class ExecutorServiceViewTest {
     }
 
     @Test
+    void aCallerWithTheBlockPolicyStopsWaitingForAHandoverWhenInterrupted() throws Exception {
+        var handover = new Handover(executor, 0);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.Block);
+        executor.execute(() -> view.execute(() -> { }));
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        var ran = new AtomicInteger();
+        var outcome = new CompletableFuture<Throwable>();
+        Thread caller = Thread.ofPlatform().start(() -> {
+            try {
+                view.execute(ran::incrementAndGet);
+                outcome.complete(null);
+            } catch (RejectedExecutionException e) {
+                outcome.complete(e);
+            }
+        });
+        caller.interrupt();
+
+        try {
+            assertInstanceOf(RejectedExecutionException.class, outcome.get(5, TimeUnit.SECONDS));
+        } finally {
+            handover.end.countDown();
+        }
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+        assertEquals(0, ran.get());
+    }
+
+    @Test
+    void anExceptionThatCannotBeLoggedDoesNotStopThePool() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        view.execute(() -> {
+            throw new IllegalStateException() {
+                @Override
+                public String getMessage() {
+                    throw new UnsupportedOperationException("no message");
+                }
+            };
+        });
+
+        assertEquals(1, view.submit(() -> 1).get(5, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
     void aFailingCancellationDoesNotStopThePool() throws Exception {
         var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
         var release = new CountDownLatch(1);
