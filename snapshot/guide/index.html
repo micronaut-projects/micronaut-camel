@@ -1061,6 +1061,152 @@ audit = "#class:org.apache.camel.component.kafka.KafkaComponent"
 </div>
 </div>
 <div class="sect2">
+<h3 id="_unknown_options">Unknown options</h3>
+<div class="paragraph">
+<p>Camel Main applies the <code>camel.component.*</code>, <code>camel.dataformat.*</code> and <code>camel.language.*</code> options when the <code>CamelContext</code> is created, and by default it fails the startup of the application when an option cannot be applied, for example an option that the version of the component on the classpath does not have, as when the configuration was written for a newer Camel version than the application&#8217;s:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.component.seda.queue-size=500
+camel.component.seda.option-of-a-newer-camel=true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  component:
+    seda:
+      queue-size: 500
+      option-of-a-newer-camel: true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.component.seda]
+queue-size = 500
+option-of-a-newer-camel = true</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  component {
+    seda {
+      queueSize = 500
+      optionOfANewerCamel = true
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    component {
+      seda {
+        queue-size = 500
+        option-of-a-newer-camel = true
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "component": {
+      "seda": {
+        "queue-size": 500,
+        "option-of-a-newer-camel": true
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The application fails to start with an error that names the option. To start it anyway, turn off Camel&#8217;s fail fast:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.main.auto-configuration-fail-fast=false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  main:
+    auto-configuration-fail-fast: false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.main]
+auto-configuration-fail-fast = false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  main {
+    autoConfigurationFailFast = false
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    main {
+      auto-configuration-fail-fast = false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "main": {
+      "auto-configuration-fail-fast": false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Camel then applies the options it knows and ignores the others, without a warning: the options that Camel applied are listed in the auto-configuration summary that it logs at startup, so an ignored option is the one missing from the summary. Micronaut Camel keeps Camel&#8217;s default, as an option that is silently ignored is harder to diagnose than a failed startup.</p>
+</div>
+<div class="paragraph">
+<p>The options of a component that is not on the classpath fail the startup in both cases, as Camel cannot create the component to configure it.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+The options documented by the <a href="#modules">Camel modules</a> are those of the Camel version of Micronaut Camel, which is the version of the Camel BOM it imports. An application that upgrades or downgrades Camel itself may find options of the reference that its components do not have.
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_ide_support_and_the_configuration_reference">IDE support and the configuration reference</h3>
 <div class="paragraph">
 <p>The <code>micronaut-camel-configuration</code> module documents the <code>camel.main.*</code> options and Camel&#8217;s other configuration groups as <code>@ConfigurationProperties</code>, so IDEs complete them and they appear in the configuration reference:</p>
@@ -1451,7 +1597,7 @@ runtime = [
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
-The modules are created from the Camel catalog when the project builds, so there is one for each artifact of the Camel version of the release. The Camel extensions that need Spring Boot (<code>camel-spring-batch</code>, <code>camel-spring-ws</code> and <code>camel-spring-ai-*</code>) have no module, nor has <code>camel-jira</code>, whose Jira client is only published to Atlassian&#8217;s Maven repository: add <code>org.apache.camel:camel-jira</code> and that repository to use it. The module of <code>camel-platform-http</code>, <code>micronaut-camel-platform-http</code>, also serves the <code>platform-http</code> component on the Micronaut HTTP server, as described in <a href="#http">HTTP and REST</a>.
+The modules are created from the Camel catalog when the project builds, so there is one for each artifact of the Camel version of the release. The Camel extensions that need Spring Boot (<code>camel-spring-batch</code>, <code>camel-spring-ws</code> and <code>camel-spring-ai-*</code>) have no module, nor has <code>camel-jira</code>, whose Jira client is only published to Atlassian&#8217;s Maven repository: add <code>org.apache.camel:camel-jira</code> and that repository to use it. The module of <code>camel-platform-http</code>, <code>micronaut-camel-platform-http</code>, also serves the <code>platform-http</code> component on the Micronaut HTTP server, as described in <a href="#http">HTTP and REST</a>, and the module of <code>camel-servlet</code>, <code>micronaut-camel-servlet</code>, registers Camel&#8217;s servlet with the servlet containers of Micronaut Servlet when <code>camel.servlet.mapping.enabled</code> is <code>true</code>, and the modules of <code>camel-hazelcast</code> and <code>camel-ehcache</code> give their components the Hazelcast instance and the Ehcache cache manager of Micronaut Cache, as described in <a href="#integrations">Integrations</a>: these integrations need the module, not only the Camel artifact.
 </td>
 </tr>
 </table>
@@ -4685,6 +4831,245 @@ context-path = "/api"</code></pre>
 </ul>
 </div>
 </div>
+<div class="sect2">
+<h3 id="_the_servlet_component">The servlet component</h3>
+<div class="paragraph">
+<p>Applications on a servlet container of <a href="https://micronaut-projects.github.io/micronaut-servlet/latest/guide/">Micronaut Servlet</a> (Jetty, Tomcat or Undertow) can also use Camel&#8217;s <a href="https://camel.apache.org/components/next/servlet-component.html">servlet</a> component, for example to keep the URIs of routes written for Camel Spring Boot. The <code>micronaut-camel-servlet</code> module registers Camel&#8217;s servlet, <code>CamelHttpTransportServlet</code>, with the servlet container of the application, once <code>camel.servlet.mapping.enabled</code> is <code>true</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-servlet")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-servlet&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-servlet"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.servlet:micronaut-http-server-jetty")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.servlet&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-http-server-jetty&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.servlet:micronaut-http-server-jetty"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The servlet serves the routes that consume from <code>servlet:</code> endpoints, below its mapping, <code>/camel/*</code> by default, next to the Micronaut servlet, which serves the controllers and the other paths:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes on the servlet component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("servlet:hello")                     // <b class="conum">(1)</b>
+    .setBody(simple("Hello ${header.name}"));
+
+restConfiguration().component("servlet"); // <b class="conum">(2)</b>
+rest("/orders").post().to("direct:order");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes on the servlet component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("servlet:hello")  # <b class="conum">(1)</b>
+    .setBody(self.simple("Hello ${header.name}")))
+
+self.restConfiguration().component("servlet")  # <b class="conum">(2)</b>
+self.rest("/orders").post().to("direct:order")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes on the servlet component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("servlet:hello") // <b class="conum">(1)</b>
+    .setBody(simple("Hello \${header.name}"))
+
+restConfiguration().component("servlet") // <b class="conum">(2)</b>
+rest("/orders").post().to("direct:order")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes on the servlet component</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('servlet:hello') // <b class="conum">(1)</b>
+    .setBody(simple('Hello ${header.name}'))
+
+restConfiguration().component('servlet') // <b class="conum">(2)</b>
+rest('/orders').post().to('direct:order')</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The route serves <code>/camel/hello</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>The REST DSL uses the <code>servlet</code> component, so the REST services are served below <code>/camel</code> too. The <code>servlet</code> component is the default REST component when it is the only one on the classpath.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>These properties, which are those of Camel Spring Boot, configure the servlet:</p>
+</div>
+<a id="io.micronaut.camel.servlet.mapping.CamelServletConfiguration" href="#io.micronaut.camel.servlet.mapping.CamelServletConfiguration">&#128279;</a>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 1. Configuration Properties for <a href="../api/io/micronaut/camel/servlet/mapping/CamelServletConfiguration.html">CamelServletConfiguration</a></caption>
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Property</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+<th class="tableblock halign-left valign-top">Default value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>camel.servlet.mapping.context-path</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The URL mapping of the servlet, below the context path of the server, micronaut.server.context-path.
+ Default value ("/camel/*").</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>camel.servlet.mapping.enabled</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">boolean</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether Camel&#8217;s servlet is registered, to serve the routes that consume from servlet: endpoints,
+ which the Micronaut server filters do not protect. Default value (false).</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>camel.servlet.mapping.servlet-name</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The name of the servlet. The endpoints are served by the servlet that their servletName option names,
+ CamelServlet by default: when the name changes, also set
+ camel.component.servlet.servlet-name. Default value ("CamelServlet").</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+</tbody>
+</table>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.servlet.mapping.enabled=true
+camel.servlet.mapping.context-path=/services/*</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  servlet:
+    mapping:
+      enabled: true
+      context-path: /services/*</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.servlet.mapping]
+enabled = true
+context-path = "/services/*"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  servlet {
+    mapping {
+      enabled = true
+      contextPath = "/services/*"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    servlet {
+      mapping {
+        enabled = true
+        context-path = "/services/*"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "servlet": {
+      "mapping": {
+        "enabled": true,
+        "context-path": "/services/*"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+The Camel servlet is registered with the servlet container directly, next to the Micronaut servlet: the container hands the requests below its mapping to Camel&#8217;s servlet binding, as with Camel Spring Boot, and the Micronaut server filters do not apply to them. Micronaut Security (<code>intercept-url-map</code>, <code>@Secured</code>), CORS, tracing and the other filters do not protect or observe the <code>servlet:</code> routes: secure them with Camel or with filters of the servlet container. Prefer the <code>platform-http</code> component, described above, which serves routes with the Micronaut HTTP server, and its filters, on every server, including the servlet containers.
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The mapping also hides Micronaut routes, which the container hands to the Camel servlet when it ranks the Camel mapping before the mapping of the Micronaut servlet: an exact path, then the longest path prefix, then an extension such as <code><strong>.do</code>. With the Micronaut servlet mapped to <code>/</strong></code>, an extension mapping therefore receives no request. The application logs a warning that lists the hidden routes when it starts, for example a controller at <code>/camel/status</code>, or the <code>camel</code> management endpoint at <code>/camel</code> when the application has Micronaut Management: change <code>camel.servlet.mapping.context-path</code>, or the path of the route, so that they do not overlap. A path that only starts with the same letters, such as <code>/camelroutes</code>, is not hidden. A mapping that is the mapping of another servlet, such as <code>/*</code>, the mapping of the Micronaut servlet (<code>micronaut.servlet.mapping</code>), fails the startup of the application.</p>
+</div>
+</div>
 
 <h1 id="messaging"><a class="anchor" href="#messaging"></a>9 Messaging</h1>
 
@@ -5345,6 +5730,92 @@ server-uri = "tcp://localhost:1883"</code></pre>
 </div>
 </div>
 </div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_pulsar">Pulsar</h3>
+<div class="paragraph">
+<p>With <code>camel-pulsar</code> and <a href="https://micronaut-projects.github.io/micronaut-pulsar/latest/guide/">Micronaut Pulsar</a>, the <code>pulsar</code> component uses the <code>PulsarClient</code> of Micronaut Pulsar, configured with <code>pulsar.*</code>: Camel autowires the client from the application context, so no integration code is involved.</p>
+</div>
+<div class="paragraph">
+<p>camel-pulsar depends on the shaded <code>pulsar-client</code>, and Micronaut Pulsar on <code>pulsar-client-original</code>, which has classes with the same names but other dependencies, so that the client implementation would depend on the order of the classpath. Micronaut Pulsar only uses the client API, which the shaded client has: exclude <code>pulsar-client-original</code> from Micronaut Pulsar.</p>
+</div>
+<div class="listingblock">
+<div class="title">build.gradle</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">implementation("org.apache.camel:camel-pulsar")
+implementation("io.micronaut.pulsar:micronaut-pulsar") {
+    exclude group: "org.apache.pulsar", module: "pulsar-client-original"
+}</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">pom.xml</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="xml">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-pulsar&lt;/artifactId&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.pulsar&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-pulsar&lt;/artifactId&gt;
+    &lt;exclusions&gt;
+        &lt;exclusion&gt;
+            &lt;groupId&gt;org.apache.pulsar&lt;/groupId&gt;
+            &lt;artifactId&gt;pulsar-client-original&lt;/artifactId&gt;
+        &lt;/exclusion&gt;
+    &lt;/exclusions&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">pulsar.service-url=pulsar://localhost:6650</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">pulsar:
+  service-url: pulsar://localhost:6650</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[pulsar]
+service-url = "pulsar://localhost:6650"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">pulsar {
+  serviceUrl = "pulsar://localhost:6650"
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  pulsar {
+    service-url = "pulsar://localhost:6650"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "pulsar": {
+    "service-url": "pulsar://localhost:6650"
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Routes then produce to and consume from topics with the client of the application, such as <code>pulsar:persistent://public/default/orders</code>. Camel does not close the client: Micronaut Pulsar owns it. <code>camel.component.pulsar.pulsar-client</code>, or the <code>pulsarClient</code> option of an endpoint, takes precedence, and <code>camel.component.pulsar.autowired-enabled: false</code> stops Camel from autowiring the client.</p>
 </div>
 </div>
 
@@ -6576,6 +7047,428 @@ public class IntegrationRoutes extends RouteBuilder {
 <td>The body is written as JSON with the Micronaut JSON mapper.</td>
 </tr>
 </table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_hazelcast">Hazelcast</h3>
+<div class="paragraph">
+<p>The Camel Hazelcast components (<code>hazelcast-map</code>, <code>hazelcast-queue</code>, <code>hazelcast-topic</code> and the others) start a Hazelcast member of their own unless they are given a <code>HazelcastInstance</code>. When the application has <a href="https://micronaut-projects.github.io/micronaut-cache/latest/guide/">Micronaut Cache for Hazelcast</a> and the <code>micronaut-camel-hazelcast</code> module, the components use the <code>HazelcastInstance</code> of Micronaut instead, a member or a client configured with <code>hazelcast.*</code>, so the routes and the Micronaut caches share the cluster:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-hazelcast")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-hazelcast&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-hazelcast"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.cache:micronaut-cache-hazelcast")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.cache&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-cache-hazelcast&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.cache:micronaut-cache-hazelcast"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The integration is part of the module of <code>camel-hazelcast</code>, which depends on <code>camel-hazelcast</code>: an application that only adds <code>org.apache.camel:camel-hazelcast</code> does not have it.</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using the Micronaut Hazelcast instance</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("direct:status")
+    .to("hazelcast-map:orders?operation=put"); // <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using the Micronaut Hazelcast instance</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("direct:status")
+    .to("hazelcast-map:orders?operation=put"))  # <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using the Micronaut Hazelcast instance</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("direct:status")
+    .to("hazelcast-map:orders?operation=put") // <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using the Micronaut Hazelcast instance</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('direct:status')
+    .to('hazelcast-map:orders?operation=put') // <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Puts the body into the <code>orders</code> map of the Micronaut Hazelcast instance, under the <code>CamelHazelcastObjectId</code> header.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><code>camel.component.&lt;name&gt;.hazelcast-instance</code>, or the <code>hazelcastInstance</code> option of an endpoint, takes precedence. When <code>camel.component.&lt;name&gt;.hazelcast-mode</code> is set, or <code>camel.beans.&lt;name&gt;.hazelcast-mode</code> for a component declared as a bean, the component only uses the instance of Micronaut if it is of that kind, a client for <code>client</code> and a member for <code>node</code>: otherwise it creates its own, as Camel does without Micronaut. The integration is disabled with <code>micronaut.camel.hazelcast.enabled: false</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ehcache">Ehcache</h3>
+<div class="paragraph">
+<p>When the application has <a href="https://micronaut-projects.github.io/micronaut-cache/latest/guide/">Micronaut Cache for Ehcache</a> and the <code>micronaut-camel-ehcache</code> module, the <code>ehcache</code> component uses the Ehcache <code>CacheManager</code> of Micronaut, and the caches configured under <code>ehcache.caches.*</code> are shared by the routes and the Micronaut cache annotations, such as <code>@Cacheable</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-ehcache")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-ehcache&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-ehcache"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.cache:micronaut-cache-ehcache")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.cache&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-cache-ehcache&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.cache:micronaut-cache-ehcache"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The integration is part of the module of <code>camel-ehcache</code>, which depends on <code>camel-ehcache</code>: an application that only adds <code>org.apache.camel:camel-ehcache</code> does not have it.</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">ehcache.caches.orders.key-type=java.lang.String
+ehcache.caches.orders.value-type=java.lang.String</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">ehcache:
+  caches:
+    orders:
+      key-type: java.lang.String
+      value-type: java.lang.String</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[ehcache.caches.orders]
+key-type = "java.lang.String"
+value-type = "java.lang.String"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">ehcache {
+  caches {
+    orders {
+      keyType = "java.lang.String"
+      valueType = "java.lang.String"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  ehcache {
+    caches {
+      orders {
+        key-type = "java.lang.String"
+        value-type = "java.lang.String"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "ehcache": {
+    "caches": {
+      "orders": {
+        "key-type": "java.lang.String",
+        "value-type": "java.lang.String"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a Micronaut Ehcache cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("direct:cache-order")
+    .setHeader(EhcacheConstants.ACTION, constant(EhcacheConstants.ACTION_PUT))
+    .setHeader(EhcacheConstants.KEY, header("orderId"))
+    .to("ehcache:orders"); // <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a Micronaut Ehcache cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("direct:cache-order")
+    .setHeader(EhcacheConstants.ACTION, self.constant(EhcacheConstants.ACTION_PUT))
+    .setHeader(EhcacheConstants.KEY, self.header("orderId"))
+    .to("ehcache:orders"))  # <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a Micronaut Ehcache cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("direct:cache-order")
+    .setHeader(EhcacheConstants.ACTION, constant(EhcacheConstants.ACTION_PUT))
+    .setHeader(EhcacheConstants.KEY, header("orderId"))
+    .to("ehcache:orders") // <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route using a Micronaut Ehcache cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('direct:cache-order')
+    .setHeader(EhcacheConstants.ACTION, constant(EhcacheConstants.ACTION_PUT))
+    .setHeader(EhcacheConstants.KEY, header('orderId'))
+    .to('ehcache:orders') // <b class="conum">(1)</b></code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Stores the body in the <code>orders</code> cache, which a <code>@Cacheable("orders")</code> method reads.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The routes use the key and value types of the cache configuration, so the endpoints do not set <code>keyType</code> and <code>valueType</code>. A cache of <code>ehcache.caches.*</code> is created by Micronaut, with its configuration, when a route or a Micronaut bean first uses it. A cache that is not configured under <code>ehcache.caches.*</code> is created by Camel, as without Micronaut, as is a cache of <code>camel.component.ehcache.caches-configurations</code>. The integration does not apply when the component has a cache manager, a cache manager configuration or a cache configuration URI of its own (<code>camel.component.ehcache.cache-manager</code>, <code>cache-manager-configuration</code> or <code>cache-configuration-uri</code>), nor when the application has several Ehcache cache managers and none is <code>@Primary</code>, and is disabled with <code>micronaut.camel.ehcache.enabled: false</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_google_cloud">Google Cloud</h3>
+<div class="paragraph">
+<p>The <code>micronaut-camel-gcp</code> module, which depends on Micronaut GCP (<code>micronaut-gcp-common</code>), gives the Camel Google components that the application adds, such as <code>camel-google-pubsub</code>, the project of the application: the <code>gcp.project-id</code> property, or the project that the Google Cloud libraries detect from the environment, such as the project of the Google Cloud service the application runs on.</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-gcp")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-gcp&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-gcp"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>The <code>projectId</code> option of the components that have one, <code>google-bigquery</code>, <code>google-bigquery-sql</code> and <code>google-firestore</code>, is set to the project, unless <code>camel.component.&lt;name&gt;.project-id</code> is set.</p>
+</li>
+<li>
+<p>The components whose project is part of the endpoint URI, such as <code>google-pubsub</code> and <code>google-vertexai</code>, have no such option. The <code>{{gcp.project-id}}</code> placeholder resolves to the project in their URIs:</p>
+</li>
+</ul>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming from a subscription of the project</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("google-pubsub:{{gcp.project-id}}:orders-subscription") // <b class="conum">(1)</b>
+    .to("direct:order");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming from a subscription of the project</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("google-pubsub:{{gcp.project-id}}:orders-subscription")  # <b class="conum">(1)</b>
+    .to("direct:order"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming from a subscription of the project</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("google-pubsub:{{gcp.project-id}}:orders-subscription") // <b class="conum">(1)</b>
+    .to("direct:order")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Consuming from a subscription of the project</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('google-pubsub:{{gcp.project-id}}:orders-subscription') // <b class="conum">(1)</b>
+    .to('direct:order')</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Consumes from the <code>orders-subscription</code> subscription of the project of the application.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The project is looked up once, when a component or a placeholder first needs it: outside Google Cloud, detecting the project waits for the metadata server of Compute Engine.</p>
+</div>
+<div class="paragraph">
+<p>The Google Cloud components also authenticate as the application when Micronaut GCP is configured with a service account key, <code>gcp.credentials.location</code> or <code>gcp.credentials.encoded-key</code>: their <code>serviceAccountKey</code> option is set to that key, unless <code>camel.component.&lt;name&gt;.service-account-key</code> is set. This applies to the components that have the option, <code>google-pubsub</code>, <code>google-storage</code>, <code>google-firestore</code> and <code>google-vertexai</code>. Without such a key, the components and Micronaut GCP both use the credentials that the Google Cloud libraries detect from the environment. The Google Workspace components, such as <code>google-mail</code> and <code>google-drive</code>, use their own credentials, for other accounts, and the BigQuery endpoints take their key with their <code>serviceAccountKey</code> endpoint option.</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">gcp.project-id=orders-prod
+gcp.credentials.location=/secrets/service-account.json</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">gcp:
+  project-id: orders-prod
+  credentials:
+    location: /secrets/service-account.json</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[gcp]
+project-id = "orders-prod"
+
+[gcp.credentials]
+location = "/secrets/service-account.json"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">gcp {
+  projectId = "orders-prod"
+  credentials {
+    location = "/secrets/service-account.json"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  gcp {
+    project-id = "orders-prod"
+    credentials {
+      location = "/secrets/service-account.json"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "gcp": {
+    "project-id": "orders-prod",
+    "credentials": {
+      "location": "/secrets/service-account.json"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The integration is disabled with <code>micronaut.camel.gcp.enabled: false</code>.</p>
 </div>
 </div>
 <div class="sect2">
@@ -8264,6 +9157,466 @@ exclude-patterns = "log*"</code></pre>
 </div>
 <div class="paragraph">
 <p><code>micronaut.camel.tracing.enabled=false</code> turns this integration off: Camel&#8217;s tracer then finds the propagators and decides what to exclude on its own.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_clustering">Clustering</h3>
+<div class="paragraph">
+<p>Camel&#8217;s cluster services elect a leader among the instances of an application, so that some routes, such as a route that polls a file system or a database, run on one instance only. As with Camel Main, a cluster service is configured with the <code>camel.cluster.&lt;type&gt;.*</code> options, for example the file lock service of <code>camel-file</code>, which elects the leader with a lock file in a shared directory:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.cluster.file.id=${random.shortuuid}
+camel.cluster.file.root=/shared/cluster
+camel.cluster.file.acquire-lock-interval=5</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  cluster:
+    file:
+      id: ${random.shortuuid}
+      root: /shared/cluster
+      acquire-lock-interval: 5</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.cluster.file]
+id = "${random.shortuuid}"
+root = "/shared/cluster"
+acquire-lock-interval = 5</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  cluster {
+    file {
+      id = "${random.shortuuid}"
+      root = "/shared/cluster"
+      acquireLockInterval = 5
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    cluster {
+      file {
+        id = "${random.shortuuid}"
+        root = "/shared/cluster"
+        acquire-lock-interval = 5
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "cluster": {
+      "file": {
+        "id": "${random.shortuuid}",
+        "root": "/shared/cluster",
+        "acquire-lock-interval": 5
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The services of <code>camel-kubernetes</code> (<code>camel.cluster.kubernetes.<strong></code>), <code>camel-zookeeper</code> (<code>camel.cluster.zookeeper.</strong></code>), <code>camel-consul</code>, <code>camel-infinispan</code> and <code>camel-jgroups-raft</code> are configured the same way. A bean that implements <code>CamelClusterService</code> is also added to the <code>CamelContext</code>, so a cluster service can be created as a Micronaut bean instead:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A cluster service bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import jakarta.inject.Singleton;
+import org.apache.camel.cluster.CamelClusterService;
+import org.apache.camel.component.file.cluster.FileLockClusterService;
+
+@Factory
+class ClusterFactory {
+
+    @Singleton
+    CamelClusterService clusterService(@Value("${cluster.root}") String root) { // <b class="conum">(1)</b>
+        FileLockClusterService service = new FileLockClusterService();
+        service.setRoot(root);
+        return service;
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A cluster service bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from typing import Annotated
+
+from jakarta.inject import Singleton
+from micronaut.context.annotation import Factory, Requires, Value
+from org.apache.camel.cluster import CamelClusterService
+from org.apache.camel.component.file.cluster import FileLockClusterService
+
+
+@Factory
+class ClusterFactory:
+
+    @Singleton
+    def cluster_service(self, root: Annotated[str, Value("${cluster.root}")]) -&gt; CamelClusterService:  # <b class="conum">(1)</b>
+        service = FileLockClusterService()
+        service.setRoot(root)
+        return service</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A cluster service bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.context.annotation.Factory
+import io.micronaut.context.annotation.Requires
+import io.micronaut.context.annotation.Value
+import jakarta.inject.Singleton
+import org.apache.camel.cluster.CamelClusterService
+import org.apache.camel.component.file.cluster.FileLockClusterService
+
+@Factory
+class ClusterFactory {
+
+    @Singleton
+    fun clusterService(@Value("\${cluster.root}") root: String): CamelClusterService { // <b class="conum">(1)</b>
+        val service = FileLockClusterService()
+        service.root = root
+        return service
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A cluster service bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.context.annotation.Factory
+import io.micronaut.context.annotation.Requires
+import io.micronaut.context.annotation.Value
+import jakarta.inject.Singleton
+import org.apache.camel.cluster.CamelClusterService
+import org.apache.camel.component.file.cluster.FileLockClusterService
+
+@Factory
+class ClusterFactory {
+
+    @Singleton
+    CamelClusterService clusterService(@Value('${cluster.root}') String root) { // <b class="conum">(1)</b>
+        FileLockClusterService service = new FileLockClusterService()
+        service.root = root
+        return service
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The directory of the lock files, which the instances share, from the <code>cluster.root</code> property.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>A route then runs on the leader only when it consumes from a <code>master:</code> endpoint, of <code>camel-master</code>, which wraps the endpoint of the route, or when it has a <code>ClusteredRoutePolicy</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that runs on the leader</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("master:reports:timer:reports?period=60000") // <b class="conum">(1)</b>
+    .to("direct:report");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that runs on the leader</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("master:reports:timer:reports?period=60000")  # <b class="conum">(1)</b>
+    .to("direct:report"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that runs on the leader</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("master:reports:timer:reports?period=60000") // <b class="conum">(1)</b>
+    .to("direct:report")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that runs on the leader</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('master:reports:timer:reports?period=60000') // <b class="conum">(1)</b>
+    .to('direct:report')</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The instance that holds the leadership of the <code>reports</code> namespace consumes from <code>timer:reports</code>.</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_supervising_route_controller">Supervising route controller</h3>
+<div class="paragraph">
+<p>A route whose consumer cannot start, for example because a broker is down, makes the application fail to start. With the supervising route controller, enabled with <code>camel.routecontroller.enabled</code>, the application starts and the controller restarts the route in the background, with a back-off:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.routecontroller.enabled=true
+camel.routecontroller.back-off-delay=5000
+camel.routecontroller.back-off-max-attempts=10
+camel.routecontroller.exclude-routes=audit*</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  routecontroller:
+    enabled: true
+    back-off-delay: 5000
+    back-off-max-attempts: 10
+    exclude-routes: audit*</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.routecontroller]
+enabled = true
+back-off-delay = 5000
+back-off-max-attempts = 10
+exclude-routes = "audit*"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  routecontroller {
+    enabled = true
+    backOffDelay = 5000
+    backOffMaxAttempts = 10
+    excludeRoutes = "audit*"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    routecontroller {
+      enabled = true
+      back-off-delay = 5000
+      back-off-max-attempts = 10
+      exclude-routes = "audit*"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "routecontroller": {
+      "enabled": true,
+      "back-off-delay": 5000,
+      "back-off-max-attempts": 10,
+      "exclude-routes": "audit*"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The routes that the controller restarts, or has given up restarting, are reported by Camel&#8217;s route health checks, and so by the <code>camel</code> health indicator: <code>camel.routecontroller.unhealthy-on-restarting</code> and <code>camel.routecontroller.unhealthy-on-exhausted</code> decide whether they are DOWN.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_debugging">Debugging</h3>
+<div class="paragraph">
+<p>Camel&#8217;s debugger, which the Camel tooling of IntelliJ IDEA and Visual Studio Code uses to set breakpoints in routes, is enabled with the <code>camel.debug.*</code> options of Camel Main:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.debug.enabled=true
+camel.debug.breakpoints=process-order
+camel.debug.wait-for-attach=false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  debug:
+    enabled: true
+    breakpoints: process-order
+    wait-for-attach: false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.debug]
+enabled = true
+breakpoints = "process-order"
+wait-for-attach = false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  debug {
+    enabled = true
+    breakpoints = "process-order"
+    waitForAttach = false
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    debug {
+      enabled = true
+      breakpoints = "process-order"
+      wait-for-attach = false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "debug": {
+      "enabled": true,
+      "breakpoints": "process-order",
+      "wait-for-attach": false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>The debugger suspends the exchanges at the nodes with the ids of <code>camel.debug.breakpoints</code> (or every route with <code><em>all_routes</em></code>), and the tools control it through JMX: Camel starts a JMX connector on port 1099 (<code>camel.debug.jmx-connector-port</code>) unless <code>camel.debug.jmx-connector-enabled</code> is <code>false</code>. With <code>camel.debug.standby: true</code>, the debugger is installed but only enabled by the tools.</p>
+</div>
+<div class="paragraph">
+<p>Adding the <code>camel-debug</code> dependency enables the debugger on its own, with the JMX connector, as Camel does in every runtime: only add it to development builds.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_camel_cli">Camel CLI</h3>
+<div class="paragraph">
+<p>The Camel CLI of <a href="https://camel.apache.org/manual/camel-jbang.html">Camel JBang</a> lists and controls the Camel applications that run on the machine: <code>camel ps</code> lists them, <code>camel get route</code> shows their routes, <code>camel trace</code> and <code>camel debug</code> follow their messages, and <code>camel stop</code> stops them. A Micronaut application appears in the CLI when it has the <code>micronaut-camel-cli</code> module, which adds Camel&#8217;s CLI connector, <code>camel-cli-connector</code>:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-cli")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-cli&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-cli"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The CLI reports the application as a Micronaut application, and <code>camel stop</code> closes the Micronaut application context, which stops Camel and the rest of the application, as Camel Spring Boot closes the Spring context. The connector communicates through files in the <code>.camel</code> directory of the user&#8217;s home directory, and is disabled with <code>camel.cli.enabled: false</code>, for example in production:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.cli.enabled=false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  cli:
+    enabled: false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.cli]
+enabled = false</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  cli {
+    enabled = false
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    cli {
+      enabled = false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "cli": {
+      "enabled": false
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
 </div>
 </div>
 

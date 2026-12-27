@@ -21,5 +21,6 @@ io.micronaut.camel.registry
 io.micronaut.camel.requires
 io.micronaut.camel.scheduling
 io.micronaut.camel.security
+io.micronaut.camel.servlet.mapping
 io.micronaut.camel.test
 io.micronaut.camel.transaction
