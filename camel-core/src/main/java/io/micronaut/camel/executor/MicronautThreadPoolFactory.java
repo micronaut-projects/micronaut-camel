@@ -90,7 +90,7 @@ public final class MicronautThreadPoolFactory implements ThreadPoolFactory {
 
     private final BeanLocator beanLocator;
     private final String defaultExecutor;
-    private final Map<String, String> profiles;
+    private final Map<String, String> executorsByProfile;
     private final DefaultThreadPoolFactory camelThreadPools = new DefaultThreadPoolFactory();
 
     /**
@@ -100,7 +100,7 @@ public final class MicronautThreadPoolFactory implements ThreadPoolFactory {
     MicronautThreadPoolFactory(BeanLocator beanLocator, Environment environment) {
         this.beanLocator = beanLocator;
         this.defaultExecutor = environment.getProperty(DEFAULT_EXECUTOR, String.class, TaskExecutors.BLOCKING);
-        this.profiles = environment.getProperties(PROFILES, StringConvention.RAW).entrySet().stream()
+        this.executorsByProfile = environment.getProperties(PROFILES, StringConvention.RAW).entrySet().stream()
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> String.valueOf(entry.getValue())));
     }
 
@@ -140,7 +140,7 @@ public final class MicronautThreadPoolFactory implements ThreadPoolFactory {
 
     private String executorName(ThreadPoolProfile profile) {
         String id = profile.getId();
-        String name = id != null ? profiles.get(id) : null;
+        String name = id != null ? executorsByProfile.get(id) : null;
         return name != null ? name : defaultExecutor;
     }
 

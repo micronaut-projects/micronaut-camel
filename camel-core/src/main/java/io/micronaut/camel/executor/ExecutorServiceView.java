@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,9 +32,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -78,6 +83,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private final Map<Thread, Integer> threads = new HashMap<>();
     // the workers handed to the Micronaut executor that it has not started yet, in order
     private final Set<Worker> unstarted = new LinkedHashSet<>();
+    // the last future that the thread created, until it executes a task: an ExecutorCompletionService creates one, and at
+    // once executes another future, which wraps it
+    private final ThreadLocal<@Nullable Future<?>> created = new ThreadLocal<>();
     private int running;
     // the running workers that the Micronaut executor has accepted or started: only they are sure to run the waiting tasks
     private int accepted;
@@ -103,39 +111,50 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     @Override
+    protected <T> RunnableFuture<T> newTaskFor(Runnable runnable, T value) {
+        return created(new SubmittedTask<>(Executors.callable(runnable, value)));
+    }
+
+    @Override
+    protected <T> RunnableFuture<T> newTaskFor(Callable<T> callable) {
+        return created(new SubmittedTask<>(callable));
+    }
+
+    private <T> RunnableFuture<T> created(RunnableFuture<T> future) {
+        created.set(future);
+        return future;
+    }
+
+    @Override
+    public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException {
+        try {
+            return super.invokeAll(tasks, timeout, unit);
+        } finally {
+            // it creates all the futures first, and may time out before it executes any
+            created.remove();
+        }
+    }
+
+    @Override
     public void execute(Runnable task) {
+        Future<?> future = null;
+        if (task instanceof Future<?> executed) {
+            Future<?> last = created.get();
+            future = executed instanceof SubmittedTask || last == null ? executed : last;
+        }
+        created.remove();
         // as any executor: a null task is rejected before it takes a slot that no task would release
         Objects.requireNonNull(task, "task");
         Worker worker = null;
         lock.lock();
         try {
-            while (true) {
-                if (shutdown) {
-                    throw new RejectedExecutionException("The Camel thread pool on the Micronaut executor '" + executorName + "' is shut down");
-                }
-                if (running < corePoolSize) {
-                    worker = newWorker(task);
-                    break;
-                }
-                if (queue.size() < queueCapacity) {
-                    if (accepted == 0) {
-                        // every worker is still being handed to the Micronaut executor, which may reject them: a task
-                        // that waits for them would be lost after its submitter was told that it is accepted
-                        awaitSignal(handover);
-                        continue;
-                    }
-                    queue.add(new Waiting(task, PropagatedContext.getOrEmpty()));
-                    return;
-                }
-                if (running < maxPoolSize) {
-                    // the queue is full: grow, as a JDK thread pool
-                    worker = newWorker(task);
-                    break;
-                }
-                if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
-                    break;
-                }
-                awaitSignal(room);
+            Place place = awaitPlace();
+            if (place == Place.QUEUE) {
+                queue.add(new Waiting(task, future, PropagatedContext.getOrEmpty()));
+                return;
+            }
+            if (place == Place.WORKER) {
+                worker = newWorker(task, future);
             }
         } finally {
             lock.unlock();
@@ -149,6 +168,38 @@ final class ExecutorServiceView extends AbstractExecutorService {
         }
     }
 
+    /**
+     * Waits, with the lock, until the place of a new task is known.
+     */
+    private Place awaitPlace() {
+        Place place = nextPlace();
+        while (place == Place.AFTER_HANDOVER || place == Place.AFTER_ROOM) {
+            awaitSignal(place == Place.AFTER_HANDOVER ? handover : room);
+            place = nextPlace();
+        }
+        return place;
+    }
+
+    private Place nextPlace() {
+        if (shutdown) {
+            throw new RejectedExecutionException("The Camel thread pool on the Micronaut executor '" + executorName + "' is shut down");
+        }
+        if (running < corePoolSize) {
+            return Place.WORKER;
+        }
+        if (queue.size() < queueCapacity) {
+            // while every worker is still being handed to the Micronaut executor, which may reject them, a task that waits
+            // for them would be lost after its submitter was told that it is accepted
+            return accepted == 0 ? Place.AFTER_HANDOVER : Place.QUEUE;
+        }
+        if (running < maxPoolSize) {
+            // the queue is full: grow, as a JDK thread pool
+            return Place.WORKER;
+        }
+        return rejectedPolicy == ThreadPoolRejectedPolicy.Block ? Place.AFTER_ROOM : Place.NONE;
+    }
+
+    @SuppressWarnings("java:S2274") // awaitPlace calls it in a loop
     private void awaitSignal(Condition condition) {
         if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
             // as a JDK thread pool, whose execute ignores the interrupt status of the caller
@@ -165,8 +216,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
         }
     }
 
-    private Worker newWorker(Runnable task) {
-        Worker worker = new Worker(new Waiting(task, PropagatedContext.getOrEmpty()));
+    private Worker newWorker(Runnable task, @Nullable Future<?> future) {
+        Worker worker = new Worker(new Waiting(task, future, PropagatedContext.getOrEmpty()));
         running++;
         unstarted.add(worker);
         return worker;
@@ -177,7 +228,10 @@ final class ExecutorServiceView extends AbstractExecutorService {
             // each task runs in the context of its submitter: an executor that propagates the context would keep that of
             // the first task, and what it binds to the thread, for the tasks that the worker runs after it
             PropagatedContext.empty().propagate(() -> executor.execute(worker));
-            handedOver(worker);
+            if (!executor.isShutdown()) {
+                handedOver(worker);
+                return;
+            }
         } catch (RuntimeException | Error e) {
             if (abandon(worker)) {
                 startFailed(worker, e);
@@ -186,6 +240,13 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 throw e;
             }
             // otherwise shutdownNow has returned the task
+            return;
+        }
+        // the caller-runs policy of the JDK discards a task once its executor is shut down, without an exception. The executor
+        // may also have queued the task just before: as a JDK thread pool that shuts down while it queues a task, the pool
+        // takes it back and rejects it, so that its submitter knows that it does not run
+        if (abandon(worker)) {
+            startFailed(worker, new RejectedExecutionException("it is shut down"));
         }
     }
 
@@ -273,7 +334,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     /**
-     * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does.
+     * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does. A thread that submitted the task runs
+     * only that one: the waiting tasks are of other submitters, and would see what is bound to the thread.
      *
      * @param next     The first task, which is not kept while the others run
      * @param inCaller Whether the thread is the one that submitted the task: it keeps its interrupt status, which is not
@@ -295,11 +357,65 @@ final class ExecutorServiceView extends AbstractExecutorService {
             }
             run(next);
             finished(thread);
-            next = nextOrRelease();
+            if (inCaller) {
+                next = null;
+                Worker worker = nextWorkerOrRelease();
+                if (worker != null) {
+                    continueOnOwnThread(worker);
+                }
+            } else {
+                next = nextOrRelease();
+            }
         }
         if (interrupted) {
             thread.interrupt();
         }
+    }
+
+    /**
+     * Takes the next waiting task for a new worker, which gets the slot of the current one, or else releases the slot.
+     */
+    private @Nullable Worker nextWorkerOrRelease() {
+        lock.lock();
+        try {
+            Waiting next = nextOrRelease();
+            if (next == null) {
+                return null;
+            }
+            // with the lock that took the task: from now on, shutdownNow returns it and releases the slot
+            Worker worker = new Worker(next);
+            // this thread is not the one that submitted the task
+            worker.submitter = null;
+            // the slot stays counted as accepted
+            worker.accepted = true;
+            unstarted.add(worker);
+            return worker;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Hands the worker that goes on for one that ran in the thread of a submitter to the Micronaut executor. A thread of the
+     * pool does, so that an executor that runs tasks in its caller, again, does not run it in the thread of a submitter. The
+     * pool has accepted the tasks, so that thread runs them itself if the executor does not.
+     */
+    private void continueOnOwnThread(Worker worker) {
+        Thread.ofVirtual().name("camel-" + executorName).inheritInheritableThreadLocals(false).start(() -> {
+            boolean handedOver = false;
+            try {
+                executor.execute(worker);
+                // an executor that is shut down may have discarded the worker without an exception, or still have it: it does
+                // not say, and a worker runs once
+                handedOver = !executor.isShutdown();
+            } catch (Throwable e) {
+                LOG.debug("The Micronaut executor '{}' does not run the waiting tasks of its Camel thread pool", executorName, e);
+            }
+            if (!handedOver) {
+                // unless the executor has started it
+                worker.run();
+            }
+        });
     }
 
     private void finished(Thread thread) {
@@ -328,9 +444,13 @@ final class ExecutorServiceView extends AbstractExecutorService {
         } catch (Throwable e) {
             // the worker goes on with the waiting tasks, where a JDK thread pool replaces its thread
             logFailure("A task", e);
-            if (task instanceof Future<?> future) {
-                // which completes with the exceptions of its task: its context failed, so it may not have run
-                cancel(future);
+            // a future completes with the exceptions of its task: its context failed, so it may not have run
+            if (waiting.future() != null) {
+                // first the one that the submitter gets: an ExecutorCompletionService hands it out once the other ends
+                cancel(waiting.future());
+            }
+            if (task instanceof Future<?> executed && executed != waiting.future()) {
+                cancel(executed);
             }
         }
     }
@@ -499,11 +619,40 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     /**
+     * Where a new task goes.
+     */
+    private enum Place {
+        /** To a new worker. */
+        WORKER,
+        /** To the queue, for a worker that ends its task. */
+        QUEUE,
+        /** Known once the Micronaut executor has accepted or rejected a worker. */
+        AFTER_HANDOVER,
+        /** Known once a worker has ended its task. */
+        AFTER_ROOM,
+        /** Nowhere: the pool is full. */
+        NONE
+    }
+
+    /**
+     * The future of a task submitted to the pool.
+     *
+     * @param <T> The type of the result
+     */
+    private static final class SubmittedTask<T> extends FutureTask<T> {
+
+        SubmittedTask(Callable<T> callable) {
+            super(callable);
+        }
+    }
+
+    /**
      * A waiting task and the propagated context of the thread that submitted it.
      *
      * @param task    The task
+     * @param future  The future that the submitter of the task gets, if any: the task itself, or one that the task runs
      * @param context The propagated context of the thread that submitted the task
      */
-    private record Waiting(Runnable task, PropagatedContext context) {
+    private record Waiting(Runnable task, @Nullable Future<?> future, PropagatedContext context) {
     }
 }
