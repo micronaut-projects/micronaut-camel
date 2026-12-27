@@ -325,13 +325,59 @@ class MicronautCacheAggregationRepositoryTest {
         cache.failing = null;
 
         assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", stale));
-        assertEquals("second", failing.recover(camelContext, current.getExchangeId()).getMessage().getBody());
-
-        failing.confirm(camelContext, current.getExchangeId());
         failing.remove(camelContext, "k", current);
         assertFalse(failing.getKeys().contains("k"));
-        assertNull(failing.recover(camelContext, current.getExchangeId()), "the retry does not complete a confirmed exchange again");
+        assertEquals("second", failing.recover(camelContext, current.getExchangeId()).getMessage().getBody());
         assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", current), "removed once");
+    }
+
+    @Test
+    void recoveryEndsARemovalThatFailedToUpdateTheKeys() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody(), "whether the keys can be updated or not");
+        assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", read), "recovered instead");
+        cache.failing = null;
+        failing.add(camelContext, "k", exchange("next"));
+        assertEquals("next", failing.get(camelContext, "k").getMessage().getBody());
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void recoveryUnlistsTheKeyOfAFailedRemoval() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        assertFalse(failing.getKeys().contains("k"));
+    }
+
+    @Test
+    void aRemovalCanBeRetriedAfterAReplacementThatIsNotStored() {
+        SlowCache cache = new SlowCache();
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 2000, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, bounded);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+        assertThrows(RuntimeCamelException.class, () -> failing.add(camelContext, "k", exchange("x".repeat(3000))));
+        assertThrows(RuntimeCamelException.class, () -> failing.add(camelContext, "k", null, exchange("x".repeat(3000))));
+
+        failing.remove(camelContext, "k", read);
+
+        assertFalse(failing.getKeys().contains("k"));
     }
 
     @Test
