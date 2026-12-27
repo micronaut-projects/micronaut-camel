@@ -302,7 +302,8 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
 
     /**
      * Finds, before the first change of the repository, the removals that did not finish before the application was
-     * restarted: a completed exchange that is still aggregated, with the version that was to be removed, is not completed.
+     * restarted: a completed exchange that is still aggregated, with the version that was to be removed, is not completed,
+     * and the key of one that is not is no longer listed.
      */
     private void reconcile() {
         if (reconciled) {
@@ -313,18 +314,17 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
                 return;
             }
             for (String exchangeId : completedKeys.snapshot()) {
-                if (isStillAggregated(completedKey(exchangeId))) {
-                    forgetCompleted(exchangeId);
-                }
+                reconcile(exchangeId);
             }
             reconciled = true;
         }
     }
 
-    private boolean isStillAggregated(String completedKey) {
+    private void reconcile(String exchangeId) {
+        String completedKey = completedKey(exchangeId);
         String completed = cache.get(completedKey, String.class).orElse(null);
         if (completed == null) {
-            return false;
+            return;
         }
         String key;
         long version;
@@ -335,14 +335,22 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         } catch (RuntimeCamelException e) {
             // recovering that exchange fails, not the use of the others
             LOG.debug("Cannot read the completed exchange {}: {}", completedKey, e.getMessage(), e);
-            return false;
+            return;
         }
         if (key == null) {
-            return false;
+            return;
         }
         String cacheKey = aggregateKey(key);
         String current = cache.get(cacheKey, String.class).orElse(null);
-        return current != null && current.startsWith(version + "\n");
+        if (current == null) {
+            if (keys.contains(key)) {
+                Removal removal = new Removal(key, version, exchangeId, true);
+                removals.put(key, removal);
+                endRecovered(removal);
+            }
+        } else if (current.startsWith(version + "\n")) {
+            forgetCompleted(exchangeId);
+        }
     }
 
     @Override

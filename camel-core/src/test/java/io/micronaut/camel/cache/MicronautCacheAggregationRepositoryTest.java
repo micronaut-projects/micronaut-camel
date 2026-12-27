@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -408,6 +409,25 @@ class MicronautCacheAggregationRepositoryTest {
 
         assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
         assertFalse(failing.getKeys().contains("k"));
+    }
+
+    @Test
+    void recoveryUnlistsTheKeyOfAFailedRemovalAfterARestart() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        failing.add(camelContext, "other", exchange("w"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+
+        // the cache still fails to update the keys after the restart, and then works again
+        MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertEquals("v", restarted.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+        restarted.confirm(camelContext, read.getExchangeId());
+        cache.failing = null;
+        assertTrue(restarted.scan(camelContext).isEmpty());
+        assertEquals(Set.of("other"), restarted.getKeys());
     }
 
     @Test
