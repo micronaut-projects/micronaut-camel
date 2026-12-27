@@ -88,11 +88,18 @@ class HazelcastComponentCustomizerTest {
         try (ApplicationContext context = run("client", Map.of(
             "camel.beans.audit", type,
             "camel.beans.audit.hazelcast-mode", "node",
+            "camel.beans.archive", type,
+            "camel.beans.archive.hazelcast-mode", "{{cluster.mode}}",
+            "camel.component.hazelcast-queue.hazelcast-mode", "{{cluster.mode}}",
+            "cluster.mode", "node",
             "camel.beans.reports", type))) {
             CamelContext camelContext = context.getBean(CamelContext.class);
 
             // a member was asked for: the component starts its own
             assertNull(camelContext.getComponent("audit", HazelcastMapComponent.class).getHazelcastInstance());
+            // likewise when the mode is a Camel placeholder
+            assertNull(camelContext.getComponent("archive", HazelcastMapComponent.class).getHazelcastInstance());
+            assertNull(camelContext.getComponent("hazelcast-queue", HazelcastQueueComponent.class).getHazelcastInstance());
             assertSame(context.getBean(HazelcastInstance.class),
                 camelContext.getComponent("reports", HazelcastMapComponent.class).getHazelcastInstance());
         }

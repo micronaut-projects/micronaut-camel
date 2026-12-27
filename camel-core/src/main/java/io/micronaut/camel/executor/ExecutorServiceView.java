@@ -72,12 +72,15 @@ final class ExecutorServiceView extends AbstractExecutorService {
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition idle = lock.newCondition();
     private final Condition room = lock.newCondition();
+    private final Condition handover = lock.newCondition();
     private final ArrayDeque<Waiting> queue = new ArrayDeque<>();
     // the threads that run tasks, with the number of workers in each: a task can run another one in its thread
     private final Map<Thread, Integer> threads = new HashMap<>();
     // the workers handed to the Micronaut executor that it has not started yet, in order
     private final Set<Worker> unstarted = new LinkedHashSet<>();
     private int running;
+    // the running workers that the Micronaut executor has accepted or started: only they are sure to run the waiting tasks
+    private int accepted;
     private boolean shutdown;
     private boolean stopped;
 
@@ -115,6 +118,12 @@ final class ExecutorServiceView extends AbstractExecutorService {
                     break;
                 }
                 if (queue.size() < queueCapacity) {
+                    if (accepted == 0) {
+                        // every worker is still being handed to the Micronaut executor, which may reject them: a task
+                        // that waits for them would be lost after its submitter was told that it is accepted
+                        awaitSignal(handover);
+                        continue;
+                    }
                     queue.add(new Waiting(task, PropagatedContext.getOrEmpty()));
                     return;
                 }
@@ -126,14 +135,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
                 if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
                     break;
                 }
-                try {
-                    room.await();
-                } catch (InterruptedException e) {
-                    // as Camel's Block policy: an interrupted caller stops waiting, and the task is rejected
-                    Thread.currentThread().interrupt();
-                    throw new RejectedExecutionException("Interrupted while waiting for room in the Camel thread pool on the Micronaut executor '"
-                        + executorName + "'", e);
-                }
+                awaitSignal(room);
             }
         } finally {
             lock.unlock();
@@ -144,6 +146,22 @@ final class ExecutorServiceView extends AbstractExecutorService {
             task.run();
         } else {
             throw rejected(null);
+        }
+    }
+
+    private void awaitSignal(Condition condition) {
+        if (rejectedPolicy != ThreadPoolRejectedPolicy.Block) {
+            // as a JDK thread pool, whose execute ignores the interrupt status of the caller
+            condition.awaitUninterruptibly();
+            return;
+        }
+        try {
+            condition.await();
+        } catch (InterruptedException e) {
+            // as Camel's Block policy: an interrupted caller stops waiting, and the task is rejected
+            Thread.currentThread().interrupt();
+            throw new RejectedExecutionException("Interrupted while waiting for room in the Camel thread pool on the Micronaut executor '"
+                + executorName + "'", e);
         }
     }
 
@@ -159,8 +177,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
             // each task runs in the context of its submitter: an executor that propagates the context would keep that of
             // the first task, and what it binds to the thread, for the tasks that the worker runs after it
             PropagatedContext.empty().propagate(() -> executor.execute(worker));
+            handedOver(worker);
         } catch (RuntimeException | Error e) {
-            if (claim(worker)) {
+            if (abandon(worker)) {
                 startFailed(worker, e);
             } else if (worker.started || e instanceof Error) {
                 // the executor ran the worker in this thread, which has released its slot
@@ -175,49 +194,72 @@ final class ExecutorServiceView extends AbstractExecutorService {
      * accepts tasks, for example as it shuts down, or an Error such as an OutOfMemoryError when it cannot start a thread.
      */
     private void startFailed(Worker worker, Throwable cause) {
-        RuntimeException rejection = cause instanceof RuntimeException e ? e : null;
-        if (rejectedPolicy == ThreadPoolRejectedPolicy.CallerRuns) {
-            // the caller takes the slot, so the pool terminates only once the tasks that wait for it are done
-            work(rejection != null ? worker.takeFirst() : nextOrRelease(), true);
-        } else {
-            releaseAndTakeStranded().forEach(waiting -> abandon(waiting.task()));
-            if (rejection != null) {
-                throw rejected(rejection);
-            }
-        }
         if (cause instanceof Error error) {
             throw error;
         }
+        if (rejectedPolicy != ThreadPoolRejectedPolicy.CallerRuns) {
+            throw rejected((RuntimeException) cause);
+        }
+        worker.takeFirst().task().run();
     }
 
     /**
-     * Releases the slot of a worker that did not start, and takes the waiting tasks if no other worker is left to run them,
-     * with the same lock: no task is added to the queue once they are taken.
+     * Notes that the Micronaut executor has the worker, unless it has already run it.
      */
-    private List<Waiting> releaseAndTakeStranded() {
+    private void handedOver(Worker worker) {
         lock.lock();
         try {
-            running--;
-            List<Waiting> stranded = List.of();
-            if (running == 0) {
-                stranded = new ArrayList<>(queue);
-                queue.clear();
-                idle.signalAll();
+            if (unstarted.contains(worker) && !worker.accepted) {
+                accept(worker);
             }
-            room.signalAll();
-            return stranded;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void accept(Worker worker) {
+        worker.accepted = true;
+        accepted++;
+        handover.signalAll();
+    }
+
+    /**
+     * @return Whether the worker is still to run its task, which shutdownNow no longer returns
+     */
+    private boolean start(Worker worker) {
+        lock.lock();
+        try {
+            if (!unstarted.remove(worker)) {
+                return false;
+            }
+            if (!worker.accepted) {
+                accept(worker);
+            }
+            return true;
         } finally {
             lock.unlock();
         }
     }
 
     /**
-     * @return Whether the worker is still to run its task, which shutdownNow no longer returns
+     * Releases the slot of a worker that the Micronaut executor rejected. No task waits for it: tasks wait only once a worker
+     * is accepted.
+     *
+     * @return Whether the worker did not start, and its task was not returned by shutdownNow
      */
-    private boolean claim(Worker worker) {
+    private boolean abandon(Worker worker) {
         lock.lock();
         try {
-            return unstarted.remove(worker);
+            if (!unstarted.remove(worker)) {
+                return false;
+            }
+            running--;
+            if (running == 0) {
+                idle.signalAll();
+            }
+            room.signalAll();
+            handover.signalAll();
+            return true;
         } finally {
             lock.unlock();
         }
@@ -231,20 +273,9 @@ final class ExecutorServiceView extends AbstractExecutorService {
     }
 
     /**
-     * Gives up a waiting task that cannot run: it is cancelled, so that no caller waits for it forever.
-     */
-    private void abandon(Runnable task) {
-        if (task instanceof Future<?> future) {
-            cancel(future);
-        } else {
-            LOG.warn("Dropped a waiting task of the Camel thread pool on the Micronaut executor '{}', which rejects new tasks", executorName);
-        }
-    }
-
-    /**
      * Runs a task, and then the waiting tasks, as a thread of a JDK thread pool does.
      *
-     * @param next     The first task, if any, which is not kept while the others run
+     * @param next     The first task, which is not kept while the others run
      * @param inCaller Whether the thread is the one that submitted the task: it keeps its interrupt status, which is not
      *                 the pool's
      */
@@ -296,7 +327,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
             waiting.context().propagate(task);
         } catch (Throwable e) {
             // the worker goes on with the waiting tasks, where a JDK thread pool replaces its thread
-            LOG.warn("A task of the Camel thread pool on the Micronaut executor '{}' failed: {}", executorName, e.getMessage(), e);
+            logFailure("A task", e);
             if (task instanceof Future<?> future) {
                 // which completes with the exceptions of its task: its context failed, so it may not have run
                 cancel(future);
@@ -309,7 +340,16 @@ final class ExecutorServiceView extends AbstractExecutorService {
             future.cancel(false);
         } catch (Throwable e) {
             // a callback of the future: the pool still releases the slot, and handles the other waiting tasks
-            LOG.warn("The cancellation of a task of the Camel thread pool on the Micronaut executor '{}' failed: {}", executorName, e.getMessage(), e);
+            logFailure("The cancellation of a task", e);
+        }
+    }
+
+    private void logFailure(String what, Throwable failure) {
+        try {
+            LOG.warn("{} of the Camel thread pool on the Micronaut executor '{}' failed", what, executorName, failure);
+        } catch (Throwable e) {
+            // an exception that cannot be logged, such as one whose message fails, does not stop the worker
+            LOG.warn("{} of the Camel thread pool on the Micronaut executor '{}' failed with a {}", what, executorName, failure.getClass().getName());
         }
     }
 
@@ -324,6 +364,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
             Waiting next = queue.poll();
             if (next == null) {
                 running--;
+                accepted--;
                 if (running == 0) {
                     idle.signalAll();
                 }
@@ -341,6 +382,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
         try {
             shutdown = true;
             room.signalAll();
+            handover.signalAll();
             if (running == 0) {
                 // a pool without running tasks terminates at once: wake the threads awaiting its termination
                 idle.signalAll();
@@ -360,11 +402,13 @@ final class ExecutorServiceView extends AbstractExecutorService {
             // the Micronaut executor still has these workers, which do nothing once it starts them
             unstarted.forEach(worker -> waiting.add(worker.takeFirst().task()));
             running -= unstarted.size();
+            accepted -= (int) unstarted.stream().filter(worker -> worker.accepted).count();
             unstarted.clear();
             queue.forEach(w -> waiting.add(w.task()));
             queue.clear();
             threads.keySet().forEach(Thread::interrupt);
             room.signalAll();
+            handover.signalAll();
             if (running == 0) {
                 idle.signalAll();
             }
@@ -425,6 +469,8 @@ final class ExecutorServiceView extends AbstractExecutorService {
         private @Nullable Waiting first;
         private @Nullable Thread submitter = Thread.currentThread();
         private volatile boolean started;
+        // guarded by the lock of the pool
+        private boolean accepted;
 
         Worker(Waiting first) {
             this.first = first;
@@ -442,7 +488,7 @@ final class ExecutorServiceView extends AbstractExecutorService {
 
         @Override
         public void run() {
-            if (claim(this)) {
+            if (start(this)) {
                 started = true;
                 // an executor may run the worker in the thread that submits the task
                 boolean inCaller = Thread.currentThread() == submitter;
