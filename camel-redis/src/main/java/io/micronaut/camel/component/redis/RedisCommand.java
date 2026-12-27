@@ -76,8 +76,8 @@ public enum RedisCommand {
     MGET(r -> r.keyValues(r.redis().mget(r.keys()))),
     /** Sets several keys. */
     MSET(r -> r.run(r.redis().mset(r.valueMap()))),
-    /** Sets several keys if none exists, and returns whether it did. */
-    MSETNX(r -> r.await(r.redis().msetnx(r.valueMap()))),
+    /** Sets several keys if none exists, and returns whether it did. In a cluster, the keys must have the same hash slot. */
+    MSETNX(r -> r.await(r.redis().msetnx(r.valueMapOfOneSlot()))),
     /** Sets a value. */
     SET(r -> r.run(r.redis().set(r.key(), r.value()))),
     /** Sets or clears a bit. */
@@ -159,7 +159,7 @@ public enum RedisCommand {
     /** Returns an element, or {@code null}. */
     LINDEX(r -> r.value(r.redis().lindex(r.key(), r.required(MicronautRedisHeaders.INDEX, Long.class)))),
     /** Inserts an element before or after another, and returns the length of the list. */
-    LINSERT(r -> r.await(r.redis().linsert(r.key(), r.insertBefore(), r.bytes(MicronautRedisHeaders.PIVOT), r.value()))),
+    LINSERT(r -> r.await(r.redis().linsert(r.key(), r.insertBefore(), r.pivot(), r.value()))),
     /** Returns the length of a list. */
     LLEN(r -> r.await(r.redis().llen(r.key()))),
     /** Removes the first element, and returns it or {@code null}. */

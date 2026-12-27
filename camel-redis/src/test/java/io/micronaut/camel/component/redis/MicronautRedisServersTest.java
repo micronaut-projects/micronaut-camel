@@ -85,6 +85,14 @@ class MicronautRedisServersTest {
                 producer.sendBodyAndHeader("micronaut-redis:mset", null, MicronautRedisHeaders.VALUES, Map.of("a", "1", "b", "2"));
                 assertEquals(List.of("1", "2"), producer.requestBodyAndHeader("micronaut-redis:mget", null,
                     MicronautRedisHeaders.KEYS, List.of("a", "b")));
+                // they would be set without the other
+                CamelExecutionException failure = assertThrows(CamelExecutionException.class, () -> producer.requestBodyAndHeader(
+                    "micronaut-redis:msetnx", null, MicronautRedisHeaders.VALUES, Map.of("a", "3", "c", "3")));
+                assertTrue(failure.getCause().getMessage().contains("keys of the same hash slot"), failure.getCause().getMessage());
+                assertEquals("1", node.cli("GET", "a"));
+                assertEquals("0", node.cli("EXISTS", "c"));
+                assertEquals(true, producer.requestBodyAndHeader("micronaut-redis:msetnx", null,
+                    MicronautRedisHeaders.VALUES, Map.of("{order}:1", "1", "{order}:2", "2")));
                 producer.sendBody("micronaut-redis:rpush?key=list", "job");
                 assertEquals("job", producer.requestBodyAndHeader("micronaut-redis:blpop?key=list", null, MicronautRedisHeaders.TIMEOUT, 1));
                 producer.sendBody("micronaut-redis:publish?channels=orders", "order-1");

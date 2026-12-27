@@ -123,9 +123,10 @@ Redis delivers a message to the consumers that are subscribed when it is publish
 
 The headers of `micronaut-redis` have the names of those of Camel's `spring-redis` component, and its commands use the same ones. These differ:
 
-* The command is part of the URI, `micronaut-redis:get` instead of `spring-redis://localhost:6379?command=GET`, and the `CamelRedis.Command` header is ignored. Use `toD("micronaut-redis:${header.command}")` for a command that depends on the message.
+* The command is part of the URI, `micronaut-redis:get` instead of `spring-redis://localhost:6379?command=GET`, and the `CamelRedis.Command` header is ignored. For a command that depends on the message, choose between endpoints with `choice()`.
 * Values are text or bytes, rather than Java serialized objects, so neither component reads the values that the other stores with its default settings.
-* `msetnx` returns whether it set the keys. With `CamelRedis.WithScore`, `zrange` and `zrevrange` return a `Map` of the scores by element. The `geo*` commands return the types of Lettuce, and a distance as a `Double` in meters.
+* `type` returns the name of the type as lower case text, such as `string` or `zset`, instead of a Spring `DataType`.
+* `msetnx` returns whether it set the keys. In a cluster, the keys must have the same hash slot, such as `{order}:1` and `{order}:2`. With `CamelRedis.WithScore`, `zrange` and `zrevrange` return a `Map` of the scores by element. The `geo*` commands return the types of Lettuce, and a distance as a `Double` in meters.
 * `zscore` is supported. `quit` and the transaction commands `multi`, `exec`, `discard`, `watch` and `unwatch` are not, as they would affect every route that shares the connection.
 
 ==== The spring-redis component

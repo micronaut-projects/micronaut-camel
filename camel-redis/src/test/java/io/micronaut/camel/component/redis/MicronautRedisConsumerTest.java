@@ -163,6 +163,7 @@ class MicronautRedisConsumerTest implements TestPropertyProvider {
     @Test
     void aSuspendedRouteDoesNotSubscribe() throws Exception {
         camelContext.getRouteController().suspendRoute("orders");
+        awaitNoSubscriber("orders");
         assertEquals(0, redis.sync().publish("orders", "missed"));
 
         camelContext.getRouteController().resumeRoute("orders");
@@ -170,6 +171,7 @@ class MicronautRedisConsumerTest implements TestPropertyProvider {
         assertReceived("orders", null, "resumed");
 
         camelContext.getRouteController().stopRoute("orders");
+        awaitNoSubscriber("orders");
         assertEquals(0, redis.sync().publish("orders", "missed"));
         camelContext.getRouteController().startRoute("orders");
         assertEquals(1, redis.sync().publish("orders", "restarted"));
@@ -215,6 +217,16 @@ class MicronautRedisConsumerTest implements TestPropertyProvider {
         }
 
         assertEquals(3, routes.highest.get());
+    }
+
+    /**
+     * Waits until Redis has noticed that the connection of the consumer is closed.
+     */
+    private void awaitNoSubscriber(String channel) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (redis.sync().pubsubNumsub(channel).get(channel) > 0 && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
     }
 
     /**

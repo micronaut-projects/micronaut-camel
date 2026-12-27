@@ -22,6 +22,8 @@ import io.lettuce.core.LettuceFutures;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.ScoredValue;
+import io.lettuce.core.cluster.SlotHash;
+import io.lettuce.core.cluster.api.async.RedisAdvancedClusterAsyncCommands;
 import io.lettuce.core.cluster.api.async.RedisClusterAsyncCommands;
 import org.apache.camel.Exchange;
 import org.apache.camel.Message;
@@ -203,6 +205,25 @@ record RedisRequest(
         return values;
     }
 
+    /**
+     * Lettuce splits a command with keys of several hash slots into one for each slot, of which some may
+     * set their keys while others do not.
+     *
+     * @return The values by key, whose keys have the same hash slot if this is a cluster
+     */
+    Map<byte[], byte[]> valueMapOfOneSlot() {
+        Map<byte[], byte[]> values = valueMap();
+        if (redis instanceof RedisAdvancedClusterAsyncCommands && values.keySet().stream().mapToInt(SlotHash::getSlot).distinct().count() > 1) {
+            throw new IllegalArgumentException("The " + endpoint.getCommand() + " command needs keys of the same hash slot in a cluster,"
+                + " such as {order}:1 and {order}:2");
+        }
+        return values;
+    }
+
+    byte[] pivot() {
+        return write(required(MicronautRedisHeaders.PIVOT, Object.class));
+    }
+
     long number() {
         Object value = message().getHeader(MicronautRedisHeaders.VALUE);
         Long number = value != null
@@ -279,6 +300,9 @@ record RedisRequest(
     }
 
     byte[] bytes(String header) {
+        if (message().getHeader(header) instanceof byte[] bytes) {
+            return bytes;
+        }
         return required(header, String.class).getBytes(StandardCharsets.UTF_8);
     }
 

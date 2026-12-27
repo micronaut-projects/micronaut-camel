@@ -10,7 +10,9 @@ import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.FluentProducerTemplate;
+import org.apache.camel.ProducerTemplate;
 import org.apache.camel.ResolveEndpointFailedException;
+import org.apache.camel.builder.RouteBuilder;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -58,6 +61,9 @@ class MicronautRedisProducerTest implements TestPropertyProvider {
 
     @Inject
     FluentProducerTemplate producer;
+
+    @Inject
+    ProducerTemplate producerTemplate;
 
     @Inject
     StatefulRedisConnection<String, String> redis;
@@ -282,6 +288,40 @@ class MicronautRedisProducerTest implements TestPropertyProvider {
     }
 
     @Test
+    void stoppingARouteEndsACommandThatWaitsWithoutALimit() throws Exception {
+        run("ping", Map.of());
+        long connections = connections();
+        camelContext.addRoutes(new RouteBuilder() {
+            @Override
+            public void configure() {
+                from("direct:jobs").routeId("jobs").setHeader(TIMEOUT, constant(0)).to("micronaut-redis:blpop?key=empty");
+            }
+        });
+        CompletableFuture<Exchange> stopped = producerTemplate.asyncSend("direct:jobs", exchange -> { });
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            while (!redis.sync().info("clients").contains("blocked_clients:1")) {
+                Thread.sleep(20);
+            }
+        });
+
+        // not graceful in time, so it is forced
+        camelContext.getRouteController().stopRoute("jobs", 1, TimeUnit.SECONDS);
+
+        assertNotNull(stopped.get(10, TimeUnit.SECONDS).getException());
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            while (connections() > connections) {
+                Thread.sleep(20);
+            }
+        });
+        // it works again once it is started
+        camelContext.getRouteController().startRoute("jobs");
+        redis.sync().rpush("empty", "job");
+        assertEquals("job", producerTemplate.requestBody("direct:jobs", ""));
+        camelContext.getRouteController().stopRoute("jobs");
+        camelContext.removeRoute("jobs");
+    }
+
+    @Test
     void theBodyIsTheDefaultValue() {
         assertNull(producer.to("micronaut-redis:set?key=text").withBody("Grüße").send().getException());
         assertEquals("Grüße", redis.sync().get("text"));
@@ -299,6 +339,16 @@ class MicronautRedisProducerTest implements TestPropertyProvider {
         producer.to("micronaut-redis:set?key=bytes").withBody(bytes).send();
 
         assertArrayEquals(bytes, producer.to("micronaut-redis:get?key=bytes&binary=true").request(byte[].class));
+
+        run("rpush?key=binaries", Map.of(VALUE, bytes));
+        assertEquals(2L, run("linsert?key=binaries",
+            Map.of(VALUE, "after", MicronautRedisHeaders.PIVOT, bytes, MicronautRedisHeaders.POSITION, "AFTER")));
+        assertEquals("after", run("lindex?key=binaries", Map.of(MicronautRedisHeaders.INDEX, 1)));
+
+        // names of keys and fields too
+        run("hset", Map.of(MicronautRedisHeaders.KEY, bytes, FIELD, bytes, VALUE, "v"));
+        assertEquals("v", run("hget", Map.of(MicronautRedisHeaders.KEY, bytes, FIELD, bytes)));
+        assertNull(run("hget", Map.of(MicronautRedisHeaders.KEY, bytes, FIELD, new String(bytes, StandardCharsets.UTF_8))));
     }
 
     @Test
@@ -356,7 +406,7 @@ class MicronautRedisProducerTest implements TestPropertyProvider {
     }
 
     private Exchange send(String uri, Map<String, Object> headers, Object body) {
-        return camelContext.createProducerTemplate().send("micronaut-redis:" + uri, exchange -> {
+        return producerTemplate.send("micronaut-redis:" + uri, exchange -> {
             exchange.getIn().setBody(body);
             exchange.getIn().getHeaders().putAll(headers);
         });
