@@ -169,6 +169,17 @@ class CamelServiceIndexGeneratorTest {
     }
 
     @Test
+    void readsAServiceFileFromAnEarlierJarThatTheScanDoesNotFind(@TempDir Path dir) throws Exception {
+        // the first jar has the service file only: no directory entries, manifest or file by which it is found
+        String path = CamelServiceIndex.ROOT + "component/hidden";
+        Path first = jar(dir.resolve("first.jar"), false, Map.of(path, "class=com.example.FirstComponent\n"));
+        Path second = jar(dir.resolve("second.jar"), true, Map.of(path, "class=com.example.SecondComponent\n"));
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {first.toUri().toURL(), second.toUri().toURL()}, null)) {
+            assertEquals("com.example.FirstComponent", CamelServiceIndexGenerator.scan(loader).classes.get("component/hidden"));
+        }
+    }
+
+    @Test
     void skipsMalformedServiceFiles(@TempDir Path dir) throws Exception {
         Path jar = jar(dir.resolve("malformed.jar"), true, Map.of(
             CamelServiceIndex.ROOT + "component/broken", "class=com.example.\\uZZZZ\n",

@@ -48,11 +48,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -311,6 +313,106 @@ class MicronautCacheAggregationRepositoryTest {
     }
 
     @Test
+    void onlyTheRemovalThatFailedToUpdateTheKeysCanBeRetried() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("first"));
+        Exchange stale = failing.get(camelContext, "k");
+        failing.add(camelContext, "k", failing.get(camelContext, "k"), withBody(failing.get(camelContext, "k"), "second"));
+        Exchange current = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", current));
+        cache.failing = null;
+
+        assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", stale));
+        assertEquals("second", failing.recover(camelContext, current.getExchangeId()).getMessage().getBody());
+
+        failing.confirm(camelContext, current.getExchangeId());
+        failing.remove(camelContext, "k", current);
+        assertFalse(failing.getKeys().contains("k"));
+        assertNull(failing.recover(camelContext, current.getExchangeId()), "the retry does not complete a confirmed exchange again");
+        assertThrows(OptimisticLockingException.class, () -> failing.remove(camelContext, "k", current), "removed once");
+    }
+
+    @Test
+    void anExchangeIsNotRecoveredWhileItsRemovalIsPending() throws Exception {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        CountDownLatch invalidating = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        cache.failing = "failing:aggregate:k";
+        cache.beforeInvalidate = key -> {
+            if (key.equals("failing:aggregate:k")) {
+                invalidating.countDown();
+                await(proceed);
+            }
+        };
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> removal = executor.submit(() -> failing.remove(camelContext, "k", read));
+            assertTrue(invalidating.await(10, TimeUnit.SECONDS));
+            Future<Exchange> recovery = executor.submit(() -> failing.recover(camelContext, read.getExchangeId()));
+            assertThrows(TimeoutException.class, () -> recovery.get(200, TimeUnit.MILLISECONDS), "waits for the removal");
+            proceed.countDown();
+
+            assertThrows(ExecutionException.class, () -> removal.get(10, TimeUnit.SECONDS));
+            assertNull(recovery.get(10, TimeUnit.SECONDS), "still aggregated");
+            assertNotNull(failing.get(camelContext, "k"));
+        }
+    }
+
+    @Test
+    void anExchangeWhoseRemovalIsUncertainIsRecoveredOnlyOnceItIsRemoved() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        // the cache fails to remove the entry, and then to tell whether it did
+        cache.failing = "failing:aggregate:k";
+        cache.beforeInvalidate = key -> cache.failReads = true;
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+        cache.beforeInvalidate = null;
+        cache.failReads = false;
+
+        assertNull(failing.recover(camelContext, read.getExchangeId()), "still aggregated");
+        assertFalse(failing.scan(camelContext).contains(read.getExchangeId()));
+        failing.remove(camelContext, "k", failing.get(camelContext, "k"));
+        assertEquals("v", failing.recover(camelContext, read.getExchangeId()).getMessage().getBody());
+    }
+
+    @Test
+    void aKeyIsListedAgainAfterAWriteOfTheKeysThatFailedAfterwards() {
+        SlowCache cache = new SlowCache();
+        MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
+        failing.add(camelContext, "k", exchange("v"));
+        Exchange read = failing.get(camelContext, "k");
+        cache.failing = "failing:keys";
+        cache.failAfterInvalidation = true;
+        assertThrows(IllegalStateException.class, () -> failing.remove(camelContext, "k", read));
+        cache.failing = null;
+
+        failing.add(camelContext, "k", exchange("again"));
+
+        assertTrue(new MicronautCacheAggregationRepository("failing", cache, codec).getKeys().contains("k"), "listed in the cache");
+    }
+
+    private static Exchange withBody(Exchange exchange, String body) {
+        exchange.getMessage().setBody(body);
+        return exchange;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     void doesNotStoreAnExchangeTooLargeToBeReadBack() {
         SlowCache cache = new SlowCache();
         JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), 256, JsonExchangeCodec.DEFAULT_MAX_DEPTH);
@@ -365,6 +467,8 @@ class MicronautCacheAggregationRepositoryTest {
         volatile @Nullable Consumer<Object> afterPut;
         volatile @Nullable String failing;
         volatile boolean failAfterInvalidation;
+        volatile boolean failReads;
+        volatile @Nullable Consumer<Object> beforeInvalidate;
 
         @Override
         public String getName() {
@@ -379,6 +483,9 @@ class MicronautCacheAggregationRepositoryTest {
         @Override
         public <T> Optional<T> get(Object key, Argument<T> requiredType) {
             Thread.yield();
+            if (failReads) {
+                throw new IllegalStateException("The cache is not available");
+            }
             reads.merge(key, 1, Integer::sum);
             return Optional.ofNullable(entries.get(key)).map(requiredType.getType()::cast);
         }
@@ -410,6 +517,10 @@ class MicronautCacheAggregationRepositoryTest {
         @Override
         public void invalidate(Object key) {
             Thread.yield();
+            Consumer<Object> hook = beforeInvalidate;
+            if (hook != null) {
+                hook.accept(key);
+            }
             if (key.equals(failing)) {
                 if (failAfterInvalidation) {
                     entries.remove(key);
