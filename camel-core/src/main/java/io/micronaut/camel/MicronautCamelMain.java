@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class MicronautCamelMain extends SimpleMain {
 
     private final AtomicBoolean shutdown = new AtomicBoolean();
-    private final MicronautRoutesCollector routesCollector = new MicronautRoutesCollector();
+    private final MicronautRoutesCollector micronautRoutesCollector = new MicronautRoutesCollector();
     private volatile boolean routesEnabled;
 
     /**
@@ -51,7 +51,7 @@ final class MicronautCamelMain extends SimpleMain {
         // -Dcamel.rest.api-properties.api.title, as nested options. camel.main.auto-configuration-system-properties-enabled
         // still turns its own reading back on
         configure().setAutoConfigurationSystemPropertiesEnabled(false);
-        setRoutesCollector(routesCollector);
+        setRoutesCollector(micronautRoutesCollector);
     }
 
     /**
@@ -95,7 +95,7 @@ final class MicronautCamelMain extends SimpleMain {
     @Override
     protected void modelineRoutes(CamelContext camelContext) throws Exception {
         // Camel reads the route resources here first, and would only report that no loader supports XML
-        routesCollector.rejectXmlRoutes(camelContext, mainConfigurationProperties.getRoutesExcludePattern(),
+        micronautRoutesCollector.rejectXmlRoutes(camelContext, mainConfigurationProperties.getRoutesExcludePattern(),
             mainConfigurationProperties.getRoutesIncludePattern());
         super.modelineRoutes(camelContext);
     }
