@@ -121,6 +121,51 @@ snippet::io.micronaut.camel.docs.transactions.OrderRoutes[tags="routes", indent=
 
 `JdbcAggregationRepository` is created the same way, with `new JdbcAggregationRepository(transactionManager, "aggregation", transactionManager.getDataSource())`.
 
+=== Storing aggregated exchanges as JSON
+
+`JdbcAggregationRepository` stores the exchanges being aggregated with Java serialization by default, so every body and header must be `Serializable`, and, in a native image, registered for serialization. The `JsonJdbcCamelCodec` bean of the `micronaut-camel-sql` module stores them as JSON with the Micronaut `JsonMapper` instead, when `micronaut-serde-jackson` (or `micronaut-jackson-databind`) is on the classpath. The module brings `camel-sql`:
+
+dependency:io.micronaut.camel:micronaut-camel-sql[]
+
+dependency:io.micronaut.serde:micronaut-serde-jackson[]
+
+snippet::io.micronaut.camel.docs.transactions.OrderAggregations[tags="repository", indent=0, title="An aggregation repository storing JSON", languages="java"]
+
+<1> The codec is a bean.
+<2> The repository writes and reads its exchanges with the codec.
+
+The JSON keeps the type of every value, so that the body and the headers are read back with their types. The codec stores:
+
+* bodies and headers of JDK value types: strings, numbers, booleans, characters, `byte[]`, `UUID`, `Date`, `java.sql.Timestamp` and the `java.time` types
+* bodies and headers of the types that Micronaut Serialization deserializes, `@Serdeable` (or `@Serdeable.Deserializable`) types introspected at compile time, which need no reflection in a native image
+* bodies and headers of the types listed in `micronaut.camel.json.exchange-codec.allowed-types`, by class name, such as `@Introspected` types with `micronaut-jackson-databind`
+* lists, sets and maps with string keys of such values, such as the list of a body grouped by the aggregation strategy
+
+Like Camel's own codec, it stores the exchange ID, the exchange pattern, the body, the headers, the variables and the aggregation properties. Headers and variables of other types are left out, and a body of another type fails the aggregation. The headers and variables of `@Serdeable` and allowed types are stored only with the repository's `allowSerializedHeaders` option. Sorted maps and sets keep their order, and are read back sorted when they use the natural order of their elements; those sorted by a comparator are read back as linked maps and sets, in the same order. The tables are the same as with Java serialization.
+
+Other types are never instantiated from the stored type names, so the repository's `deserializationFilter` is not needed: the allowed types are indexed once, and the codec fails on any other type name. It also limits what it reads, to protect the application from tampered data:
+
+[cols="2,1,3"]
+|===
+| Property | Default | Description
+
+| `micronaut.camel.json.exchange-codec.allowed-types`
+|
+| The class names of the types, besides the JDK value types and the `@Serdeable` types, whose values are stored and read back
+
+| `micronaut.camel.json.exchange-codec.max-size`
+| `16777216`
+| The maximum size in bytes, in UTF-8, of the JSON of an exchange: a larger exchange is neither stored nor read
+
+| `micronaut.camel.json.exchange-codec.max-depth`
+| `32`
+| The maximum depth of nested collections and maps
+|===
+
+The `JsonExchangeCodec` bean behind the codec can be used by other repositories, such as `MicronautCacheAggregationRepository` (see the <<integrations, Micronaut integrations>>), and the `JsonLevelDBSerializer` bean of the `micronaut-camel-leveldb` module, which brings `camel-leveldb`, stores the exchanges of camel-leveldb's `LevelDBAggregationRepository` with it, with `repository.setSerializer(serializer)`:
+
+dependency:io.micronaut.camel:micronaut-camel-leveldb[]
+
 === JPA
 
 The Micronaut Camel JPA module runs the `jpa` component in native Micronaut Hibernate transactions, with the Hibernate transaction manager of Micronaut Data:
