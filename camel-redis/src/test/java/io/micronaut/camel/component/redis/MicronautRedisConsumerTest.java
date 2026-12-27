@@ -150,8 +150,14 @@ class MicronautRedisConsumerTest implements TestPropertyProvider {
         for (int i = 1; i <= 5; i++) {
             redis.sync().publish("slow", String.valueOf(i));
         }
-        // the messages come on another connection than the replies
-        Thread.sleep(500);
+        // the messages come on another connection than the replies: the route is busy with the first, the queue takes two,
+        // and the consumer drops the last three once it has received them
+        MicronautRedisConsumer consumer = (MicronautRedisConsumer) camelContext.getRoute("slow").getConsumer();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (consumer.droppedMessages() < 3 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertEquals(3, consumer.droppedMessages());
         routes.release.countDown();
 
         assertReceived("slow", null, "0");
@@ -275,7 +281,7 @@ class MicronautRedisConsumerTest implements TestPropertyProvider {
                 .setBody(simple("${exchangeProperty.message}=${body}"))
                 .process(this::receive);
 
-            from("micronaut-redis:subscribe?channels=slow&queueSize=2")
+            from("micronaut-redis:subscribe?channels=slow&queueSize=2").routeId("slow")
                 .process(exchange -> {
                     busy.countDown();
                     release.await(20, TimeUnit.SECONDS);

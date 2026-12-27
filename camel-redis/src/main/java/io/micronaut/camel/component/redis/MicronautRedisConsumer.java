@@ -117,6 +117,13 @@ final class MicronautRedisConsumer extends DefaultConsumer implements Suspendabl
         // the shutdown suspends the consumer, and waits for the pending messages
     }
 
+    /**
+     * @return How many messages were dropped because the queue was full
+     */
+    long droppedMessages() {
+        return dropped.get();
+    }
+
     private void subscribe(ExecutorService routeExecutor) {
         StatefulRedisPubSubConnection<byte[], byte[]> current = getEndpoint().redisServer().connectPubSub();
         connection = current;
