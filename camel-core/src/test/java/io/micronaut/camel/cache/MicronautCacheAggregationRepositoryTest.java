@@ -426,8 +426,17 @@ class MicronautCacheAggregationRepositoryTest {
         assertEquals("v", restarted.recover(camelContext, read.getExchangeId()).getMessage().getBody());
         restarted.confirm(camelContext, read.getExchangeId());
         cache.failing = null;
+        String listed = (String) cache.entries.get("failing:keys");
         assertTrue(restarted.scan(camelContext).isEmpty());
         assertEquals(Set.of("other"), restarted.getKeys());
+
+        // restarted between the confirmation and the scan instead: no completed exchange has the key
+        cache.entries.put("failing:keys", listed);
+        MicronautCacheAggregationRepository again = new MicronautCacheAggregationRepository("failing", cache, codec);
+        assertEquals(Set.of("k", "other"), again.getKeys());
+        again.scan(camelContext);
+        assertEquals(Set.of("other"), again.getKeys());
+        assertEquals("w", again.get(camelContext, "other").getMessage().getBody());
     }
 
     @Test

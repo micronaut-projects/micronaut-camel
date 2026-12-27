@@ -264,8 +264,8 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     }
 
     /**
-     * Ends a removal whose exchange was recovered: it is not to be retried, and its key is no longer listed. When the
-     * cache fails, the next scan tries again.
+     * Ends a removal whose exchange was recovered, or that did not finish before a restart: it is not to be retried, and
+     * its key is no longer listed. When the cache fails, the next scan tries again.
      */
     private void endRecovered(Removal removal) {
         String key = removal.key();
@@ -303,7 +303,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
     /**
      * Finds, before the first change of the repository, the removals that did not finish before the application was
      * restarted: a completed exchange that is still aggregated, with the version that was to be removed, is not completed,
-     * and the key of one that is not is no longer listed.
+     * and a key without an exchange is no longer listed.
      */
     private void reconcile() {
         if (reconciled) {
@@ -315,6 +315,13 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
             }
             for (String exchangeId : completedKeys.snapshot()) {
                 reconcile(exchangeId);
+            }
+            for (String key : keys.snapshot()) {
+                if (cache.get(aggregateKey(key), String.class).isEmpty()) {
+                    Removal removal = new Removal(key, 0, null, true);
+                    removals.put(key, removal);
+                    endRecovered(removal);
+                }
             }
             reconciled = true;
         }
@@ -342,13 +349,7 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         }
         String cacheKey = aggregateKey(key);
         String current = cache.get(cacheKey, String.class).orElse(null);
-        if (current == null) {
-            if (keys.contains(key)) {
-                Removal removal = new Removal(key, version, exchangeId, true);
-                removals.put(key, removal);
-                endRecovered(removal);
-            }
-        } else if (current.startsWith(version + "\n")) {
+        if (current != null && current.startsWith(version + "\n")) {
             forgetCompleted(exchangeId);
         }
     }
@@ -662,10 +663,6 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
                 write(next);
                 keys = next;
             }
-        }
-
-        synchronized boolean contains(String key) {
-            return load().contains(key);
         }
 
         synchronized Set<String> snapshot() {
