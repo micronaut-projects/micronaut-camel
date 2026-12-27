@@ -377,7 +377,7 @@ public class JsonExchangeCodec {
             }
         }
         // a correlation key may be of a @Serdeable type
-        JsonNode propertiesNode = writeEntries(properties, true, "property");
+        JsonNode propertiesNode = writeEntries(properties, true, "property", 0);
         Object grouped = exchange.getProperty(GROUPED_EXCHANGE);
         if (grouped != null) {
             Map<String, JsonNode> entries = new LinkedHashMap<>();
@@ -411,10 +411,10 @@ public class JsonExchangeCodec {
         }
         root.put(BODY, bodyNode);
         if (message.hasHeaders()) {
-            root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header"));
+            root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header", depth));
         }
         if (exchange.hasVariables()) {
-            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable"));
+            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable", depth));
         }
         return root;
     }
@@ -446,12 +446,12 @@ public class JsonExchangeCodec {
         return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(ArrayList.class.getName()), ITEMS, JsonNode.createArrayNode(items)));
     }
 
-    private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind) {
+    private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind, int depth) {
         Map<String, JsonNode> entries = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             JsonNode node;
             try {
-                node = write(entry.getValue(), allTypes, 0);
+                node = write(entry.getValue(), allTypes, depth);
             } catch (IOException | RuntimeException e) {
                 node = null;
             }

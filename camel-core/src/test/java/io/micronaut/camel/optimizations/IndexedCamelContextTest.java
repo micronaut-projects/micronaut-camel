@@ -32,6 +32,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,7 +56,7 @@ class IndexedCamelContextTest {
             assertInstanceOf(SedaComponent.class, camelContext.getComponent("indexed-seda"));
             // the other components are still found on the classpath
             assertInstanceOf(SedaComponent.class, camelContext.getComponent("seda"));
-            assertTrue(RecordingLoader.loaded);
+            assertTrue(RecordingLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
             assertEquals(42, camelContext.getTypeConverter().convertTo(Integer.class, "42"));
         }
     }
@@ -109,15 +111,15 @@ class IndexedCamelContextTest {
             try (IndexedCamelContext camelContext = new IndexedCamelContext(index)) {
                 camelContext.start();
 
-                assertTrue(RecordingLoader.loaded);
-                assertFalse(ClasspathLoader.loaded);
+                assertTrue(RecordingLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
+                assertFalse(ClasspathLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
             }
             // micronaut.camel.service-index.scan-classpath=true merges the lists of the classpath
             try (IndexedCamelContext camelContext = new IndexedCamelContext(index, true)) {
                 camelContext.start();
 
-                assertTrue(RecordingLoader.loaded);
-                assertTrue(ClasspathLoader.loaded);
+                assertTrue(RecordingLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
+                assertTrue(ClasspathLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
             }
         } finally {
             thread.setContextClassLoader(classLoader);
@@ -125,11 +127,12 @@ class IndexedCamelContextTest {
     }
 
     public static class ClasspathLoader implements TypeConverterLoader {
-        static volatile boolean loaded;
+        // the registries of the contexts that ran the loader
+        static final Set<TypeConverterRegistry> REGISTRIES = ConcurrentHashMap.newKeySet();
 
         @Override
         public void load(TypeConverterRegistry registry) throws TypeConverterLoaderException {
-            loaded = true;
+            REGISTRIES.add(registry);
         }
     }
 
@@ -147,11 +150,12 @@ class IndexedCamelContextTest {
     }
 
     public static class RecordingLoader implements TypeConverterLoader {
-        static volatile boolean loaded;
+        // the registries of the contexts that ran the loader
+        static final Set<TypeConverterRegistry> REGISTRIES = ConcurrentHashMap.newKeySet();
 
         @Override
         public void load(TypeConverterRegistry registry) throws TypeConverterLoaderException {
-            loaded = true;
+            REGISTRIES.add(registry);
         }
     }
 }

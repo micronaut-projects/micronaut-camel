@@ -175,6 +175,26 @@ class JsonExchangeCodecTest {
     }
 
     @Test
+    void storesOnlyTheHeadersAndVariablesOfGroupedExchangesThatAreReadBack() throws IOException {
+        // a grouped exchange is two levels deep: its values have two levels less than those of the aggregate
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 4);
+        Exchange first = new DefaultExchange(camelContext);
+        first.getMessage().setBody("book");
+        first.getMessage().setHeader("fits", List.of("a"));
+        first.getMessage().setHeader("tooDeep", List.of(List.of("a")));
+        first.setVariable("fits", List.of("b"));
+        first.setVariable("tooDeep", List.of(List.of("b")));
+        Exchange aggregated = new DefaultExchange(camelContext);
+        aggregated.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.of(first));
+
+        Exchange restored = bounded.decode(camelContext, bounded.encode(aggregated, true));
+
+        Exchange restoredFirst = assertInstanceOf(Exchange.class, restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class).get(0));
+        assertEquals(Map.of("fits", List.of("a")), restoredFirst.getMessage().getHeaders());
+        assertEquals(Map.of("fits", List.of("b")), restoredFirst.getVariables());
+    }
+
+    @Test
     void failsForGroupedBodiesThatCannotBeStored() {
         Exchange exchange = new DefaultExchange(camelContext);
         exchange.getMessage().setBody("book");
