@@ -177,11 +177,11 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         String cacheKey = aggregateKey(key);
         synchronized (lock(key)) {
             Stored current = stored(cacheKey);
-            Long version = exchange.getProperty(VERSION_PROPERTY, Long.class);
-            if (version != null) {
+            if (exchange.getProperty(VERSION_PROPERTY) != null) {
                 // an exchange of the repository is removed only if it was not replaced since it was read
+                Long version = exchange.getProperty(VERSION_PROPERTY, Long.class);
                 Removal pending = removals.get(key);
-                if (current == null && pending != null && pending.version() == version && !pending.recovered()) {
+                if (current == null && pending != null && version != null && pending.version() == version && !pending.recovered()) {
                     // removed, and completed, by an earlier call that failed to update the list of keys
                     finishRemoval(key);
                     return;
@@ -191,16 +191,18 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
                 }
             }
             undoRemoval(key, current);
-            long removed = current != null ? current.version() : 0;
-            if (useRecovery) {
-                String exchangeId = exchange.getExchangeId();
-                String json = encode(exchange);
+            String exchangeId = useRecovery ? exchange.getExchangeId() : null;
+            String json = exchangeId != null ? encode(exchange) : null;
+            if (current != null) {
+                removals.put(key, new Removal(key, current.version(), exchangeId, false));
+            }
+            if (exchangeId != null && json != null) {
                 // recovery waits until the exchange is either removed or still aggregated
                 synchronized (completedLock(exchangeId)) {
-                    invalidate(new Removal(key, removed, exchangeId, false), json);
+                    complete(key, exchangeId, json);
                 }
             } else {
-                invalidate(new Removal(key, removed, null, false), null);
+                complete(key, null, null);
             }
             finishRemoval(key);
         }
@@ -210,21 +212,20 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
      * Stores the completed exchange of a removal, if any, and then removes the aggregated one. When the cache fails, the
      * removal stays pending, unless the exchange is still aggregated: it is then not completed.
      */
-    private void invalidate(Removal removal, @Nullable String completed) {
-        String cacheKey = aggregateKey(removal.key());
-        removals.put(removal.key(), removal);
+    private void complete(String key, @Nullable String exchangeId, @Nullable String json) {
+        String cacheKey = aggregateKey(key);
         try {
-            if (removal.exchangeId() != null && completed != null) {
-                completedKeys.add(removal.exchangeId());
+            if (exchangeId != null && json != null) {
+                completedKeys.add(exchangeId);
                 // the exchange keeps the version it was read with, so that a failed removal can be retried
-                store(completedKey(removal.exchangeId()), null, completed);
+                store(completedKey(exchangeId), null, json);
             }
             // the exchange before its key: a failure then leaves a listed key without an exchange
             cache.invalidate(cacheKey);
         } catch (RuntimeException e) {
             try {
                 Stored current = stored(cacheKey);
-                undoRemoval(removal.key(), current);
+                undoRemoval(key, current);
             } catch (RuntimeException unknown) {
                 // it is not known whether the exchange was removed: recovery finds out
                 e.addSuppressed(unknown);
@@ -360,14 +361,12 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         synchronized (completedLock(exchangeId)) {
             stored = storedCompleted(exchangeId);
         }
-        if (stored == null) {
-            return null;
-        }
         // the removal can be retried until the exchange is read
-        Exchange exchange = decode(camelContext, completedKey(exchangeId), stored);
+        Exchange exchange = stored != null ? decode(camelContext, completedKey(exchangeId), stored) : null;
         Removal recovered = pending.asRecovered();
-        removals.put(key, recovered);
-        endRecovered(recovered);
+        if (removals.replace(key, pending, recovered)) {
+            endRecovered(recovered);
+        }
         return exchange;
     }
 

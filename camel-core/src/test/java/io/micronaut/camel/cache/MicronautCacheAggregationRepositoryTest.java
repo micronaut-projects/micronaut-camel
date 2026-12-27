@@ -351,6 +351,16 @@ class MicronautCacheAggregationRepositoryTest {
     }
 
     @Test
+    void anExchangeWithAnInvalidVersionIsNotRemoved() {
+        repository.add(camelContext, "k", exchange("v"));
+        Exchange invalid = exchange("other");
+        invalid.setProperty(MicronautCacheAggregationRepository.VERSION_PROPERTY, "not a version");
+
+        assertThrows(RuntimeException.class, () -> repository.remove(camelContext, "k", invalid));
+        assertNotNull(repository.get(camelContext, "k"));
+    }
+
+    @Test
     void aRemovalCanBeRetriedWhenItsExchangeCannotBeRecovered() {
         SlowCache cache = new SlowCache();
         MicronautCacheAggregationRepository failing = new MicronautCacheAggregationRepository("failing", cache, codec);
