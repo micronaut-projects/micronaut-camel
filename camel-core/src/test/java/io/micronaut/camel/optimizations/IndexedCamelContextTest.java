@@ -142,6 +142,7 @@ class IndexedCamelContextTest {
             IndexedTypeConverter camel = new IndexedTypeConverter(() -> null, false, camelContext, resolver, null, false, false);
 
             List<String> expected = new ArrayList<>(camel.findFallbackTypeConverterClasses());
+            assertTrue(expected.containsAll(List.of("com.example.Added", "com.example.Indexed")), expected.toString());
             assertTrue(expected.indexOf("com.example.Added") < expected.indexOf("com.example.Indexed"), expected.toString());
             expected.add("com.example.IndexOnly");
             assertEquals(expected, new ArrayList<>(merged.findFallbackTypeConverterClasses()));
