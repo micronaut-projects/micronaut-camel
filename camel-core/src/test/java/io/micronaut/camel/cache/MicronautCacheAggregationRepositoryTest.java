@@ -496,9 +496,10 @@ class MicronautCacheAggregationRepositoryTest {
     void anExchangeWhoseRemovalIsUncertainIsNotRecoveredOnceTheAggregationContinuesAfterARestart() {
         SlowCache cache = new SlowCache();
         Exchange read = uncertainRemoval(cache, "k");
-        // an entry that cannot be read does not prevent the use of the repository
+        // the entries that cannot be read do not prevent the use of the repository
         cache.entries.put("failing:completed:unknown", "unknown");
-        cache.entries.put("failing:completed-keys", "unknown\n" + cache.entries.get("failing:completed-keys"));
+        cache.entries.put("failing:completed:malformed", "1:k\\\n{}");
+        cache.entries.put("failing:completed-keys", "unknown\nmalformed\n" + cache.entries.get("failing:completed-keys"));
 
         MicronautCacheAggregationRepository restarted = new MicronautCacheAggregationRepository("failing", cache, codec);
         Exchange current = restarted.get(camelContext, "k");

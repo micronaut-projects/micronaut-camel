@@ -551,8 +551,8 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
                     ? new Stored(Long.parseLong(header), null, json)
                     : new Stored(Long.parseLong(header, 0, keySeparator, 10), KeyIndex.unescape(header.substring(keySeparator + 1)), json);
             }
-        } catch (NumberFormatException e) {
-            // not a versioned entry
+        } catch (IllegalArgumentException e) {
+            // not a versioned entry, or not of a key
         }
         throw new RuntimeCamelException("The entry " + cacheKey + " of the repository " + name + " is not a stored exchange");
     }
@@ -691,7 +691,11 @@ public class MicronautCacheAggregationRepository extends ServiceSupport implemen
         }
 
         static String unescape(String escaped) {
-            return read(escaped + "\n").iterator().next();
+            Set<String> keys = read(escaped + "\n");
+            if (keys.isEmpty()) {
+                throw new IllegalArgumentException("The key ends with an escape character");
+            }
+            return keys.iterator().next();
         }
 
         private static Set<String> read(String index) {
