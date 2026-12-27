@@ -144,6 +144,75 @@ class MapOptionsTest {
     }
 
     @Test
+    void aPropertySourceAddedAfterStartupWinsInAnyFormUntilARefresh() {
+        String entry = "camel.rest.api-properties[api.title]";
+        List<String> names = List.of("camel.rest.api-properties[api.title]", "camel.rest.apiProperties[api.title]",
+            "camel.rest.api-properties.api.title", "camel.rest.apiProperties.api.title");
+        for (String configured : names) {
+            for (String added : names) {
+                String forms = configured + " then " + added;
+                try (ApplicationContext context = ApplicationContext.builder()
+                    .propertySources(PropertySource.of("app", Map.of(configured, "Orders"), 1000))
+                    .start()) {
+                    MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+                    assertEquals("Orders", restOptions(source).getProperty(entry));
+
+                    context.getEnvironment().addPropertySource(PropertySource.of("added", Map.of(added, "Payments"), 0));
+                    // a bulk listing sees the new value too, and does not change what a load sees
+                    assertEquals("Payments", source.loadProperties().getProperty(entry), forms);
+                    assertEquals("Payments", restOptions(source).getProperty(entry), forms);
+                    assertEquals("Payments", restOptions(source).getProperty(entry), forms);
+
+                    // a refresh applies all the property sources by order again
+                    context.getEnvironment().refresh();
+                    assertEquals("Orders", restOptions(source).getProperty(entry), forms);
+                }
+            }
+        }
+    }
+
+    @Test
+    void theRandomValueOfANameInTwoFormsIsThatOfMicronaut() {
+        for (boolean kebabLast : new boolean[] {true, false}) {
+            Map<String, Object> properties = kebabLast
+                ? ordered("camel.rest.apiProperties.id", "camel", "camel.rest.api-properties.id", "${random.uuid}")
+                : ordered("camel.rest.api-properties.id", "${random.uuid}", "camel.rest.apiProperties.id", "camel");
+            try (ApplicationContext context = ApplicationContext.builder()
+                .propertySources(PropertySource.of("app", properties, 0)).start()) {
+                MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+                String id = restOptions(source).getProperty("camel.rest.api-properties[id]");
+                assertEquals(36, id.length());
+                assertEquals(id, restOptions(source).getProperty("camel.rest.api-properties[id]"));
+                // Micronaut has the value of the last form, and Camel that of the kebab case one
+                assertEquals(kebabLast ? id : "camel", context.getEnvironment().getProperty("camel.rest.api-properties.id", String.class).orElseThrow());
+            }
+        }
+    }
+
+    @Test
+    void onlyTheRandomPlaceholdersOfAValueKeepTheirValue() {
+        for (String random : List.of("${random.uuid}", "${RANDOM.uuid}", "${random.uuid:none}", "${app.id:random.uuid}")) {
+            // Micronaut has the value of the last form, so the one of Camel is resolved from its text
+            Map<String, Object> properties = ordered("camel.rest.api-properties.id", "${app.region}/" + random, "camel.rest.apiProperties.id", "camel");
+            try (ApplicationContext context = ApplicationContext.builder().propertySources(
+                PropertySource.of("app", properties, 0), PropertySource.of("region", Map.of("app.region", "eu"), 0)).start()) {
+                MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+                String[] first = restOptions(source).getProperty("camel.rest.api-properties[id]").split("/");
+                assertEquals("eu", first[0]);
+                assertEquals(36, first[1].length(), random);
+
+                context.getEnvironment().addPropertySource(PropertySource.of("moved", Map.of("app.region", "us"), 100));
+
+                assertEquals("us/" + first[1], restOptions(source).getProperty("camel.rest.api-properties[id]"), random);
+
+                context.getEnvironment().addPropertySource(PropertySource.of("identified", Map.of("app.id", "7"), 100));
+
+                assertEquals("us/" + (random.contains("app.id") ? "7" : first[1]), restOptions(source).getProperty("camel.rest.api-properties[id]"), random);
+            }
+        }
+    }
+
+    @Test
     void randomValuesAreThoseOfMicronautAndStayTheSame() {
         try (ApplicationContext context = ApplicationContext.run(Map.of(
             "camel.main.global-options.instance-id", "${random.uuid}",
