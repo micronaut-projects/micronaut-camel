@@ -20,7 +20,6 @@ import io.micronaut.context.env.Environment;
 import io.micronaut.context.env.EnvironmentPropertySource;
 import io.micronaut.context.env.KubernetesEnvironmentPropertySource;
 import io.micronaut.context.env.PropertyEntry;
-import io.micronaut.context.env.PropertyPlaceholderResolver;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
@@ -52,8 +51,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -92,14 +89,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * The parse result of a {@code camel.*} name that belongs to no map option.
      */
     private static final MapName NOT_A_MAP_NAME = new MapName("", false, "", false);
-    /**
-     * A placeholder with a random expression, first such as {@code ${random.uuid}}, or after others and before a default
-     * value, such as {@code ${app.id:random.uuid:none}}. The last part of {@code ${app.id:random.uuid}} is not an
-     * expression: it is a default value, the text {@code random.uuid}. Neither is anything before or within a default
-     * value in backticks, except for a random expression that is all there is before it.
-     */
-    private static final Pattern RANDOM_PLACEHOLDER = Pattern.compile(
-        "\\$\\{(?:\\s*(random\\.[^:}`]*)(?::[^}`]*|:`[^}`]*`)?|([^}`]*?:)(random\\.[^:}`]*):[^}`]*)}", Pattern.CASE_INSENSITIVE);
+    private static final String RANDOM_PREFIX = "random.";
     private static final String CAMEL_VARIABLE_PREFIX = "CAMEL_";
     private static final List<String> CAMEL_PLUGGABLE_PREFIXES = List.of("CAMEL_COMPONENT_", "CAMEL_DATAFORMAT_", "CAMEL_LANGUAGE_");
     /**
@@ -287,20 +277,53 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * changes, and the others are resolved each time.
      */
     private String resolve(String name, String text) {
-        PropertyPlaceholderResolver resolver = environment.getPlaceholderResolver();
-        Matcher placeholders = RANDOM_PLACEHOLDER.matcher(text);
-        if (!placeholders.find()) {
-            return resolver.resolveRequiredPlaceholders(text);
-        }
         // concurrent loads get the same value
         RandomValue random = randomValues.compute(name, (key, known) ->
-            known != null && known.text().equals(text) ? known : new RandomValue(text, placeholders.replaceAll(placeholder -> {
-                String before = placeholder.group(2);
-                String value = resolver.resolveRequiredPlaceholders("${" + placeholder.group(before == null ? 1 : 3) + '}');
-                // the expressions before the random one are resolved each time, with its value as their default one
-                return Matcher.quoteReplacement(before == null ? value : "${" + before + value + '}');
-            })));
-        return resolver.resolveRequiredPlaceholders(random.value());
+            known != null && known.text().equals(text) ? known : new RandomValue(text, drawRandomValues(text)));
+        return environment.getPlaceholderResolver().resolveRequiredPlaceholders(random.value());
+    }
+
+    /**
+     * @param text A text with placeholders
+     * @return The text with the values of the random expressions in place of them
+     */
+    private String drawRandomValues(String text) {
+        StringBuilder answer = new StringBuilder();
+        int from = 0;
+        int start = text.indexOf("${");
+        int end = text.indexOf('}', start);
+        while (start >= 0 && end >= 0) {
+            answer.append(text, from, start).append(drawRandomValue(text.substring(start + 2, end)));
+            from = end + 1;
+            start = text.indexOf("${", from);
+            end = text.indexOf('}', start);
+        }
+        return answer.append(text, from, text.length()).toString();
+    }
+
+    /**
+     * Draws the value of a placeholder that has a random expression, such as {@code ${random.uuid}} or
+     * {@code ${app.id:random.uuid:none}}. As in Micronaut, the last part is a default value when there are several, so
+     * that of {@code ${app.id:random.uuid}} is the text {@code random.uuid}, and there is one expression before a
+     * default value in backticks.
+     *
+     * @param placeholder What is between the braces
+     * @return The value, the placeholder with the value as its default one if other expressions come first, or the same
+     * placeholder if it has no random expression
+     */
+    private String drawRandomValue(String placeholder) {
+        int quoted = placeholder.indexOf(":`");
+        List<String> parts = quoted < 0 ? List.of(placeholder.trim().split(":", -1)) : List.of(placeholder.substring(0, quoted).trim(), "");
+        int expressions = Math.max(1, parts.size() - 1);
+        for (int i = 0; i < expressions; i++) {
+            String expression = parts.get(i);
+            if (expression.regionMatches(true, 0, RANDOM_PREFIX, 0, RANDOM_PREFIX.length())) {
+                String value = environment.getPlaceholderResolver().resolveRequiredPlaceholders("${" + expression + '}');
+                // the expressions before the random one are resolved each time
+                return i == 0 ? value : "${" + String.join(":", parts.subList(0, i)) + ':' + value + '}';
+            }
+        }
+        return "${" + placeholder + '}';
     }
 
     /**
@@ -450,25 +473,35 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * @return The map option of the name, or {@link #NOT_A_MAP_NAME}
      */
     static MapName parseMapName(String name) {
-        int segments = 0;
-        for (int i = 0; i <= name.length(); i++) {
-            char c = i < name.length() ? name.charAt(i) : '.';
-            if (c == '.' || c == '[') {
-                segments++;
-                if (segments >= MIN_OPTION_SEGMENTS) {
-                    String prefix = name.substring(0, i);
-                    String option = NameUtils.hyphenate(prefix, true);
-                    Boolean groups = MAP_OPTIONS.get(option);
-                    if (groups != null) {
-                        return new MapName(option, groups, name.substring(i), option.equals(prefix));
-                    }
-                }
-                if (c == '[' || segments == MAX_OPTION_SEGMENTS) {
-                    break;
+        int end = segmentEnd(name, 0);
+        for (int segments = 1; segments <= MAX_OPTION_SEGMENTS; segments++) {
+            if (segments >= MIN_OPTION_SEGMENTS) {
+                String prefix = name.substring(0, end);
+                String option = NameUtils.hyphenate(prefix, true);
+                Boolean groups = MAP_OPTIONS.get(option);
+                if (groups != null) {
+                    return new MapName(option, groups, name.substring(end), option.equals(prefix));
                 }
             }
+            if (end == name.length() || name.charAt(end) == '[') {
+                break;
+            }
+            end = segmentEnd(name, end + 1);
         }
         return NOT_A_MAP_NAME;
+    }
+
+    /**
+     * @param name The property name
+     * @param start The start of a segment
+     * @return The end of the segment: a dot, a bracket or the end of the name
+     */
+    private static int segmentEnd(String name, int start) {
+        int end = start;
+        while (end < name.length() && name.charAt(end) != '.' && name.charAt(end) != '[') {
+            end++;
+        }
+        return end;
     }
 
     @Override
@@ -774,9 +807,10 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
                 // the option itself, which is not a map
                 return null;
             }
-            if (key.isEmpty()) {
-                return null;
-            }
+            return key.isEmpty() ? null : camelKey(key, after);
+        }
+
+        private @Nullable String camelKey(String key, String after) {
             if (after.isEmpty()) {
                 return option + '[' + key + ']';
             }
@@ -815,7 +849,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
          * @return Whether this property wins over another one of the same property source, whatever their order
          */
         boolean winsOver(MapEntry other) {
-            return rank != other.rank ? rank > other.rank : name.compareTo(other.name) < 0;
+            return rank == other.rank ? name.compareTo(other.name) < 0 : rank > other.rank;
         }
 
         /**
