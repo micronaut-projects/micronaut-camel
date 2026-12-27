@@ -222,6 +222,71 @@ class CamelNativeFeatureTest {
         assertTrue(registrar.registered.contains("field value"), registrar.registered.toString());
     }
 
+    @Test
+    void scansTheDirectoriesOfTheClassPath(@TempDir Path directory) throws IOException {
+        Path service = directory.resolve(CamelNativeFeature.SERVICES + "component/local");
+        Path metadata = directory.resolve(CamelNativeFeature.NATIVE_METADATA + "example.Shop");
+        Files.createDirectories(service.getParent());
+        Files.createDirectories(metadata.getParent());
+        Files.writeString(service, "class=example.LocalComponent\n");
+        Files.writeString(metadata, "reflect=example.Shop\nproxy=example.Orders\n");
+
+        CamelNativeFeature.Registrations registrations = CamelNativeFeature.scanAll(List.of(directory));
+
+        assertEquals(Set.of("example.LocalComponent", "example.Shop"), registrations.reflective);
+        assertEquals(Set.of("example.Orders"), registrations.proxies);
+    }
+
+    @Test
+    void anEntryThatCannotBeReadFailsTheBuild(@TempDir Path directory) throws IOException {
+        Path broken = directory.resolve("broken.jar");
+        Files.writeString(broken, "not a jar");
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> CamelNativeFeature.scanAll(List.of(broken)));
+        assertTrue(failure.getMessage().contains("broken.jar"), failure.getMessage());
+    }
+
+    @Test
+    void registersWhatTheFilesName() {
+        CamelNativeFeature.Registrations registrations = new CamelNativeFeature.Registrations();
+        registrations.reflective.add(Members.class.getName());
+        registrations.reflective.add("example.Missing");
+        // a class that is also reflective is registered with all its members once
+        registrations.instantiated.add(Members.class.getName());
+        registrations.instantiated.add(Instantiated.class.getName());
+        registrations.instantiated.add("example.Missing");
+        registrations.proxies.add(Proxied.class.getName());
+        // only an interface has a proxy
+        registrations.proxies.add(Instantiated.class.getName());
+        registrations.proxies.add("example.Missing");
+        Map<String, Class<?>> classes = Map.of(
+            Members.class.getName(), Members.class,
+            Instantiated.class.getName(), Instantiated.class,
+            Proxied.class.getName(), Proxied.class);
+        RecordingRegistrar registrar = new RecordingRegistrar();
+
+        CamelNativeFeature.register(registrations, classes::get, registrar);
+
+        assertEquals(1, registrar.registered.stream().filter("class Members"::equals).count(), registrar.registered.toString());
+        assertTrue(registrar.registered.contains("field value"), registrar.registered.toString());
+        assertTrue(registrar.registered.containsAll(List.of("class Instantiated", "constructor Instantiated", "proxy Proxied")),
+            registrar.registered.toString());
+        assertFalse(registrar.registered.contains("proxy Instantiated"), registrar.registered.toString());
+        assertEquals(1, registrar.registered.stream().filter(entry -> entry.startsWith("proxy")).count(), registrar.registered.toString());
+    }
+
+    @Test
+    void describesItself() {
+        assertTrue(new CamelNativeFeature().getDescription().contains("Camel"));
+    }
+
+    static class Instantiated {
+    }
+
+    interface Proxied {
+        void send(String order);
+    }
+
     private static CamelNativeFeature.Registrations read(String name, String content) throws IOException {
         CamelNativeFeature.Registrations registrations = new CamelNativeFeature.Registrations();
         CamelNativeFeature.read(name, new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)), registrations);
@@ -368,6 +433,11 @@ class CamelNativeFeatureTest {
         @Override
         public void register(Field field) {
             registered.add("field " + field.getName());
+        }
+
+        @Override
+        public void registerProxy(Class<?> type) {
+            registered.add("proxy " + simpleName(type));
         }
 
         // without the enclosing class, which the hiding class loader does not define

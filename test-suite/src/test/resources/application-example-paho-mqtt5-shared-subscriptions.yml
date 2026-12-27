@@ -10,3 +10,5 @@ consumer:
 producer:
   topic: topic
   period: 1000
+  # how many messages to send, 0 for no limit; the test sends a fixed number
+  count: 0

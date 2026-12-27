@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Ports the {@code rest-openapi} example of camel-spring-boot-examples.
  * <p>
  * The REST DSL uses the {@code platform-http} component, served by the Micronaut HTTP server through
- * {@code micronaut-camel-http}, instead of the {@code servlet} component, so the {@code /api} context path of the
+ * {@code micronaut-camel-platform-http}, instead of the {@code servlet} component, so the {@code /api} context path of the
  * Camel servlet became the context path of the REST configuration, read from {@code api.context-path}, and the
  * REST configuration no longer sets the port. The actuator, Micrometer and Prometheus parts were dropped. The
  * example has no test: this one makes the requests of its README and reads the OpenAPI document.
@@ -59,11 +59,13 @@ class CamelRouterTest {
     @Test
     void updatesAUser() {
         HttpResponse<String> response = httpClient.toBlocking().exchange(
-            HttpRequest.PUT("/api/users/3", "{\"id\": 3, \"name\": \"Charlie Parker\"}")
+            HttpRequest.PUT("/api/users/3", "{\"id\": 1, \"name\": \"Charlie Parker\"}")
                 .contentType(MediaType.APPLICATION_JSON_TYPE), String.class);
 
         assertEquals(HttpStatus.NO_CONTENT, response.status());
         assertEquals("Charlie Parker", httpClient.toBlocking().retrieve(HttpRequest.GET("/api/users/3"), User.class).getName());
+        // the ID of the body does not choose the user to update
+        assertEquals("John Coltrane", httpClient.toBlocking().retrieve(HttpRequest.GET("/api/users/1"), User.class).getName());
     }
 
     @Test

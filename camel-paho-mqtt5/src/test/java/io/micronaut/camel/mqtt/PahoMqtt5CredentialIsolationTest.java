@@ -15,11 +15,13 @@
  */
 package io.micronaut.camel.mqtt;
 
+import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.mqtt.config.MqttSSLConfiguration;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
 import org.apache.camel.component.paho.mqtt5.PahoMqtt5Component;
@@ -29,9 +31,17 @@ import org.junit.jupiter.api.Test;
 
 import javax.net.SocketFactory;
 import javax.net.ssl.HostnameVerifier;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -48,11 +58,18 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 @Property(name = "camel.beans.telemetry.configuration.broker-url", value = "tcp://other:1883")
 class PahoMqtt5CredentialIsolationTest {
 
+    private static final Map<String, String> MICRONAUT_SSL_PROPERTIES = Map.of(
+        "com.ibm.ssl.protocol", "TLSv1.3", "com.ibm.ssl.contextProvider", "SunJSSE");
+
     @Inject
     CamelContext camelContext;
 
     @Inject
     TestSslConfiguration ssl;
+
+    @Inject
+    @Named("otherSslProperties")
+    Properties otherSslProperties;
 
     @Test
     void theComponentConnectsToMicronautsServerWithItsSettings() {
@@ -61,7 +78,8 @@ class PahoMqtt5CredentialIsolationTest {
         assertEquals("micronaut-user", configuration.getUserName());
         assertEquals("micronaut-secret", configuration.getPassword());
         assertSame(ssl.getSocketFactory(), configuration.getSocketFactory());
-        assertSame(ssl.getSSLProperties(), configuration.getSslClientProps());
+        // its endpoints would share them: each endpoint has its own
+        assertNull(configuration.getSslClientProps());
         assertSame(ssl.getSSLHostnameVerifier(), configuration.getSslHostnameVerifier());
     }
 
@@ -82,6 +100,8 @@ class PahoMqtt5CredentialIsolationTest {
         assertEquals("micronaut-user", configuration.getUserName());
         assertEquals("micronaut-secret", configuration.getPassword());
         assertSame(ssl.getSocketFactory(), configuration.getSocketFactory());
+        assertEquals(MICRONAUT_SSL_PROPERTIES, configuration.getSslClientProps());
+        assertNotSame(configuration.getSslClientProps(), endpoint("paho-mqtt5:readings?clientId=same-server-2").getSslClientProps());
     }
 
     @Test
@@ -105,8 +125,81 @@ class PahoMqtt5CredentialIsolationTest {
         assertNull(configuration.getPassword());
     }
 
+    @Test
+    void endpointsOfAnotherServerKeepTheirOwnSettingsInAnyCase() {
+        PahoMqtt5Configuration configuration = endpoint(
+            "paho-mqtt5:readings?brokerUrl=tcp://other:1883&user-name=other-user&SSL-client-props=#otherSslProperties&clientId=any-case");
+        assertEquals("other-user", configuration.getUserName());
+        assertSame(otherSslProperties, configuration.getSslClientProps());
+        assertNull(configuration.getPassword());
+    }
+
+    @Test
+    void anSslEntryOfAnEndpointOfMicronautsServerIsItsOwn() {
+        PahoMqtt5Configuration configuration = endpoint(
+            "paho-mqtt5:readings?sslClientProps[com.ibm.ssl.enabledCipherSuites]=TLS_AES_128_GCM_SHA256&clientId=ssl-entry");
+        assertEquals("TLSv1.3", configuration.getSslClientProps().getProperty("com.ibm.ssl.protocol"));
+        assertEquals("TLS_AES_128_GCM_SHA256", configuration.getSslClientProps().getProperty("com.ibm.ssl.enabledCipherSuites"));
+        assertNull(componentSslProperties());
+    }
+
+    @Test
+    void anSslEntryOfAnEndpointTakesPrecedenceOverTheOneOfMicronautsServer() {
+        PahoMqtt5Configuration configuration = endpoint(
+            "paho-mqtt5:readings?sslClientProps[com.ibm.ssl.protocol]=TLSv1.2&clientId=ssl-override");
+        assertEquals(Map.of("com.ibm.ssl.protocol", "TLSv1.2", "com.ibm.ssl.contextProvider", "SunJSSE"), configuration.getSslClientProps());
+    }
+
+    @Test
+    void endpointsCreatedAtTheSameTimeOnlyHaveTheirOwnSslEntries() throws Exception {
+        List<Callable<Properties>> endpoints = IntStream.range(0, 200)
+            .<Callable<Properties>>mapToObj(i -> () -> endpoint("paho-mqtt5:readings?"
+                + (i % 2 == 0 ? "" : "brokerUrl=tcp://other:1883&")
+                + "sslClientProps[entry" + i + "]=" + i + "&clientId=concurrent-" + i).getSslClientProps())
+            .toList();
+        try (ExecutorService executor = Executors.newFixedThreadPool(16)) {
+            List<Future<Properties>> created = executor.invokeAll(endpoints);
+            for (int i = 0; i < created.size(); i++) {
+                Properties expected = new Properties();
+                if (i % 2 == 0) {
+                    expected.putAll(MICRONAUT_SSL_PROPERTIES);
+                }
+                expected.setProperty("entry" + i, String.valueOf(i));
+                assertEquals(expected, created.get(i).get());
+            }
+        }
+    }
+
+    @Test
+    void anEndpointOfAnotherServerOnlyHasItsOwnSslEntries() {
+        PahoMqtt5Configuration configuration = endpoint(
+            "paho-mqtt5:readings?brokerUrl=tcp://other:1883&sslClientProps.com.ibm.ssl.protocol=TLSv1.2&clientId=other-ssl-entry");
+        Properties expected = new Properties();
+        expected.setProperty("com.ibm.ssl.protocol", "TLSv1.2");
+        assertEquals(expected, configuration.getSslClientProps());
+        assertNull(componentSslProperties());
+        assertEquals("TLSv1.3", ssl.getSSLProperties().getProperty("com.ibm.ssl.protocol"));
+    }
+
+    private Properties componentSslProperties() {
+        return camelContext.getComponent("paho-mqtt5", PahoMqtt5Component.class).getConfiguration().getSslClientProps();
+    }
+
     private PahoMqtt5Configuration endpoint(String uri) {
         return camelContext.getEndpoint(uri, PahoMqtt5Endpoint.class).getConfiguration();
+    }
+
+    @Factory
+    @Requires(property = "spec.name", value = "PahoMqtt5CredentialIsolationTest")
+    static class OtherSslProperties {
+
+        @Singleton
+        @Named("otherSslProperties")
+        Properties otherSslProperties() {
+            Properties properties = new Properties();
+            properties.setProperty("com.ibm.ssl.protocol", "TLSv1.2");
+            return properties;
+        }
     }
 
     /**
@@ -117,9 +210,21 @@ class PahoMqtt5CredentialIsolationTest {
     static class TestSslConfiguration implements MqttSSLConfiguration {
 
         private SocketFactory socketFactory = SocketFactory.getDefault();
-        private Properties properties = new Properties();
+        private Properties properties = sslProperties();
         private HostnameVerifier hostnameVerifier = (host, session) -> true;
         private boolean hostnameVerification = true;
+
+        /**
+         * One of the properties is inherited, and another overrides the one that would be.
+         */
+        private static Properties sslProperties() {
+            Properties defaults = new Properties();
+            defaults.setProperty("com.ibm.ssl.protocol", "TLSv1.1");
+            defaults.setProperty("com.ibm.ssl.contextProvider", "SunJSSE");
+            Properties properties = new Properties(defaults);
+            properties.setProperty("com.ibm.ssl.protocol", "TLSv1.3");
+            return properties;
+        }
 
         @Override
         public SocketFactory getSocketFactory() {

@@ -16,7 +16,7 @@
 package io.micronaut.camel.mqtt;
 
 import io.micronaut.camel.BeanProviders;
-import io.micronaut.context.BeanContext;
+import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.mqtt.config.MqttSSLConfiguration;
@@ -43,20 +43,20 @@ import java.util.Properties;
 @Requires(beans = MqttSSLConfiguration.class)
 final class MqttSslSettings {
 
-    private final BeanContext beanContext;
+    private final BeanProvider<MqttSSLConfiguration> configurations;
 
     /**
-     * @param beanContext The bean context, which has the client configuration of Micronaut MQTT
+     * @param configurations The SSL configurations of the clients of Micronaut MQTT
      */
-    MqttSslSettings(BeanContext beanContext) {
-        this.beanContext = beanContext;
+    MqttSslSettings(BeanProvider<MqttSSLConfiguration> configurations) {
+        this.configurations = configurations;
     }
 
     /**
      * @return The SSL settings, or {@code null} when there are several clients and none is primary
      */
     @Nullable Ssl get() {
-        return BeanProviders.findSingle(beanContext, MqttSSLConfiguration.class)
+        return BeanProviders.findSingle(configurations, null)
             .map(configuration -> new Ssl(configuration.getSocketFactory(), configuration.getSSLProperties(), configuration.getSSLHostnameVerifier()))
             .orElse(null);
     }

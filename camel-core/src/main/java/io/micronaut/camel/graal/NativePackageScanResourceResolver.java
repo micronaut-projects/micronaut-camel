@@ -53,7 +53,7 @@ import java.util.Map;
 @Internal
 public final class NativePackageScanResourceResolver extends DefaultPackageScanResourceResolver {
 
-    private static final URI RESOURCES = URI.create("resource:/");
+    private static final URI IMAGE_RESOURCES = URI.create("resource:/");
     private static final String CLASSPATH = "classpath:";
     // the resource file system is shared by every resolver of the process
     private static final Object FILE_SYSTEM_LOCK = new Object();
@@ -64,7 +64,7 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
      * Creates a resolver of the resources of the native image.
      */
     public NativePackageScanResourceResolver() {
-        this(RESOURCES);
+        this(IMAGE_RESOURCES);
     }
 
     /**
@@ -98,11 +98,11 @@ public final class NativePackageScanResourceResolver extends DefaultPackageScanR
             try {
                 try {
                     fileSystem = FileSystems.getFileSystem(resources);
-                } catch (FileSystemNotFoundException e) {
+                } catch (FileSystemNotFoundException _) {
                     try {
                         fileSystem = FileSystems.newFileSystem(resources, Map.of());
                         opened = true;
-                    } catch (FileSystemAlreadyExistsException alreadyOpened) {
+                    } catch (FileSystemAlreadyExistsException _) {
                         // opened by the application in the meantime
                         fileSystem = FileSystems.getFileSystem(resources);
                     }

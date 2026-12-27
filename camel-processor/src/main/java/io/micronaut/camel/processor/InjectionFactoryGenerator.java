@@ -74,12 +74,10 @@ final class InjectionFactoryGenerator {
         StringBuilder generated = new StringBuilder(name.length() + suffix.length());
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
-            if (c == '_') {
-                generated.append("_1");
-            } else if (c == '$' || c == '.') {
-                generated.append("_0");
-            } else {
-                generated.append(c);
+            switch (c) {
+                case '_' -> generated.append("_1");
+                case '$', '.' -> generated.append("_0");
+                default -> generated.append(c);
             }
         }
         return generated.append(suffix).toString();
@@ -87,14 +85,16 @@ final class InjectionFactoryGenerator {
 
     /**
      * @param type The type of an injection point
-     * @return A key that is the same for the same type and type arguments
+     * @return A key that is the same for the same type and type arguments, with their array dimensions, which
+     * Micronaut keeps apart from the names of the types
      */
     static String typeKey(ClassElement type) {
+        String name = type.getName() + "[]".repeat(type.getArrayDimensions());
         Collection<ClassElement> arguments = type.getTypeArguments().values();
         if (arguments.isEmpty() || hasTypeVariables(type)) {
-            return type.getName();
+            return name;
         }
-        return type.getName() + arguments.stream().map(InjectionFactoryGenerator::typeKey).collect(Collectors.joining(",", "<", ">"));
+        return name + arguments.stream().map(InjectionFactoryGenerator::typeKey).collect(Collectors.joining(",", "<", ">"));
     }
 
     /**
