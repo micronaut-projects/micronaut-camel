@@ -39,7 +39,10 @@ import org.apache.camel.support.PluginHelper;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -72,6 +75,20 @@ class JsonSchemaValidatorsTest {
         JsonSchemaValidationException validation = assertInstanceOf(JsonSchemaValidationException.class, e.getCause());
         assertEquals(Shipment.class, validation.getType());
         assertEquals(2, validation.getErrors().size(), validation.getErrors().toString());
+    }
+
+    @Test
+    void theExceptionKeepsItsTypeAndErrorsWhenSerialized() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(new JsonSchemaValidationException(new DefaultExchange(camelContext), Shipment.class, List.of("invalid")));
+        }
+
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            JsonSchemaValidationException read = assertInstanceOf(JsonSchemaValidationException.class, in.readObject());
+            assertEquals(Shipment.class, read.getType());
+            assertEquals(List.of("invalid"), read.getErrors());
+        }
     }
 
     @Test

@@ -27,10 +27,9 @@ import org.apache.camel.component.file.cluster.FileLockClusterService;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -40,16 +39,16 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ClusterTest implements TestPropertyProvider {
 
+    // deleted once the application, and so the file lock service, has stopped
+    @TempDir
+    static Path root;
+
     @Inject
     CamelContext camelContext;
 
     @Override
     public Map<String, String> getProperties() {
-        try {
-            return Map.of("cluster.root", Files.createTempDirectory("cluster").toString());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return Map.of("cluster.root", root.toString());
     }
 
     @Test

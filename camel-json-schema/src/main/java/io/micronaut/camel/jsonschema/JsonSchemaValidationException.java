@@ -33,7 +33,7 @@ public final class JsonSchemaValidationException extends ValidationException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final transient Class<?> type;
+    private final Class<?> type;
     private final List<String> errors;
 
     /**

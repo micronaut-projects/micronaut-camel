@@ -18,23 +18,29 @@ package io.micronaut.camel.executor;
 import io.micronaut.context.propagation.instrument.execution.ContextPropagatingExecutorService;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.propagation.PropagatedContextElement;
+import io.micronaut.core.propagation.ThreadPropagatedContextElement;
 import org.apache.camel.util.concurrent.ThreadPoolRejectedPolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -43,6 +49,8 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -385,6 +393,322 @@ class ExecutorServiceViewTest {
         }
     }
 
+    @Test
+    void shutdownNowReturnsTheTasksThatTheExecutorHasNotStarted() throws Exception {
+        ExecutorService single = Executors.newSingleThreadExecutor();
+        try {
+            var release = new CountDownLatch(1);
+            single.execute(() -> await(release));
+            var view = new ExecutorServiceView("test", single, 2, 2, 10, ThreadPoolRejectedPolicy.Abort);
+            var ran = new AtomicInteger();
+            List<Runnable> tasks = IntStream.range(0, 3).<Runnable>mapToObj(i -> ran::incrementAndGet).toList();
+            // the executor is busy: two tasks wait in it, and the third in the pool
+            tasks.forEach(view::execute);
+
+            assertEquals(tasks, view.shutdownNow());
+            assertTrue(view.awaitTermination(1, TimeUnit.SECONDS), "no task runs");
+            release.countDown();
+            single.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertEquals(0, ran.get());
+            assertTrue(view.isTerminated());
+        } finally {
+            single.shutdownNow();
+        }
+    }
+
+    @Test
+    void releasesTheSlotOnceWhenTheExecutorRunsTheTaskInTheCallerAndThrows() throws Exception {
+        // as a caller-runs policy
+        var inline = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                command.run();
+                throw new IllegalStateException("after the task");
+            }
+        };
+        var view = new ExecutorServiceView("test", inline, 1, 1, 10, ThreadPoolRejectedPolicy.CallerRuns);
+        var ran = new AtomicInteger();
+        for (int i = 0; i < 2; i++) {
+            assertThrows(IllegalStateException.class, () -> view.execute(() -> {
+                ran.incrementAndGet();
+                throw new IllegalArgumentException("failed");
+            }));
+        }
+        assertEquals(2, ran.get(), "each task runs once");
+        view.shutdown();
+        assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aWaitingTaskDoesNotSeeWhatTheContextOfThePreviousTaskBindsToTheThread() throws Exception {
+        var view = new ExecutorServiceView("test", ContextPropagatingExecutorService.instrument(executor), 1, 1, 10,
+            ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        PropagatedContext.empty().plus(new BoundTrace("first")).propagate(() -> view.execute(() -> await(release)));
+        Future<String> unbound = view.submit(BOUND::get);
+        Future<String> second = PropagatedContext.empty().plus(new BoundTrace("second")).propagate(() -> view.submit(BOUND::get));
+        release.countDown();
+
+        assertNull(unbound.get(10, TimeUnit.SECONDS));
+        assertEquals("second", second.get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aTaskWhoseContextFailsIsCancelledAndThePoolGoesOn() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        view.execute(() -> await(release));
+        var failing = new CompletableFuture<Future<?>>();
+        // the context fails to bind to the thread of the pool only
+        PropagatedContext context = PropagatedContext.empty().plus(new FailingElement(Thread.currentThread()));
+        context.propagate(() -> failing.complete(view.submit(() -> { })));
+        Future<Integer> next = view.submit(() -> 1);
+        release.countDown();
+
+        assertThrows(CancellationException.class, () -> failing.get().get(10, TimeUnit.SECONDS));
+        assertEquals(1, next.get(10, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void shutdownNowInterruptsATaskThatRanAnotherOneInItsThread() throws Exception {
+        var inline = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                command.run();
+            }
+        };
+        var view = new ExecutorServiceView("test", inline, 2, 2, 10, ThreadPoolRejectedPolicy.Abort);
+        var nestedDone = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        executor.execute(() -> view.execute(() -> {
+            view.execute(() -> { });
+            nestedDone.countDown();
+            try {
+                Thread.sleep(10_000);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+        }));
+        assertTrue(nestedDone.await(10, TimeUnit.SECONDS));
+
+        view.shutdownNow();
+
+        assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aTaskIsNotKeptWhileTheWorkerRunsTheNextOnes() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var first = new CountDownLatch(1);
+        var second = new CountDownLatch(1);
+        var secondStarted = new CountDownLatch(1);
+        var reference = executeLargeTask(view, first);
+        view.execute(() -> {
+            secondStarted.countDown();
+            await(second);
+        });
+        first.countDown();
+        assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
+
+        waitUntil(() -> {
+            System.gc();
+            return reference.get() == null;
+        });
+        second.countDown();
+    }
+
+    private static WeakReference<Object> executeLargeTask(ExecutorServiceView view, CountDownLatch release) {
+        Object state = new Object();
+        view.execute(() -> {
+            await(release);
+            state.hashCode();
+        });
+        return new WeakReference<>(state);
+    }
+
+    @Test
+    void aTaskIsNotAcceptedWhileTheExecutorMayRejectTheOnlyWorker() throws Exception {
+        var handover = new Handover(executor, Integer.MAX_VALUE);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var ran = new AtomicInteger();
+        Future<?> first = executor.submit(() -> view.execute(ran::incrementAndGet));
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        // not a Future: nothing but the exception of execute tells that it does not run
+        Future<?> second = executor.submit(() -> view.execute(ran::incrementAndGet));
+        assertThrows(TimeoutException.class, () -> second.get(50, TimeUnit.MILLISECONDS));
+        handover.end.countDown();
+
+        for (Future<?> submitted : List.of(first, second)) {
+            var failure = assertThrows(ExecutionException.class, () -> submitted.get(10, TimeUnit.SECONDS));
+            assertInstanceOf(RejectedExecutionException.class, failure.getCause());
+        }
+        assertEquals(0, ran.get());
+        view.shutdown();
+        assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aTaskStartsAWorkerWhenTheExecutorRejectsTheOneItWouldWaitFor() throws Exception {
+        var handover = new Handover(executor, 1);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.CallerRuns);
+        var firstThread = new CompletableFuture<Thread>();
+        var secondThread = new CompletableFuture<Thread>();
+        Future<Thread> first = executor.submit(() -> {
+            view.execute(() -> firstThread.complete(Thread.currentThread()));
+            return Thread.currentThread();
+        });
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        Future<Thread> second = executor.submit(() -> {
+            view.execute(() -> secondThread.complete(Thread.currentThread()));
+            return Thread.currentThread();
+        });
+        assertThrows(TimeoutException.class, () -> second.get(50, TimeUnit.MILLISECONDS));
+        handover.end.countDown();
+
+        assertEquals(first.get(10, TimeUnit.SECONDS), firstThread.get(10, TimeUnit.SECONDS), "the caller runs the rejected task");
+        assertNotEquals(second.get(10, TimeUnit.SECONDS), secondThread.get(10, TimeUnit.SECONDS), "a new worker runs the other one");
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void shutdownNowRejectsATaskThatWaitsForTheHandoverOfAWorker() throws Exception {
+        var handover = new Handover(executor, 0);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var ran = new AtomicInteger();
+        Runnable task = ran::incrementAndGet;
+        Future<?> first = executor.submit(() -> view.execute(task));
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        Future<?> second = executor.submit(() -> view.execute(ran::incrementAndGet));
+        assertThrows(TimeoutException.class, () -> second.get(50, TimeUnit.MILLISECONDS));
+
+        assertEquals(List.of(task), view.shutdownNow());
+
+        assertThrows(ExecutionException.class, () -> second.get(10, TimeUnit.SECONDS));
+        assertTrue(view.awaitTermination(1, TimeUnit.SECONDS));
+        handover.end.countDown();
+        first.get(10, TimeUnit.SECONDS);
+        assertEquals(0, ran.get());
+    }
+
+    @Test
+    void aTaskThatRunsInTheCallerRunsTheTasksThatWaitedForItsSlot() throws Exception {
+        var handedOver = new AtomicInteger();
+        var secondInline = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                if (handedOver.incrementAndGet() == 2) {
+                    command.run();
+                } else {
+                    executor.execute(command);
+                }
+            }
+        };
+        var view = new ExecutorServiceView("test", secondInline, 2, 2, 10, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        view.execute(() -> await(release));
+        var waiting = new CompletableFuture<Future<Integer>>();
+        view.execute(() -> waiting.complete(view.submit(() -> 1)));
+        try {
+            assertEquals(1, waiting.get(10, TimeUnit.SECONDS).get(5, TimeUnit.SECONDS), "the first task still runs");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void aCallerWithTheBlockPolicyStopsWaitingForAHandoverWhenInterrupted() throws Exception {
+        var handover = new Handover(executor, 0);
+        var view = new ExecutorServiceView("test", handover, 1, 1, 10, ThreadPoolRejectedPolicy.Block);
+        executor.execute(() -> view.execute(() -> { }));
+        assertTrue(handover.started.await(10, TimeUnit.SECONDS));
+        var ran = new AtomicInteger();
+        var outcome = new CompletableFuture<Throwable>();
+        Thread caller = Thread.ofPlatform().start(() -> {
+            try {
+                view.execute(ran::incrementAndGet);
+                outcome.complete(null);
+            } catch (RejectedExecutionException e) {
+                outcome.complete(e);
+            }
+        });
+        caller.interrupt();
+
+        try {
+            assertInstanceOf(RejectedExecutionException.class, outcome.get(5, TimeUnit.SECONDS));
+        } finally {
+            handover.end.countDown();
+        }
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+        assertEquals(0, ran.get());
+    }
+
+    @Test
+    void anExceptionThatCannotBeLoggedDoesNotStopThePool() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        view.execute(() -> {
+            throw new IllegalStateException() {
+                @Override
+                public String getMessage() {
+                    throw new UnsupportedOperationException("no message");
+                }
+            };
+        });
+
+        assertEquals(1, view.submit(() -> 1).get(5, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void aFailingCancellationDoesNotStopThePool() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        var release = new CountDownLatch(1);
+        view.execute(() -> await(release));
+        var failing = new FutureTask<>(() -> 0) {
+            @Override
+            protected void done() {
+                throw new IllegalStateException("callback");
+            }
+        };
+        PropagatedContext.empty().plus(new FailingElement(Thread.currentThread())).propagate(() -> view.execute(failing));
+        Future<Integer> next = view.submit(() -> 1);
+        release.countDown();
+
+        assertEquals(1, next.get(10, TimeUnit.SECONDS));
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void keepsTheInterruptStatusOfACallerThatRunsTheTask() {
+        var inline = new DelegatingExecutor(executor) {
+            @Override
+            public void execute(Runnable command) {
+                command.run();
+            }
+        };
+        var view = new ExecutorServiceView("test", inline, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        Thread.currentThread().interrupt();
+        view.execute(() -> { });
+        assertTrue(Thread.interrupted());
+    }
+
+    @Test
+    void aTaskSubmittedAsTheLastOneEndsIsNotLeftWaiting() throws Exception {
+        var view = new ExecutorServiceView("test", executor, 1, 1, 10, ThreadPoolRejectedPolicy.Abort);
+        for (int i = 0; i < 20_000; i++) {
+            // the worker of the previous task is about to find the queue empty
+            view.submit(() -> { }).get(10, TimeUnit.SECONDS);
+        }
+        view.shutdown();
+        assertTrue(view.awaitTermination(10, TimeUnit.SECONDS));
+    }
+
     private static String currentTrace() {
         return PropagatedContext.find().flatMap(context -> context.find(Trace.class)).map(Trace::id).orElse("none");
     }
@@ -414,6 +738,72 @@ class ExecutorServiceViewTest {
     }
 
     private record Trace(String id) implements PropagatedContextElement {
+    }
+
+    private static final ThreadLocal<String> BOUND = new ThreadLocal<>();
+
+    /**
+     * Binds its value to a thread local, as the tracing context does.
+     */
+    private record BoundTrace(String id) implements ThreadPropagatedContextElement<String> {
+
+        @Override
+        public String updateThreadContext() {
+            String previous = BOUND.get();
+            BOUND.set(id);
+            return previous;
+        }
+
+        @Override
+        public void restoreThreadContext(String previous) {
+            if (previous == null) {
+                BOUND.remove();
+            } else {
+                BOUND.set(previous);
+            }
+        }
+    }
+
+    private record FailingElement(Thread submitter) implements ThreadPropagatedContextElement<String> {
+
+        @Override
+        public String updateThreadContext() {
+            if (Thread.currentThread() != submitter) {
+                throw new IllegalStateException("cannot bind");
+            }
+            return "";
+        }
+
+        @Override
+        public void restoreThreadContext(String previous) {
+            // nothing is bound
+        }
+    }
+
+    /**
+     * An executor whose first hand-over waits for the test, and which rejects the first ones.
+     */
+    private static final class Handover extends DelegatingExecutor {
+        final CountDownLatch started = new CountDownLatch(1);
+        final CountDownLatch end = new CountDownLatch(1);
+        private final ExecutorService executor;
+        private final AtomicInteger rejections;
+
+        Handover(ExecutorService executor, int rejections) {
+            super(executor);
+            this.executor = executor;
+            this.rejections = new AtomicInteger(rejections);
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            started.countDown();
+            ExecutorServiceViewTest.await(end);
+            if (rejections.getAndDecrement() > 0) {
+                throw new RejectedExecutionException("full");
+            }
+            executor.execute(command);
+        }
     }
 
     private static class DelegatingExecutor extends AbstractExecutorService {
