@@ -186,6 +186,30 @@ class CamelConfigVisitorTest {
     }
 
     @Test
+    void generatesTheNamesOfTheMapOptions() {
+        Map<String, String> sources = generate("""
+            package test;
+
+            import io.micronaut.camel.annotation.CamelConfig;
+
+            @CamelConfig(mapOptions = true)
+            final class Marker {
+            }
+            """);
+
+        String options = sources.get("CamelMapOptions.java");
+        assertEquals(1, sources.size(), sources::toString);
+        String values = options.substring(options.indexOf(" VALUES"), options.indexOf(';', options.indexOf(" VALUES")));
+        String groups = options.substring(options.indexOf(" GROUPS"), options.indexOf(';', options.indexOf(" GROUPS")));
+        assertTrue(values.contains("\"camel.rest.api-properties\""), options);
+        // its class is not on the classpath
+        assertTrue(values.contains("\"camel.cluster.kubernetes.cluster-labels\""), options);
+        assertFalse(values.contains("camel.threadpool.config"), options);
+        assertTrue(groups.contains("\"camel.threadpool.config\""), options);
+        assertFalse(groups.contains("camel.rest"), options);
+    }
+
+    @Test
     void groupsMainOptionsByPrefix() {
         MainModel model = new DefaultCamelCatalog(true).mainModel();
         Map<String, List<MainModel.MainOptionModel>> groups = CamelConfigVisitor.mainGroups(model);

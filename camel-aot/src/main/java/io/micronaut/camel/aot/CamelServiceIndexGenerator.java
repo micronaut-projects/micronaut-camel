@@ -141,7 +141,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                     try (Stream<Path> files = Files.walk(directory)) {
                         for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
                             try (InputStream in = Files.newInputStream(file)) {
-                                index.read(directory.relativize(file).toString().replace('\\', '/'), in);
+                                index.read(directory.relativize(file).toString().replace('\\', '/'), file.toUri().toURL().toString(), in);
                             }
                         }
                     }
@@ -156,9 +156,9 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                     scanJar(files.nextElement(), jars, index);
                 }
             }
-            // the jars are not read in the order of the class path: a service file found more than once is the one that
-            // Camel's own lookup reads, the first on the class path, whether or not its jar has directory entries
-            index.resolveDuplicates(classLoader);
+            // the jars are not read in the order of the class path, and one with service files only is not found: each
+            // service file is the one that Camel's own lookup reads, the first on the class path
+            index.readAsLookedUp(classLoader);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot index the Camel service files", e);
         } catch (URISyntaxException e) {
@@ -180,7 +180,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
             for (JarEntry entry : file.stream().toList()) {
                 if (!entry.isDirectory() && entry.getName().startsWith(ROOT)) {
                     try (InputStream in = file.getInputStream(entry)) {
-                        index.read(entry.getName().substring(ROOT.length()), in);
+                        index.read(entry.getName().substring(ROOT.length()), "jar:" + jar.getJarFileURL() + "!/" + entry.getName(), in);
                     }
                 }
             }
@@ -233,10 +233,10 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
         final Map<String, List<String>> lists = new LinkedHashMap<>();
         final List<String> skipped = new ArrayList<>();
         private final Map<String, Set<String>> listEntries = new LinkedHashMap<>();
-        private final Set<String> read = new LinkedHashSet<>();
-        private final Set<String> duplicates = new LinkedHashSet<>();
+        // the URLs of the service files that name a class, by path
+        private final Map<String, String> read = new LinkedHashMap<>();
 
-        void read(String path, InputStream in) throws IOException {
+        void read(String path, String url, InputStream in) throws IOException {
             if (LIST_FILES.contains(path)) {
                 Set<String> entries = listEntries.computeIfAbsent(path, p -> new LinkedHashSet<>());
                 for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
@@ -246,21 +246,20 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                     }
                 }
                 lists.put(path, List.copyOf(entries));
-            } else if (read.add(path)) {
+            } else if (read.putIfAbsent(path, url) == null) {
                 readProperties(path, in);
-            } else {
-                duplicates.add(path);
             }
         }
 
         /**
-         * Reads again the service files found more than once, from the file that {@link ClassLoader#getResource(String)}
-         * finds, as Camel does.
+         * Reads again the service files that are not those that {@link ClassLoader#getResource(String)} finds, as Camel
+         * does.
          */
-        void resolveDuplicates(ClassLoader classLoader) throws IOException {
-            for (String path : duplicates) {
+        void readAsLookedUp(ClassLoader classLoader) throws IOException {
+            for (Map.Entry<String, String> file : read.entrySet()) {
+                String path = file.getKey();
                 URL resource = classLoader.getResource(ROOT + path);
-                if (resource == null) {
+                if (resource == null || resource.toString().equals(file.getValue())) {
                     continue;
                 }
                 classes.remove(path);

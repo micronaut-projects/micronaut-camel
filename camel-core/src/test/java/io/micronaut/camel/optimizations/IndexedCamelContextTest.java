@@ -18,15 +18,22 @@ package io.micronaut.camel.optimizations;
 import org.apache.camel.TypeConverterLoaderException;
 import org.apache.camel.component.seda.SedaComponent;
 import org.apache.camel.impl.engine.DefaultClassResolver;
+import org.apache.camel.spi.PackageScanClassResolver;
 import org.apache.camel.spi.TypeConverterLoader;
 import org.apache.camel.spi.TypeConverterRegistry;
 import org.apache.camel.support.PluginHelper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -85,6 +92,34 @@ class IndexedCamelContextTest {
             assertTrue(all.contains("org.apache.camel.converter.CamelBaseBulkConverterLoader"), all.toString());
             assertTrue(all.containsAll(List.of("com.example.First", "com.example.Second")), all.toString());
             assertEquals(all.size(), new HashSet<>(all).size(), "no duplicates");
+        }
+    }
+
+    @Test
+    void aListThatIsNotIndexedIsEmptyUnlessAskedToMergeTheClasspath(@TempDir Path added) throws Exception {
+        // as a jar added to the classpath after the index was built
+        Path list = added.resolve(CamelServiceIndex.ROOT + "FallbackTypeConverter");
+        Files.createDirectories(list.getParent());
+        Files.writeString(list, "com.example.Added\n");
+        String loaders = CamelServiceIndex.ROOT + "TypeConverterLoader";
+        CamelServiceIndex index = new CamelServiceIndex(Map.of(), Map.of());
+        try (IndexedCamelContext camelContext = new IndexedCamelContext(index);
+             URLClassLoader classLoader = new URLClassLoader(new URL[] {added.toUri().toURL()}, getClass().getClassLoader())) {
+            PackageScanClassResolver resolver = PluginHelper.getPackageScanClassResolver(camelContext);
+            resolver.addClassLoader(classLoader);
+            IndexedTypeConverter indexOnly = new IndexedTypeConverter(() -> index, false, camelContext, resolver, null, false, false);
+            IndexedTypeConverter merged = new IndexedTypeConverter(() -> index, true, camelContext, resolver, null, false, false);
+            IndexedTypeConverter noIndex = new IndexedTypeConverter(() -> null, false, camelContext, resolver, null, false, false);
+
+            List<String> found = new ArrayList<>();
+            indexOnly.findTypeConverterLoaderClasses(found, loaders);
+            assertEquals(List.of(), found, "no classpath scan");
+            assertEquals(Set.of(), Set.copyOf(indexOnly.findFallbackTypeConverterClasses()), "no classpath scan");
+
+            assertTrue(merged.findFallbackTypeConverterClasses().contains("com.example.Added"));
+            assertTrue(noIndex.findFallbackTypeConverterClasses().contains("com.example.Added"));
+            noIndex.findTypeConverterLoaderClasses(found, loaders);
+            assertTrue(found.contains("org.apache.camel.converter.CamelBaseBulkConverterLoader"), found.toString());
         }
     }
 
