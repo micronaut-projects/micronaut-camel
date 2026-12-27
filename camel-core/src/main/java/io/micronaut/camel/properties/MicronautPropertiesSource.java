@@ -20,6 +20,7 @@ import io.micronaut.context.env.Environment;
 import io.micronaut.context.env.EnvironmentPropertySource;
 import io.micronaut.context.env.KubernetesEnvironmentPropertySource;
 import io.micronaut.context.env.PropertyEntry;
+import io.micronaut.context.env.PropertyPlaceholderResolver;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
@@ -277,9 +278,9 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * changes, and the others are resolved each time.
      */
     private String resolve(String name, String text) {
-        // concurrent loads get the same value
+        // concurrent loads get the same value, and each load draws the values that were not needed until then
         RandomValue random = randomValues.compute(name, (key, known) ->
-            known != null && known.text().equals(text) ? known : new RandomValue(text, drawRandomValues(text)));
+            new RandomValue(text, drawRandomValues(known != null && known.text().equals(text) ? known.value() : text)));
         return environment.getPlaceholderResolver().resolveRequiredPlaceholders(random.value());
     }
 
@@ -309,18 +310,22 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      *
      * @param placeholder What is between the braces
      * @return The value, the placeholder with the value as its default one if other expressions come first, or the same
-     * placeholder if it has no random expression
+     * placeholder if it has no random expression or if one before it has a value, so that the random one is not needed
      */
     private String drawRandomValue(String placeholder) {
+        PropertyPlaceholderResolver resolver = environment.getPlaceholderResolver();
         int quoted = placeholder.indexOf(":`");
         List<String> parts = quoted < 0 ? List.of(placeholder.trim().split(":", -1)) : List.of(placeholder.substring(0, quoted).trim(), "");
         int expressions = Math.max(1, parts.size() - 1);
         for (int i = 0; i < expressions; i++) {
             String expression = parts.get(i);
             if (expression.regionMatches(true, 0, RANDOM_PREFIX, 0, RANDOM_PREFIX.length())) {
-                String value = environment.getPlaceholderResolver().resolveRequiredPlaceholders("${" + expression + '}');
+                String value = resolver.resolveRequiredPlaceholders("${" + expression + '}');
                 // the expressions before the random one are resolved each time
                 return i == 0 ? value : "${" + String.join(":", parts.subList(0, i)) + ':' + value + '}';
+            }
+            if (resolver.resolvePlaceholders("${" + expression + '}').isPresent()) {
+                break;
             }
         }
         return "${" + placeholder + '}';
@@ -875,7 +880,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * A value with random placeholders.
      *
      * @param text The text with the placeholders
-     * @param value The text with the values of the random placeholders
+     * @param value The text with the values of the random placeholders that were needed so far
      */
     private record RandomValue(String text, String value) {
     }

@@ -271,6 +271,28 @@ class MapOptionsTest {
     }
 
     @Test
+    void aRandomExpressionIsOnlyEvaluatedWhenThoseBeforeItHaveNoValue() {
+        // Micronaut has the value of the last form, so the one of Camel is resolved from its text
+        Map<String, Object> properties = ordered("camel.rest.api-properties.port", "${app.port:random.unsupported:8080}", "camel.rest.apiProperties.port", "camel");
+        properties.putAll(ordered("camel.rest.api-properties.id", "${app.id:random.uuid:none}", "camel.rest.apiProperties.id", "camel"));
+        PropertySource identified = PropertySource.of("identified", Map.of("app.id", "7"), 0);
+        try (ApplicationContext context = ApplicationContext.builder().propertySources(
+            PropertySource.of("app", properties, 0), PropertySource.of("port", Map.of("app.port", "9090"), 0), identified).start()) {
+            MicronautPropertiesSource source = new MicronautPropertiesSource(context.getEnvironment());
+            // an evaluation of the unsupported expression would fail
+            assertEquals("9090", restOptions(source).getProperty("camel.rest.api-properties[port]"));
+            assertEquals("7", restOptions(source).getProperty("camel.rest.api-properties[id]"));
+
+            context.getEnvironment().removePropertySource(identified);
+            context.getEnvironment().refresh();
+
+            String id = restOptions(source).getProperty("camel.rest.api-properties[id]");
+            assertEquals(36, id.length(), id);
+            assertEquals(id, restOptions(source).getProperty("camel.rest.api-properties[id]"));
+        }
+    }
+
+    @Test
     void concurrentLoadsGetTheSameRandomValue() throws Exception {
         int threads = 8;
         // Micronaut has the value of the last form, so the one of Camel is resolved from its text
