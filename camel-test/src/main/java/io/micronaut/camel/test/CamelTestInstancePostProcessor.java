@@ -27,6 +27,8 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.Consumer;
 import org.apache.camel.ConsumerTemplate;
 import org.apache.camel.FluentProducerTemplate;
+import org.apache.camel.Predicate;
+import org.apache.camel.Processor;
 import org.apache.camel.Producer;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.impl.engine.SubscribeMethodProcessor;
@@ -34,12 +36,15 @@ import org.apache.camel.spi.CamelBeanPostProcessor;
 import org.apache.camel.support.PluginHelper;
 import org.apache.camel.support.service.ServiceHelper;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Applies Camel's bean post-processor to a test instance marked with {@link CamelPostProcess}, as
@@ -50,7 +55,10 @@ import java.util.Set;
  * stopped and removed after its last running test, so that the consumers of the next instance, as Spock creates one
  * per feature, can take over their endpoints. Camel adds the {@code @Consume} methods of an instance to the consumer
  * of an endpoint that another instance created: a service is therefore released once every instance processed
- * while it existed has finished, so that features that run at the same time keep their services.</p>
+ * while it existed has finished, so that features that run at the same time keep their services. Since Camel calls the
+ * first method of an endpoint that matches an exchange, the methods of an instance stop matching once it has finished:
+ * they stay in the consumers that running instances still use, as removing them could break a running dispatch, and
+ * are stopped with those consumers.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -66,6 +74,8 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
     private final Map<Object, Integer> running = new IdentityHashMap<>();
     // the services that Camel created for the processed instances, with the instances that may use them
     private final Map<Object, Set<Object>> services = new IdentityHashMap<>();
+    // the switches that stop the @Consume methods of the running instances from matching
+    private final Map<Object, AtomicBoolean> finished = new IdentityHashMap<>();
 
     /**
      * @param beanContext  The bean context
@@ -89,18 +99,30 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
         }
         CamelContext context = camelContext.get();
         Set<Object> servicesBefore = services(context);
+        Map<SubscribeMethodProcessor, Set<Processor>> handlersBefore = handlers(context);
         String name = testInstance.getClass().getName();
         CamelBeanPostProcessor postProcessor = PluginHelper.getBeanPostProcessor(context);
+        // as for a marked application bean: the instance is initialized if Camel's post-processor gives back none
         Object processed = postProcessor.postProcessBeforeInitialization(testInstance, name);
-        postProcessor.postProcessAfterInitialization(processed, name);
+        postProcessor.postProcessAfterInitialization(processed != null ? processed : testInstance, name);
         running.put(testInstance, 1);
+        AtomicBoolean done = new AtomicBoolean();
+        for (Map.Entry<SubscribeMethodProcessor, Set<Processor>> entry : handlers(context).entrySet()) {
+            Set<Processor> before = handlersBefore.getOrDefault(entry.getKey(), Set.of());
+            for (Processor method : entry.getValue()) {
+                if (!before.contains(method)) {
+                    gate(entry.getKey(), method, done);
+                }
+            }
+        }
+        finished.put(testInstance, done);
         // the instance may have added its methods to the consumers of the running instances
         for (Set<Object> users : services.values()) {
             users.add(testInstance);
         }
         for (Object service : services(context)) {
             if (!servicesBefore.contains(service) && isInjectionService(service)) {
-                Set<Object> users = Collections.newSetFromMap(new IdentityHashMap<>());
+                Set<Object> users = identitySet();
                 users.add(testInstance);
                 services.put(service, users);
             }
@@ -132,13 +154,18 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
     }
 
     /**
-     * Stops and removes the services that Camel created for a test instance that no other running instance may use.
+     * Stops the methods of a test instance from matching, and stops and removes the services that Camel created for
+     * it that no other running instance may use.
      *
      * @param testInstance The test instance
      * @throws Exception if a service fails to stop
      */
     private void release(Object testInstance) throws Exception {
         running.remove(testInstance);
+        AtomicBoolean done = finished.remove(testInstance);
+        if (done != null) {
+            done.set(true);
+        }
         CamelContext context = null;
         for (Iterator<Map.Entry<Object, Set<Object>>> entries = services.entrySet().iterator(); entries.hasNext(); ) {
             Map.Entry<Object, Set<Object>> entry = entries.next();
@@ -161,9 +188,43 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
      * @return The services of the Camel context, by identity
      */
     private static Set<Object> services(CamelContext context) {
-        Set<Object> services = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Object> services = identitySet();
         services.addAll(context.hasServices(Object.class));
         return services;
+    }
+
+    /**
+     * @param context The Camel context
+     * @return The processors of the {@code @Consume} methods of the Camel context, by the processor of their endpoint
+     */
+    private static Map<SubscribeMethodProcessor, Set<Processor>> handlers(CamelContext context) {
+        Map<SubscribeMethodProcessor, Set<Processor>> handlers = new IdentityHashMap<>();
+        for (SubscribeMethodProcessor processor : context.hasServices(SubscribeMethodProcessor.class)) {
+            Set<Processor> methods = identitySet();
+            methods.addAll(processor.next());
+            handlers.put(processor, methods);
+        }
+        return handlers;
+    }
+
+    /**
+     * Makes a {@code @Consume} method of a test instance match no exchange once the instance has finished. The processor
+     * of an endpoint calls the first method that matches, with no way to remove one: replacing the predicate of a method
+     * leaves the order of its methods as it is, which a dispatch may be going through.
+     *
+     * @param processor The processor of the endpoint
+     * @param method    The processor of the method
+     * @param finished  Whether the instance has finished
+     */
+    private static void gate(SubscribeMethodProcessor processor, Processor method, AtomicBoolean finished) {
+        @SuppressWarnings("unchecked")
+        Map<Object, Predicate> methods = (Map<Object, Predicate>) SubscribedMethods.METHODS.get(processor);
+        // checked again after a match, since the instance may finish while the predicate runs
+        methods.computeIfPresent(method, (_, predicate) -> exchange -> !finished.get() && predicate.matches(exchange) && !finished.get());
+    }
+
+    private static <T> Set<T> identitySet() {
+        return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
     /**
@@ -182,5 +243,25 @@ final class CamelTestInstancePostProcessor implements TestExecutionListener {
         return beanContext.findBeanDefinition(testInstance.getClass())
             .filter(definition -> definition.hasStereotype(CamelPostProcess.class))
             .isPresent();
+    }
+
+    /**
+     * The private methods of a {@link SubscribeMethodProcessor}, which gates the methods of the test instances.
+     */
+    private static final class SubscribedMethods {
+
+        static final VarHandle METHODS;
+
+        static {
+            try {
+                METHODS = MethodHandles.privateLookupIn(SubscribeMethodProcessor.class, MethodHandles.lookup())
+                    .findVarHandle(SubscribeMethodProcessor.class, "methods", Map.class);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("The methods of Camel's SubscribeMethodProcessor cannot be read", e);
+            }
+        }
+
+        private SubscribedMethods() {
+        }
     }
 }

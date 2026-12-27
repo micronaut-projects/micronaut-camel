@@ -76,10 +76,11 @@ final class MicronautEventConsumer extends DefaultConsumer implements Suspendabl
             } catch (Exception e) {
                 exchange.setException(e);
             }
-            if (exchange.getException() != null) {
+            Exception failure = exchange.getException();
+            if (failure != null) {
                 // the type, not the event, whose text may hold data that does not belong in the log
                 getExceptionHandler().handleException("Error processing an application event of type " + event.getClass().getName(),
-                    exchange, exchange.getException());
+                    exchange, failure);
             }
         } finally {
             releaseExchange(exchange, false);

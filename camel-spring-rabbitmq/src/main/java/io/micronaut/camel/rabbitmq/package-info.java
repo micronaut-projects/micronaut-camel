@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 /**
- * Creates the Spring AMQP connection factory and admin of the Camel Spring RabbitMQ component from the configuration of Micronaut RabbitMQ.
+ * Creates the Spring AMQP connection factory of the Camel Spring RabbitMQ component from the configuration of Micronaut RabbitMQ.
  *
  * @author Graeme Rocher
  * @since 1.0.0

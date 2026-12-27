@@ -83,6 +83,22 @@ class HazelcastComponentCustomizerTest {
     }
 
     @Test
+    void aNamedComponentInNodeModeDoesNotUseTheMicronautClient() {
+        String type = "#class:" + HazelcastMapComponent.class.getName();
+        try (ApplicationContext context = run("client", Map.of(
+            "camel.beans.audit", type,
+            "camel.beans.audit.hazelcast-mode", "node",
+            "camel.beans.reports", type))) {
+            CamelContext camelContext = context.getBean(CamelContext.class);
+
+            // a member was asked for: the component starts its own
+            assertNull(camelContext.getComponent("audit", HazelcastMapComponent.class).getHazelcastInstance());
+            assertSame(context.getBean(HazelcastInstance.class),
+                camelContext.getComponent("reports", HazelcastMapComponent.class).getHazelcastInstance());
+        }
+    }
+
+    @Test
     void withoutAModeTheComponentsUseTheMicronautClient() {
         try (ApplicationContext context = run("client", Map.of())) {
             CamelContext camelContext = context.getBean(CamelContext.class);

@@ -88,7 +88,7 @@ class CamelHealthDefaultExposureTest {
             () -> client.toBlocking().retrieve("/health/readiness", Map.class));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, e.getStatus());
         Map<String, Object> health = e.getResponse().getBody(Map.class).orElseThrow();
-        return (Map<String, Object>) ((Map<String, Object>) health.get("details")).get(CamelHealthIndicator.NAME);
+        return (Map<String, Object>) ((Map<String, Object>) health.get("details")).get(CamelHealthIndicator.INDICATOR_NAME);
     }
 
     @Singleton

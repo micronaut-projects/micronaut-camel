@@ -18,6 +18,7 @@ package io.micronaut.camel.docs.integrations
 import io.micronaut.camel.objectstorage.ObjectStorageConstants
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
+import org.apache.camel.Exchange
 import org.apache.camel.FluentProducerTemplate
 import spock.lang.Specification
 
@@ -28,15 +29,19 @@ class DocumentRoutesTest extends Specification {
     FluentProducerTemplate producer
 
     void 'documents are stored and read'() {
+        given: 'a new key, as the storage keeps the documents of earlier runs'
+        String key = "invoice-${UUID.randomUUID()}.txt"
+
         when:
-        producer.to('direct:archive-document')
-            .withHeader(ObjectStorageConstants.KEY, 'invoice-1.txt')
+        Exchange upload = producer.to('direct:archive-document')
+            .withHeader(ObjectStorageConstants.KEY, key)
             .withBody('Invoice 1')
             .send()
 
         then:
+        !upload.exception
         producer.to('direct:read-document')
-            .withHeader(ObjectStorageConstants.KEY, 'invoice-1.txt')
+            .withHeader(ObjectStorageConstants.KEY, key)
             .request(String) == 'Invoice 1'
     }
 }

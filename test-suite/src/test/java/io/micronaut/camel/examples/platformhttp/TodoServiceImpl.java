@@ -35,19 +35,19 @@ public class TodoServiceImpl implements TodoService {
 
     @Override
     public Collection<Todo> findNotCompleted() {
-        return todos.values().stream().filter(todo -> !todo.isCompleted()).collect(Collectors.toList());
+        return todos.values().stream().filter(todo -> !isCompleted(todo)).collect(Collectors.toList());
     }
 
     @Override
     public Collection<Todo> findCompleted() {
-        return todos.values().stream().filter(Todo::isCompleted).collect(Collectors.toList());
+        return todos.values().stream().filter(TodoServiceImpl::isCompleted).collect(Collectors.toList());
     }
 
     @Override
     public long deleteCompleted() {
-        long completed = todos.values().stream().filter(Todo::isCompleted).count();
+        long completed = todos.values().stream().filter(TodoServiceImpl::isCompleted).count();
 
-        todos.entrySet().removeIf(entry -> entry.getValue().isCompleted());
+        todos.entrySet().removeIf(entry -> isCompleted(entry.getValue()));
 
         return completed;
     }
@@ -67,14 +67,27 @@ public class TodoServiceImpl implements TodoService {
     public Todo update(Todo todo, long id) {
         Todo persistedTodo = todos.get(id);
         if (persistedTodo != null) {
-            persistedTodo.setCompleted(todo.isCompleted());
-            persistedTodo.setTitle(todo.getTitle());
-            persistedTodo.setOrder(todo.getOrder());
-            persistedTodo.setUrl(todo.getUrl());
+            // a PATCH only changes the fields it has
+            if (todo.getCompleted() != null) {
+                persistedTodo.setCompleted(todo.getCompleted());
+            }
+            if (todo.getTitle() != null) {
+                persistedTodo.setTitle(todo.getTitle());
+            }
+            if (todo.getOrder() != null) {
+                persistedTodo.setOrder(todo.getOrder());
+            }
+            if (todo.getUrl() != null) {
+                persistedTodo.setUrl(todo.getUrl());
+            }
 
             return persistedTodo;
         }
         return null;
+    }
+
+    private static boolean isCompleted(Todo todo) {
+        return Boolean.TRUE.equals(todo.getCompleted());
     }
 
     @Override
