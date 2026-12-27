@@ -182,12 +182,14 @@ class CamelServiceIndexGeneratorTest {
     @Test
     void keepsTheClassPathOrderOfTheTypeConverterLoaders(@TempDir Path dir) throws Exception {
         // the scan reads the second jar, which has directory entries, before the first one
-        String path = CamelServiceIndex.ROOT + "TypeConverterLoader";
-        Path first = jar(dir.resolve("first.jar"), false, Map.of(path, "com.example.FirstLoader\n"));
-        Path second = jar(dir.resolve("second.jar"), true, Map.of(path, "com.example.SecondLoader\n"));
+        String loaders = CamelServiceIndex.ROOT + "TypeConverterLoader";
+        String fallbacks = CamelServiceIndex.ROOT + "FallbackTypeConverter";
+        Path first = jar(dir.resolve("first.jar"), false, Map.of(loaders, "com.example.FirstLoader\n", fallbacks, "com.example.FirstFallback\n"));
+        Path second = jar(dir.resolve("second.jar"), true, Map.of(loaders, "com.example.SecondLoader\n", fallbacks, "com.example.SecondFallback\n"));
         try (URLClassLoader loader = new URLClassLoader(new URL[] {first.toUri().toURL(), second.toUri().toURL()}, null)) {
-            assertEquals(List.of("com.example.FirstLoader", "com.example.SecondLoader"),
-                CamelServiceIndexGenerator.scan(loader).lists.get("TypeConverterLoader"));
+            Map<String, List<String>> lists = CamelServiceIndexGenerator.scan(loader).lists;
+            assertEquals(List.of("com.example.FirstLoader", "com.example.SecondLoader"), lists.get("TypeConverterLoader"));
+            assertEquals(List.of("com.example.FirstFallback", "com.example.SecondFallback"), lists.get("FallbackTypeConverter"));
         }
     }
 
