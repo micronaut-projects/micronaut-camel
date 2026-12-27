@@ -170,7 +170,7 @@ The path of the URI is the exchange, or `default` for the default exchange, whic
 
 |`concurrentConsumers`, `prefetchCount`, `exclusive`
 |`1`, `250`, `false`
-|How many messages of each queue are processed at the same time, how many unacknowledged messages the broker sends to each of these consumers, and whether the queue has no other consumers.
+|How many messages of each queue are processed at the same time, how many unacknowledged messages the broker sends to each of these consumers, at least 1, and whether the queue has no other consumers.
 
 |`disableReplyTo`
 |`false`

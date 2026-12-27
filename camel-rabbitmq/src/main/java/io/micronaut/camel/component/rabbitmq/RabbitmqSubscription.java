@@ -199,7 +199,7 @@ final class RabbitmqSubscription {
 
         private final String tag = "camel-" + UUID.randomUUID();
         private final AtomicBoolean released = new AtomicBoolean();
-        /** The messages, whose number the broker limits by the prefetch count unless it is told not to, and then what ends the subscription. */
+        /** The messages, whose number the prefetch count limits if they are acknowledged, and then what ends the subscription. */
         private final BlockingQueue<Runnable> events = acknowledged ? new LinkedBlockingQueue<>() : new LinkedBlockingQueue<>(MAX_UNACKNOWLEDGED);
         private final ExecutorService executor;
 

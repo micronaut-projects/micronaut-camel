@@ -138,6 +138,10 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
         if (concurrentConsumers < 1) {
             throw new IllegalArgumentException("The concurrentConsumers option must be at least 1");
         }
+        if (acknowledgeMode != AcknowledgeMode.NONE && prefetchCount < 1) {
+            // the broker takes zero for no limit, so the whole queue may end up in memory
+            throw new IllegalArgumentException("The prefetchCount option must be at least 1, unless acknowledgeMode is none");
+        }
         MicronautRabbitmqConsumer consumer = new MicronautRabbitmqConsumer(this, processor);
         configureConsumer(consumer);
         return consumer;

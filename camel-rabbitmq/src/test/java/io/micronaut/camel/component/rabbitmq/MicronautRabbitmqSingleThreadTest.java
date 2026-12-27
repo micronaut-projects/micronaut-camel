@@ -1,3 +1,18 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.micronaut.camel.component.rabbitmq;
 
 import com.rabbitmq.client.Channel;
@@ -39,6 +54,10 @@ class MicronautRabbitmqSingleThreadTest {
                 // a full backlog once the route starts
                 send(context, "priced", products);
                 CamelContext camelContext = context.getBean(CamelContext.class);
+                MockEndpoint mock = camelContext.getEndpoint("mock:priced", MockEndpoint.class);
+                // in order, as the messages of a subscription are still processed one at a time
+                mock.expectedBodiesReceived(products.stream().map(product -> "price of " + product).toList());
+                mock.setResultWaitTime(60_000);
                 camelContext.addRoutes(new RouteBuilder() {
                     @Override
                     public void configure() {
@@ -49,10 +68,6 @@ class MicronautRabbitmqSingleThreadTest {
                     }
                 });
 
-                MockEndpoint mock = camelContext.getEndpoint("mock:priced", MockEndpoint.class);
-                // in order, as the messages of a subscription are still processed one at a time
-                mock.expectedBodiesReceived(products.stream().map(product -> "price of " + product).toList());
-                mock.setResultWaitTime(60_000);
                 mock.assertIsSatisfied();
             }
         }

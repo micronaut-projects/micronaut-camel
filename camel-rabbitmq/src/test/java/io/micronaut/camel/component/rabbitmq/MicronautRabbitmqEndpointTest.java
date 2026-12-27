@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -87,6 +88,8 @@ class MicronautRabbitmqEndpointTest {
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?confirm=false&mandatory=true").createProducer());
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&concurrentConsumers=0").createConsumer(exchange -> { }));
+        assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=0").createConsumer(exchange -> { }));
+        assertDoesNotThrow(() -> endpoint("orders?queues=a&prefetchCount=0&acknowledgeMode=none").createConsumer(exchange -> { }));
         assertThrows(ResolveEndpointFailedException.class, () -> endpoint("orders?unknown=1"));
         assertThrows(ResolveEndpointFailedException.class, () -> endpoint(""));
     }
