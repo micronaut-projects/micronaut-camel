@@ -20,6 +20,7 @@ import io.micronaut.context.env.Environment;
 import io.micronaut.context.env.EnvironmentPropertySource;
 import io.micronaut.context.env.KubernetesEnvironmentPropertySource;
 import io.micronaut.context.env.PropertyEntry;
+import io.micronaut.context.env.PropertyPlaceholderResolver;
 import io.micronaut.context.env.PropertySource;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
@@ -35,10 +36,13 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.IntSummaryStatistics;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -86,7 +90,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * The parse result of a {@code camel.*} name that belongs to no map option.
      */
     private static final MapName NOT_A_MAP_NAME = new MapName("", false, "", false);
-    private static final String RANDOM_PLACEHOLDER = "${random.";
+    private static final String RANDOM_PREFIX = "random.";
     private static final String CAMEL_VARIABLE_PREFIX = "CAMEL_";
     private static final List<String> CAMEL_PLUGGABLE_PREFIXES = List.of("CAMEL_COMPONENT_", "CAMEL_DATAFORMAT_", "CAMEL_LANGUAGE_");
     /**
@@ -99,6 +103,10 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     private final Map<String, List<String>> variableNames = new ConcurrentHashMap<>();
     private final Map<String, MapName> mapNames = new ConcurrentHashMap<>();
     private final Map<String, RandomValue> randomValues = new ConcurrentHashMap<>();
+    // the property sources in the order in which Micronaut applied them at the last load, and the entries that Micronaut
+    // had then for a property of each, by their names. Guarded by this
+    private List<PropertySource> applied = List.of();
+    private final Map<String, PropertyEntry> samples = new HashMap<>();
 
     /**
      * @param environment The environment
@@ -177,7 +185,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
         MapEntries mapEntries = mapEntries(includeVariables, camelNames);
         mapEntries.entries().forEach((camelKey, entry) -> {
             if ((includeVariables || !mayHoldCredentials(camelKey, entry)) && filter.test(camelKey)) {
-                Object value = mapEntryValue(entry, mapEntries.sharedNames());
+                Object value = mapEntryValue(entry, mapEntries.winners());
                 if (value != null && !(value instanceof Map<?, ?>)) {
                     answer.put(LOCATION, camelKey, asString(value));
                 }
@@ -240,19 +248,19 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * It stays the same when it is read again, a random value included, and is that of a property source added
      * while the application runs, which overrides the others whatever its order.
      *
-     * <p>Micronaut has one value for the names that only differ by their kebab case or camel case form. When one
-     * property source has several of them, or when they are different keys of the map, the value is the one that
-     * the name has as written.</p>
+     * <p>Micronaut has one value for the names that only differ by their kebab case or camel case form: that of the
+     * one it applied last. When it is not the one of the entry, as one property source has several of them, or as they
+     * are different keys of the map, the value is the one that the name has as written.</p>
      *
      * @param entry The entry
-     * @param sharedNames The names Micronaut gives to several properties
+     * @param winners The name of the property whose value Micronaut has, by the names it gives to the properties
      * @return The value, or {@code null}
      */
-    private @Nullable Object mapEntryValue(MapEntry entry, Set<String> sharedNames) {
+    private @Nullable Object mapEntryValue(MapEntry entry, Map<String, String> winners) {
         if (entry.value() == null) {
             return environment.getProperty(entry.name(), Object.class).orElse(null);
         }
-        if (!sharedNames.contains(entry.environmentName())) {
+        if (entry.name().equals(winners.get(entry.environmentName()))) {
             Object value = environment.getProperty(entry.environmentName(), Object.class).orElse(null);
             if (value != null) {
                 return value;
@@ -266,19 +274,59 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
     }
 
     /**
-     * Resolves the placeholders of a value, once if it has random ones: as in Micronaut, they keep their value until
-     * the text changes.
+     * Resolves the placeholders of a value, the random ones once: as in Micronaut, they keep their value until the text
+     * changes, and the others are resolved each time.
      */
     private String resolve(String name, String text) {
-        if (!text.contains(RANDOM_PLACEHOLDER)) {
-            return environment.getPlaceholderResolver().resolveRequiredPlaceholders(text);
+        // concurrent loads get the same value, and each load draws the values that were not needed until then
+        RandomValue random = randomValues.compute(name, (key, known) ->
+            new RandomValue(text, drawRandomValues(known != null && known.text().equals(text) ? known.value() : text)));
+        return environment.getPlaceholderResolver().resolveRequiredPlaceholders(random.value());
+    }
+
+    /**
+     * @param text A text with placeholders
+     * @return The text with the values of the random expressions in place of them
+     */
+    private String drawRandomValues(String text) {
+        StringBuilder answer = new StringBuilder();
+        int from = 0;
+        int start = text.indexOf("${");
+        int end = text.indexOf('}', start);
+        while (start >= 0 && end >= 0) {
+            answer.append(text, from, start).append(drawRandomValue(text.substring(start + 2, end)));
+            from = end + 1;
+            start = text.indexOf("${", from);
+            end = text.indexOf('}', start);
         }
-        RandomValue random = randomValues.get(name);
-        if (random == null || !random.text().equals(text)) {
-            random = new RandomValue(text, environment.getPlaceholderResolver().resolveRequiredPlaceholders(text));
-            randomValues.put(name, random);
+        return answer.append(text, from, text.length()).toString();
+    }
+
+    /**
+     * Draws the value of a placeholder that has a random expression, such as {@code ${random.uuid}} or
+     * {@code ${app.id:random.uuid:none}}. As in Micronaut, the last part is a default value when there are several, so
+     * that of {@code ${app.id:random.uuid}} is the text {@code random.uuid}, and there is one expression before a
+     * default value in backticks.
+     *
+     * @param placeholder What is between the braces
+     * @return The value, the placeholder with the value as its default one if other expressions come first, or the same
+     * placeholder if it has no random expression or if one before it has a value, so that the random one is not needed
+     */
+    private String drawRandomValue(String placeholder) {
+        PropertyPlaceholderResolver resolver = environment.getPlaceholderResolver();
+        int quoted = placeholder.indexOf(":`");
+        List<String> parts = quoted < 0 ? List.of(placeholder.trim().split(":", -1)) : List.of(placeholder.substring(0, quoted).trim(), "");
+        List<String> expressions = parts.subList(0, Math.max(1, parts.size() - 1));
+        String random = expressions.stream()
+            .filter(expression -> expression.regionMatches(true, 0, RANDOM_PREFIX, 0, RANDOM_PREFIX.length()))
+            .findFirst().orElse(null);
+        // the expressions before the random one are resolved each time
+        List<String> before = random == null ? List.of() : expressions.subList(0, expressions.indexOf(random));
+        if (random == null || before.stream().anyMatch(expression -> resolver.resolvePlaceholders("${" + expression + '}').isPresent())) {
+            return "${" + placeholder + '}';
         }
-        return random.value();
+        String value = resolver.resolveRequiredPlaceholders("${" + random + '}');
+        return before.isEmpty() ? value : "${" + String.join(":", before) + ':' + value + '}';
     }
 
     /**
@@ -296,22 +344,12 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * @return The entries
      */
     private MapEntries mapEntries(boolean includeVariables, Set<String> camelNames) {
-        List<PropertySource> propertySources = new ArrayList<>(environment.getPropertySources());
-        // Micronaut applies the property sources by order: the last one wins
-        propertySources.sort(Comparator.comparingInt(PropertySource::getOrder));
-        MapEntries entries = new MapEntries(new LinkedHashMap<>(), new HashSet<>());
-        Map<String, String> keys = new HashMap<>();
-        for (PropertySource propertySource : propertySources) {
+        MapEntries entries = new MapEntries(new LinkedHashMap<>(), new HashMap<>());
+        for (PropertySource propertySource : appliedSources()) {
             Map<String, MapEntry> sourceEntries = new HashMap<>();
             if (propertySource.getConvention() != PropertySource.PropertyConvention.ENVIRONMENT_VARIABLE) {
-                Set<String> sourceNames = new HashSet<>();
                 for (String name : propertySource) {
-                    addMapEntries(sourceEntries, camelNames, name, null, propertySource.get(name), (camelKey, environmentName) -> {
-                        String otherKey = keys.putIfAbsent(environmentName, camelKey);
-                        if (!sourceNames.add(environmentName) || otherKey != null && !otherKey.equals(camelKey)) {
-                            entries.sharedNames().add(environmentName);
-                        }
-                    });
+                    addMapEntries(sourceEntries, camelNames, name, null, propertySource.get(name), entries.winners()::put);
                 }
             } else if (includeVariables) {
                 addVariableMapEntries(sourceEntries, camelNames, propertySource);
@@ -319,6 +357,45 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             sourceEntries.forEach((camelKey, entry) -> entries.entries().merge(camelKey, entry, MapEntry::overriddenBy));
         }
         return entries;
+    }
+
+    /**
+     * The property sources in the order in which Micronaut has applied them: by their order when the environment starts
+     * or is refreshed, and then those added while the application runs, whatever their order, as they were added. A
+     * property source added between a refresh and the next load counts as one of the refresh. One that replaces another
+     * of the same name counts as added, but before those with new names that were added since the last load too: it
+     * takes the place of the other in Micronaut, which does not tell when.
+     *
+     * @return The property sources, the one that wins last
+     */
+    private synchronized List<PropertySource> appliedSources() {
+        Collection<PropertySource> registered = environment.getPropertySources();
+        List<PropertySource> sources = new ArrayList<>(registered);
+        if (samples.entrySet().stream().anyMatch(sample -> propertyEntry(sample.getKey()) == sample.getValue())) {
+            // not refreshed since the last load: Micronaut creates the entries of all the properties again when it is
+            Set<PropertySource> added = Collections.newSetFromMap(new IdentityHashMap<>());
+            added.addAll(registered);
+            sources = new ArrayList<>(applied);
+            // what stays is what is still registered, followed by what was not there yet
+            sources.removeIf(source -> !added.remove(source));
+            registered.stream().filter(added::contains).forEach(sources::add);
+        } else {
+            sources.sort(Comparator.comparingInt(PropertySource::getOrder));
+        }
+        applied = List.copyOf(sources);
+        samples.clear();
+        for (PropertySource source : sources) {
+            Iterator<String> names = source.iterator();
+            PropertyEntry entry = names.hasNext() ? propertyEntry(names.next()) : null;
+            if (entry != null) {
+                samples.put(entry.property(), entry);
+            }
+        }
+        return sources;
+    }
+
+    private @Nullable PropertyEntry propertyEntry(String name) {
+        return environment.getPropertyEntry(name).orElse(null);
     }
 
     private void addVariableMapEntries(Map<String, MapEntry> entries, Set<String> camelNames, PropertySource propertySource) {
@@ -341,7 +418,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * @param name The name of the property
      * @param environmentName The name Micronaut gives to a property of a nested map, or {@code null}
      * @param value The value
-     * @param added Called with the name in Camel's syntax and the name in Micronaut of each entry added
+     * @param added Called with the name in Micronaut and the name as written of each entry added
      */
     private void addMapEntries(Map<String, MapEntry> entries, Set<String> camelNames, String name, @Nullable String environmentName,
                                @Nullable Object value, BiConsumer<String, String> added) {
@@ -354,23 +431,23 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
             // a nested map holds properties of its own, whose names Micronaut keeps as written
             map.forEach((key, nested) -> addMapEntries(entries, camelNames, name + '.' + key, known + '.' + key, nested, added));
         } else {
-            String camelKey = addMapEntry(entries, camelNames, name, known, value);
-            if (camelKey != null) {
-                added.accept(camelKey, known);
+            if (addMapEntry(entries, camelNames, name, known, value)) {
+                added.accept(known, name);
             }
         }
     }
 
-    private @Nullable String addMapEntry(Map<String, MapEntry> entries, Set<String> camelNames, String name, String environmentName,
-                                         @Nullable Object value) {
+    private boolean addMapEntry(Map<String, MapEntry> entries, Set<String> camelNames, String name, String environmentName,
+                                @Nullable Object value) {
         MapName mapName = mapName(name, camelNames);
         String camelKey = mapName != null ? mapName.camelKey() : null;
-        if (mapName != null && camelKey != null) {
-            MapEntry entry = new MapEntry(name, environmentName, value, mapName.rank(), mayHoldCredentials(value));
-            entries.merge(camelKey, entry, (current, other) ->
-                other.winsOver(current) ? current.overriddenBy(other) : other.overriddenBy(current));
+        if (mapName == null || camelKey == null) {
+            return false;
         }
-        return camelKey;
+        MapEntry entry = new MapEntry(name, environmentName, value, mapName.rank(), mayHoldCredentials(value));
+        entries.merge(camelKey, entry, (current, other) ->
+            other.winsOver(current) ? current.overriddenBy(other) : other.overriddenBy(current));
+        return true;
     }
 
     /**
@@ -399,25 +476,35 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * @return The map option of the name, or {@link #NOT_A_MAP_NAME}
      */
     static MapName parseMapName(String name) {
-        int segments = 0;
-        for (int i = 0; i <= name.length(); i++) {
-            char c = i < name.length() ? name.charAt(i) : '.';
-            if (c == '.' || c == '[') {
-                segments++;
-                if (segments >= MIN_OPTION_SEGMENTS) {
-                    String prefix = name.substring(0, i);
-                    String option = NameUtils.hyphenate(prefix, true);
-                    Boolean groups = MAP_OPTIONS.get(option);
-                    if (groups != null) {
-                        return new MapName(option, groups, name.substring(i), option.equals(prefix));
-                    }
-                }
-                if (c == '[' || segments == MAX_OPTION_SEGMENTS) {
-                    break;
+        int end = segmentEnd(name, 0);
+        for (int segments = 1; segments <= MAX_OPTION_SEGMENTS; segments++) {
+            if (segments >= MIN_OPTION_SEGMENTS) {
+                String prefix = name.substring(0, end);
+                String option = NameUtils.hyphenate(prefix, true);
+                Boolean groups = MAP_OPTIONS.get(option);
+                if (groups != null) {
+                    return new MapName(option, groups, name.substring(end), option.equals(prefix));
                 }
             }
+            if (end == name.length() || name.charAt(end) == '[') {
+                break;
+            }
+            end = segmentEnd(name, end + 1);
         }
         return NOT_A_MAP_NAME;
+    }
+
+    /**
+     * @param name The property name
+     * @param start The start of a segment
+     * @return The end of the segment: a dot, a bracket or the end of the name
+     */
+    private static int segmentEnd(String name, int start) {
+        int end = start;
+        while (end < name.length() && name.charAt(end) != '.' && name.charAt(end) != '[') {
+            end++;
+        }
+        return end;
     }
 
     @Override
@@ -723,9 +810,10 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
                 // the option itself, which is not a map
                 return null;
             }
-            if (key.isEmpty()) {
-                return null;
-            }
+            return key.isEmpty() ? null : camelKey(key, after);
+        }
+
+        private @Nullable String camelKey(String key, String after) {
             if (after.isEmpty()) {
                 return option + '[' + key + ']';
             }
@@ -764,7 +852,7 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
          * @return Whether this property wins over another one of the same property source, whatever their order
          */
         boolean winsOver(MapEntry other) {
-            return rank != other.rank ? rank > other.rank : name.compareTo(other.name) < 0;
+            return rank == other.rank ? name.compareTo(other.name) < 0 : rank > other.rank;
         }
 
         /**
@@ -779,17 +867,18 @@ public final class MicronautPropertiesSource implements LoadablePropertiesSource
      * The entries of the map options.
      *
      * @param entries The entries, by their names in Camel's {@code option[key]} syntax
-     * @param sharedNames The names Micronaut gives to several properties: those of one property source that only differ
-     *                    by their kebab case or camel case form, or those of different entries
+     * @param winners The name of the property that Micronaut applied last, by the name it gives to it and to the
+     *                properties whose name only differs by its kebab case or camel case form, those of other entries
+     *                included
      */
-    private record MapEntries(Map<String, MapEntry> entries, Set<String> sharedNames) {
+    private record MapEntries(Map<String, MapEntry> entries, Map<String, String> winners) {
     }
 
     /**
      * A value with random placeholders.
      *
      * @param text The text with the placeholders
-     * @param value The resolved value
+     * @param value The text with the values of the random placeholders that were needed so far
      */
     private record RandomValue(String text, String value) {
     }
