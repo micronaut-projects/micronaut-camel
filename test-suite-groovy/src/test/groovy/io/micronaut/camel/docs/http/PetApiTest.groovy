@@ -17,6 +17,8 @@ package io.micronaut.camel.docs.http
 
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
+import io.micronaut.json.JsonMapper
+import io.micronaut.json.tree.JsonNode
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
 import spock.lang.Specification
@@ -28,12 +30,16 @@ class PetApiTest extends Specification {
     @Client('/')
     HttpClient client
 
+    @Inject
+    JsonMapper jsonMapper
+
     void 'serves the OpenAPI document below the context path'() {
         when:
-        String document = client.toBlocking().retrieve('/api/api-doc').replace(' ', '')
+        String document = client.toBlocking().retrieve('/api/api-doc')
+        JsonNode openApi = jsonMapper.readValue(document, JsonNode)
 
         then:
-        document.contains('"title":"PetAPI"')
-        document.contains('/pets')
+        openApi.get('info').get('title').stringValue == 'Pet API'
+        openApi.get('paths').get('/pets') != null
     }
 }
