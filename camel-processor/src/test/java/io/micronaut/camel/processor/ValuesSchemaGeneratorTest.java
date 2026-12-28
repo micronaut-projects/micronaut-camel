@@ -122,6 +122,29 @@ class ValuesSchemaGeneratorTest {
     }
 
     @Test
+    void escapesTheValues() throws Exception {
+        List<String> values = List.of("a\"b", "c\\d", "\n\r\t", "\u0001");
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
+            Map.of("separators", option("separators", "array", values)), ValuesSchemaGeneratorTest::isEnum);
+
+        Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) Jsoner.deserialize(schema)).get("properties");
+        Map<?, ?> list = (Map<?, ?>) ((List<?>) ((Map<?, ?>) properties.get("separators")).get("anyOf")).get(1);
+        assertEquals(values, ((Map<?, ?>) list.get("items")).get("enum"), schema);
+    }
+
+    @Test
+    void acceptsAListOfTheValuesOfAListOption() {
+        ComponentModel.ComponentOptionModel list = option("modes", "array", List.of("a", "b"));
+        ComponentModel.ComponentOptionModel map = option("others", "object", List.of("a", "b"));
+        map.setJavaType("java.util.Map<java.lang.String, java.lang.String>");
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test", Map.of("modes", list, "others", map),
+            ValuesSchemaGeneratorTest::isEnum);
+
+        assertTrue(schema.contains("\"modes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"a\",\"b\"]}}]"), schema);
+        assertFalse(schema.contains("\"others\""), schema);
+    }
+
+    @Test
     void keepsTheTypeOfNumericValues() {
         ComponentModel.ComponentOptionModel level = option("level", "integer", List.of("1", "2"));
         // values that convert to the type of the property are declared with @AllowedValues, not in the schema

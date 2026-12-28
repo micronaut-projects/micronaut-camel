@@ -22,15 +22,16 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.core.util.SupplierUtil;
 import io.micronaut.jsonschema.JsonSchema;
 import io.micronaut.jsonschema.naming.JsonSchemaNaming;
 import jakarta.inject.Singleton;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -53,12 +54,10 @@ final class JsonSchemaTypes {
     static final String ENABLED = "micronaut.camel.json-schema.enabled";
     private static final String SUFFIX = JsonSchemaNaming.SUFFIX;
     private static final String SLASH = "/";
-    // a segment of letters, digits, _, -, $ and dots, other than . and ..
-    private static final String SEGMENT = "(?!\\.\\.?(?:/|$))[A-Za-z0-9_$.-]+";
-    private static final Pattern VALID_NAME = Pattern.compile(SEGMENT + "(?:/" + SEGMENT + ")*");
+    private static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9_$.-]+");
 
     private final String outputLocation;
-    private volatile @Nullable List<JsonSchemaType> types;
+    private final Supplier<List<JsonSchemaType>> types = SupplierUtil.memoized(this::findTypes);
 
     /**
      * @param outputLocation The folder of the schemas under {@code META-INF}, as configured for the annotation
@@ -72,21 +71,20 @@ final class JsonSchemaTypes {
      * @return The {@code @JsonSchema} types, with the resources of their schemas
      */
     List<JsonSchemaType> types() {
-        List<JsonSchemaType> result = types;
-        if (result == null) {
-            result = new ArrayList<>();
-            for (BeanIntrospection<Object> introspection : BeanIntrospector.SHARED.findIntrospections(JsonSchema.class)) {
-                AnnotationValue<JsonSchema> annotation = introspection.getAnnotation(JsonSchema.class);
-                if (annotation != null) {
-                    Class<?> type = introspection.getBeanType();
-                    result.add(new JsonSchemaType(type, "META-INF/" + outputLocation + SLASH + fileName(type, annotation)));
-                }
+        return types.get();
+    }
+
+    private List<JsonSchemaType> findTypes() {
+        List<JsonSchemaType> result = new ArrayList<>();
+        for (BeanIntrospection<Object> introspection : BeanIntrospector.SHARED.findIntrospections(JsonSchema.class)) {
+            AnnotationValue<JsonSchema> annotation = introspection.getAnnotation(JsonSchema.class);
+            if (annotation != null) {
+                Class<?> type = introspection.getBeanType();
+                result.add(new JsonSchemaType(type, "META-INF/" + outputLocation + SLASH + fileName(type, annotation)));
             }
-            result.sort(Comparator.comparing(t -> t.type().getName()));
-            result = List.copyOf(result);
-            types = result;
         }
-        return result;
+        result.sort(Comparator.comparing(type -> type.type().getName()));
+        return List.copyOf(result);
     }
 
     /**
@@ -137,7 +135,14 @@ final class JsonSchemaTypes {
      * {@code -}, {@code $} and dots, without {@code .} or {@code ..} segments
      */
     static boolean isValidName(String name) {
-        return VALID_NAME.matcher(name).matches();
+        // segment by segment: a name can come from a message, and a pattern of repeated groups overflows the
+        // stack on one with many segments
+        for (String segment : name.split(SLASH, -1)) {
+            if (!SEGMENT.matcher(segment).matches() || ".".equals(segment) || "..".equals(segment)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

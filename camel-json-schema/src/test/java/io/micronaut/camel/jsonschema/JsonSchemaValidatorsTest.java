@@ -28,6 +28,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
+import org.apache.camel.ValidationException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.converter.stream.InputStreamCache;
@@ -134,6 +135,16 @@ class JsonSchemaValidatorsTest {
             assertFalse(schema.contains("\"$ref\":\"classpath:"), schema);
         }
         assertFalse(PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:Unknown").exists());
+    }
+
+    @Test
+    void rejectsAMissingBody() {
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+
+        ValidationException e = assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
+
+        assertTrue(e.getMessage().contains("No body to validate"), e.getMessage());
     }
 
     @Test

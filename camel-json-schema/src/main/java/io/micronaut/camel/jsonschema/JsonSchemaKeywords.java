@@ -58,18 +58,26 @@ final class JsonSchemaKeywords {
             if (SCHEMA.contains(keyword) && isSchema(value)) {
                 schema.set(keyword, replacement.apply(keyword, value));
             } else if (SCHEMA_ARRAY.contains(keyword) && value instanceof ArrayNode elements) {
-                for (int i = 0; i < elements.size(); i++) {
-                    if (isSchema(elements.get(i))) {
-                        elements.set(i, replacement.apply(keyword, elements.get(i)));
-                    }
-                }
+                replaceElements(elements, keyword, replacement);
             } else if (SCHEMA_MAP.contains(keyword) && value instanceof ObjectNode schemas) {
-                for (Map.Entry<String, JsonNode> named : List.copyOf(schemas.properties())) {
-                    // the dependencies of a property can be a list of names
-                    if (isSchema(named.getValue())) {
-                        schemas.set(named.getKey(), replacement.apply(keyword, named.getValue()));
-                    }
-                }
+                replaceValues(schemas, keyword, replacement);
+            }
+        }
+    }
+
+    private static void replaceElements(ArrayNode schemas, String keyword, BiFunction<String, JsonNode, JsonNode> replacement) {
+        for (int i = 0; i < schemas.size(); i++) {
+            if (isSchema(schemas.get(i))) {
+                schemas.set(i, replacement.apply(keyword, schemas.get(i)));
+            }
+        }
+    }
+
+    private static void replaceValues(ObjectNode schemas, String keyword, BiFunction<String, JsonNode, JsonNode> replacement) {
+        for (Map.Entry<String, JsonNode> named : List.copyOf(schemas.properties())) {
+            // the dependencies of a property can be a list of names
+            if (isSchema(named.getValue())) {
+                schemas.set(named.getKey(), replacement.apply(keyword, named.getValue()));
             }
         }
     }

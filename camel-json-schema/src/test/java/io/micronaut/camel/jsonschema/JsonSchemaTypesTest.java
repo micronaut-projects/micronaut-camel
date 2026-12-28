@@ -19,7 +19,11 @@ import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.jsonschema.JsonSchema;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonSchemaTypesTest {
 
@@ -35,5 +39,23 @@ class JsonSchemaTypesTest {
         assertEquals("order.schema.json", types.fileName(JsonSchemaTypesTest.class,
             AnnotationValue.builder(JsonSchema.class).member("uri", "https://example.com/schemas/order.schema.json").build()));
         assertEquals("META-INF/schemas/unknown.schema.json", types.resource("unknown"));
+    }
+
+    @Test
+    void acceptsRelativePathsOnly() {
+        for (String name : List.of("order", "io.micronaut.Order$Item", "orders/v1/order.schema.json", "..order", "a/...", "-_")) {
+            assertTrue(JsonSchemaTypes.isValidName(name), name);
+        }
+        for (String name : List.of("", "/", "/etc/passwd", "a/", "a//b", ".", "..", "../application.yml", "a/../b", "a/.", "a\n", "a\\b", "https://example.com/a")) {
+            assertFalse(JsonSchemaTypes.isValidName(name), name);
+        }
+    }
+
+    @Test
+    void checksNamesOfAnyLength() {
+        String name = "a/".repeat(200_000);
+
+        assertTrue(JsonSchemaTypes.isValidName(name + "a"));
+        assertFalse(JsonSchemaTypes.isValidName(name + ".."));
     }
 }

@@ -60,6 +60,7 @@ final class ValuesSchemaGenerator {
      * The suffix of the generated schemas, after the name of the configuration class.
      */
     static final String SUFFIX = ".values.json";
+    private static final String STRING = "string";
 
     // the characters to escape in a regular expression: escaping others is an error with the Unicode flag of ECMA-262
     private static final String SYNTAX_CHARACTERS = "^$\\.*+?()[]{}|/";
@@ -105,40 +106,11 @@ final class ValuesSchemaGenerator {
         String prefix = Names.kebabPrefix(classPrefix);
         Map<String, String> properties = new LinkedHashMap<>();
         options.forEach((name, option) -> {
-            OptionValues optionValues = optionValues(option, enumType);
-            if (optionValues == null || allowedValues(option, enumType) != null) {
-                return;
+            OptionValues values = optionValues(option, enumType);
+            if (values != null && allowedValues(option, enumType) == null) {
+                String property = NameUtils.hyphenate(name);
+                properties.put(property, property(prefix + "." + property, values));
             }
-            List<String> values = optionValues.values();
-            String property = NameUtils.hyphenate(name);
-            boolean list = optionValues.list();
-            String valueType = optionValues.valueType();
-            boolean ignoreCase = optionValues.ignoreCase();
-            StringBuilder schema = new StringBuilder("{");
-            StringBuilder valuesSchema = new StringBuilder();
-            if (ignoreCase) {
-                // Camel converts the text to the enum constant ignoring case
-                valuesSchema.append("\"type\":").append(string(valueType))
-                    .append(",\"pattern\":").append(string(ignoreCasePattern(values)))
-                    .append(",\"examples\":").append(array(values, valueType));
-            } else {
-                List<String> literals = values.stream().map(value -> value(value, valueType)).toList();
-                // a value that is not a number, such as unlimited for an integer option, is a string
-                boolean mixed = !"string".equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
-                valuesSchema.append("\"type\":").append(mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
-                    .append(",\"enum\":[").append(String.join(",", literals)).append(']');
-            }
-            if (list) {
-                // a comma separated list of values, or a list
-                schema.append("\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{").append(valuesSchema).append("}}]");
-            } else {
-                schema.append(valuesSchema);
-            }
-            if (ignoreCase) {
-                schema.append(",\"description\":").append(string("One of " + String.join(", ", values) + ", ignoring case."));
-            }
-            schema.append(",\"x-micronaut-path\":").append(string(prefix + "." + property)).append('}');
-            properties.put(property, schema.toString());
         });
         if (properties.isEmpty()) {
             return null;
@@ -178,9 +150,9 @@ final class ValuesSchemaGenerator {
         }
         boolean list = "array".equals(option.getType()) || javaType.startsWith("java.util.List")
             || javaType.startsWith("java.util.Set") || javaType.startsWith("java.util.Collection");
-        String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : "string";
+        String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : STRING;
         String elementType = list ? elementType(javaType) : javaType;
-        boolean ignoreCase = "string".equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
+        boolean ignoreCase = STRING.equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
         return new OptionValues(List.copyOf(values), list, valueType, ignoreCase);
     }
 
@@ -263,6 +235,38 @@ final class ValuesSchemaGenerator {
     }
 
     /**
+     * @param path   The configuration property of the option
+     * @param option The values of the option
+     * @return The schema of the option
+     */
+    private static String property(String path, OptionValues option) {
+        List<String> values = option.values();
+        String schema = option.ignoreCase() ? ignoreCaseValues(values) : enumValues(values, option.valueType());
+        if (option.list()) {
+            // a comma separated list of values, or a list
+            schema = "\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{" + schema + "}}]";
+        }
+        if (option.ignoreCase()) {
+            schema += ",\"description\":" + string("One of " + String.join(", ", values) + ", ignoring case.");
+        }
+        return "{" + schema + ",\"x-micronaut-path\":" + string(path) + "}";
+    }
+
+    private static String ignoreCaseValues(List<String> values) {
+        // Camel converts the text to the enum constant ignoring case
+        return "\"type\":" + string(STRING) + ",\"pattern\":" + string(ignoreCasePattern(values))
+            + ",\"examples\":" + array(values, STRING);
+    }
+
+    private static String enumValues(List<String> values, String valueType) {
+        List<String> literals = values.stream().map(value -> value(value, valueType)).toList();
+        // a value that is not a number, such as unlimited for an integer option, is a string
+        boolean mixed = !STRING.equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
+        return "\"type\":" + (mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
+            + ",\"enum\":[" + String.join(",", literals) + "]";
+    }
+
+    /**
      * A value of the enum keyword: a JSON number for a value of a numeric option that is a finite decimal
      * number, and else a JSON string. {@code NaN}, {@code Infinity} and Java literals such as {@code 1d} or
      * {@code 0x10} are no JSON numbers.
@@ -272,7 +276,7 @@ final class ValuesSchemaGenerator {
      * @return The JSON value
      */
     static String value(String value, String type) {
-        if (!"string".equals(type)) {
+        if (!STRING.equals(type)) {
             String number = value.trim();
             try {
                 return "integer".equals(type) ? new BigInteger(number).toString() : new BigDecimal(number).toString();

@@ -43,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The validators of the {@code @JsonSchema} types with {@code camel-json-validator}, without the Micronaut JSON
@@ -73,6 +74,16 @@ class JsonValidatorEndpointValidatorTest {
         JsonValidationException validation = assertInstanceOf(JsonValidationException.class, e.getCause());
         // the errors of the nested type too, whose schema is referenced by the schema of the shipment
         assertEquals(3, validation.getNumberOfErrors(), validation.getMessage());
+    }
+
+    @Test
+    void rejectsAMissingBody() {
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+
+        ValidationException e = assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
+
+        assertTrue(e.getMessage().contains("No body to validate"), e.getMessage());
     }
 
     @Test
