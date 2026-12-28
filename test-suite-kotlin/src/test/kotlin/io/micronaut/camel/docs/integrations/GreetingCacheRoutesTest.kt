@@ -25,11 +25,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.springframework.data.redis.core.RedisTemplate
 import org.testcontainers.containers.GenericContainer
+import org.testcontainers.junit.jupiter.Testcontainers
 
 /**
  * Runs Redis with Testcontainers.
  */
 @MicronautTest(environments = ["docs-redis"])
+@Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GreetingCacheRoutesTest : TestPropertyProvider {
 

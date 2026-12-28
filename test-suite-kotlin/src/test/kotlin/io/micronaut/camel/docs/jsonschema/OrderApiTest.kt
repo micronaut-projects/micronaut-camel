@@ -17,9 +17,11 @@ package io.micronaut.camel.docs.jsonschema
 
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
+import io.micronaut.json.JsonMapper
+import io.micronaut.json.tree.JsonNode
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import jakarta.inject.Inject
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 @MicronautTest(environments = ["docs-jsonschema-api"])
@@ -29,12 +31,15 @@ class OrderApiTest {
     @field:Client("/")
     lateinit var client: HttpClient
 
+    @Inject
+    lateinit var jsonMapper: JsonMapper
+
     @Test
     fun theOrderComponentIsTheGeneratedSchema() {
-        val document = client.toBlocking().retrieve("/api-doc").replace(" ", "")
+        val document = client.toBlocking().retrieve("/api-doc")
+        val order = jsonMapper.readValue(document, JsonNode::class.java)?.get("components")?.get("schemas")?.get("Order")
 
-        assertTrue(document.contains("\"Order\":{"), document)
         // the exclusive minimum of @Positive, which the schema of Camel leaves out
-        assertTrue(document.contains("\"exclusiveMinimum\":true"), document)
+        assertEquals(true, order?.get("properties")?.get("quantity")?.get("exclusiveMinimum")?.booleanValue, document)
     }
 }

@@ -20,7 +20,9 @@ import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.apache.camel.FluentProducerTemplate
 import org.springframework.data.redis.core.RedisTemplate
+import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
+import spock.lang.Requires
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -28,6 +30,7 @@ import spock.lang.Specification
  * Runs Redis with Testcontainers.
  */
 @MicronautTest(environments = 'docs-redis')
+@Requires({ DockerClientFactory.instance().dockerAvailable })
 class GreetingCacheRoutesTest extends Specification implements TestPropertyProvider {
 
     @Shared
