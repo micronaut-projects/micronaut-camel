@@ -89,6 +89,10 @@ final class JsonValidatorEndpointValidator extends Validator {
             try {
                 result = producer.get();
                 if (result == null) {
+                    if (isStoppingOrStopped()) {
+                        // a producer started now would not be stopped
+                        throw new IllegalStateException("The validator is stopped");
+                    }
                     CamelContext camelContext = Objects.requireNonNull(getCamelContext(), "camelContext");
                     result = camelContext.getEndpoint(uri).createProducer();
                     ServiceHelper.startService(result);
