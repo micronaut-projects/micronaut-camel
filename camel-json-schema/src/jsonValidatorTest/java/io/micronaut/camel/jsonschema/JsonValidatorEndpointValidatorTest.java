@@ -33,11 +33,13 @@ import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.jsonvalidator.JsonValidationException;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.converter.stream.InputStreamCache;
+import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.spi.DataType;
 import org.apache.camel.spi.Validator;
 import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,6 +62,9 @@ class JsonValidatorEndpointValidatorTest {
 
     @Inject
     ProducerTemplate producerTemplate;
+
+    @Inject
+    JsonSchemaValidators validators;
 
     @Test
     void validatesTheInputAgainstTheSchemaOfItsType() throws Exception {
@@ -109,6 +114,35 @@ class JsonValidatorEndpointValidatorTest {
 
         exchange.getIn().setBody("{\"id\":\"S1\"}");
         assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
+    }
+
+    @Test
+    void startsNoProducerOnceTheContextStops() throws Exception {
+        DataType type = new DataType(Shipment.class);
+        // a context of its own to stop, with the beans of the application
+        try (CamelContext context = new DefaultCamelContext(camelContext.getRegistry())) {
+            validators.configure(context);
+            context.start();
+            Validator validator = context.resolveValidator(type);
+            Exchange exchange = new DefaultExchange(context);
+            // the context stops while a validation reads the body
+            exchange.getIn().setBody(new ByteArrayInputStream(VALID.getBytes(StandardCharsets.UTF_8)) {
+                @Override
+                public synchronized int read(byte[] bytes, int offset, int length) {
+                    context.stop();
+                    return super.read(bytes, offset, length);
+                }
+            });
+
+            ValidationException e = assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), type));
+            assertInstanceOf(IllegalStateException.class, e.getCause());
+
+            context.start();
+            exchange.getIn().setBody(VALID);
+            validator.validate(exchange.getIn(), type);
+            exchange.getIn().setBody("{\"id\":\"S1\"}");
+            assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), type));
+        }
     }
 
     @JsonSchema
