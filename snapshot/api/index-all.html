@@ -578,6 +578,8 @@ annotated with Camel's <code>@Converter</code>.</div>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html#getEndpointPropertyConfigurer()" class="member-name-link">getEndpointPropertyConfigurer()</a> - Method in class io.micronaut.camel.objectstorage.<a href="io/micronaut/camel/objectstorage/ObjectStorageComponent.html" title="class in io.micronaut.camel.objectstorage">ObjectStorageComponent</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html#getErrors()" class="member-name-link">getErrors()</a> - Method in exception class io.micronaut.camel.jsonschema.<a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html" title="class in io.micronaut.camel.jsonschema">JsonSchemaValidationException</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/event/MicronautEventEndpoint.html#getEventType()" class="member-name-link">getEventType()</a> - Method in class io.micronaut.camel.event.<a href="io/micronaut/camel/event/MicronautEventEndpoint.html" title="class in io.micronaut.camel.event">MicronautEventEndpoint</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html#getHeaderFilterStrategy()" class="member-name-link">getHeaderFilterStrategy()</a> - Method in class io.micronaut.camel.httpclient.<a href="io/micronaut/camel/httpclient/MicronautHttpEndpoint.html" title="class in io.micronaut.camel.httpclient">MicronautHttpEndpoint</a></dt>
@@ -667,6 +669,8 @@ annotated with Camel's <code>@Converter</code>.</div>
 <dt><a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html#getTransactionOperations()" class="member-name-link">getTransactionOperations()</a> - Method in class io.micronaut.camel.jpa.<a href="io/micronaut/camel/jpa/MicronautJpaTransactionStrategy.html" title="class in io.micronaut.camel.jpa">MicronautJpaTransactionStrategy</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html#getTransactionOperations()" class="member-name-link">getTransactionOperations()</a> - Method in class io.micronaut.camel.transaction.<a href="io/micronaut/camel/transaction/MicronautTransactionPolicy.html" title="class in io.micronaut.camel.transaction">MicronautTransactionPolicy</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html#getType()" class="member-name-link">getType()</a> - Method in exception class io.micronaut.camel.jsonschema.<a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html" title="class in io.micronaut.camel.jsonschema">JsonSchemaValidationException</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#getUnmarshalType()" class="member-name-link">getUnmarshalType()</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
 <dd>&nbsp;</dd>
@@ -787,6 +791,12 @@ feature in this package registers when the image is built.</div>
 <div class="block">Camel on the Micronaut JSON mapper, which is reflection-free with Micronaut Serialization: a data format, a
 fallback type converter between serializable types and JSON, and a codec of the exchanges that repositories
 persist.</div>
+</dd>
+<dt><a href="io/micronaut/camel/jsonschema/package-summary.html">io.micronaut.camel.jsonschema</a> - package io.micronaut.camel.jsonschema</dt>
+<dd>
+<div class="block">Camel on the JSON schemas that Micronaut JSON Schema generates at build time for <code>@JsonSchema</code> types:
+the <code>jsonschema:</code> resources, which resolve a schema by type or name, and the Camel validators of
+those types, for contract validation with <code>inputTypeWithValidate</code> and <code>outputTypeWithValidate</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/kafka/package-summary.html">io.micronaut.camel.kafka</a> - package io.micronaut.camel.kafka</dt>
 <dd>
@@ -970,6 +980,13 @@ with the Micronaut JSON mapper, instead of Java serialization or Jackson.</div>
 serializable type.</div>
 </dd>
 <dt><a href="io/micronaut/camel/json/JsonMissTypeConverter.html#%3Cinit%3E(org.apache.camel.spi.TypeConverterRegistry)" class="member-name-link">JsonMissTypeConverter(TypeConverterRegistry)</a> - Constructor for class io.micronaut.camel.json.<a href="io/micronaut/camel/json/JsonMissTypeConverter.html" title="class in io.micronaut.camel.json">JsonMissTypeConverter</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html" class="type-name-link" title="class in io.micronaut.camel.jsonschema">JsonSchemaValidationException</a> - Exception Class in <a href="io/micronaut/camel/jsonschema/package-summary.html">io.micronaut.camel.jsonschema</a></dt>
+<dd>
+<div class="block">Thrown when a message does not match the JSON schema of its <code>@JsonSchema</code> type, as validated by the
+Micronaut JSON Schema validator.</div>
+</dd>
+<dt><a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html#%3Cinit%3E(org.apache.camel.Exchange,java.lang.Class,java.util.List)" class="member-name-link">JsonSchemaValidationException(Exchange, Class, List)</a> - Constructor for exception class io.micronaut.camel.jsonschema.<a href="io/micronaut/camel/jsonschema/JsonSchemaValidationException.html" title="class in io.micronaut.camel.jsonschema">JsonSchemaValidationException</a></dt>
 <dd>&nbsp;</dd>
 </dl>
 <h2 class="title" id="I:K">K</h2>
@@ -1917,6 +1934,10 @@ the other micronaut-cache implementations.</div>
 <dt><a href="io/micronaut/camel/info/MicronautCamelJsonpathModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelJsonpathModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelJsonpathModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelJsonpathModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelJsonpathModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelJsonpathModuleInfo</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelJsonSchemaModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelJsonSchemaModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/camel/info/MicronautCamelJsonSchemaModuleInfo.html#%3Cinit%3E()" class="member-name-link">MicronautCamelJsonSchemaModuleInfo()</a> - Constructor for class io.micronaut.camel.info.<a href="io/micronaut/camel/info/MicronautCamelJsonSchemaModuleInfo.html" title="class in io.micronaut.camel.info">MicronautCamelJsonSchemaModuleInfo</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/camel/info/MicronautCamelJsonValidatorModuleInfo.html" class="type-name-link" title="class in io.micronaut.camel.info">MicronautCamelJsonValidatorModuleInfo</a> - Class in <a href="io/micronaut/camel/info/package-summary.html">io.micronaut.camel.info</a></dt>
 <dd>&nbsp;</dd>
@@ -2901,7 +2922,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelAvroJacksonDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelAvroJacksonDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Avro Jackson data format (<code>org.apache.camel:camel-jackson-avro</code>) on the classpath, and not disabled with <code>camel.dataformat.avroJackson.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Avro Jackson data format (<code>org.apache.camel:camel-jackson-avro</code>) on the classpath, and not disabled with <code>camel.dataformat.avro-jackson.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelAws2Athena.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelAws2Athena</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3113,15 +3134,15 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelBindyCsvDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelBindyCsvDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Bindy CSV data format (<code>org.apache.camel:camel-bindy</code>) on the classpath, and not disabled with <code>camel.dataformat.bindyCsv.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Bindy CSV data format (<code>org.apache.camel:camel-bindy</code>) on the classpath, and not disabled with <code>camel.dataformat.bindy-csv.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelBindyFixedDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelBindyFixedDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Bindy Fixed Length data format (<code>org.apache.camel:camel-bindy</code>) on the classpath, and not disabled with <code>camel.dataformat.bindyFixed.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Bindy Fixed Length data format (<code>org.apache.camel:camel-bindy</code>) on the classpath, and not disabled with <code>camel.dataformat.bindy-fixed.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelBindyKvpDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelBindyKvpDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Bindy Key Value Pair data format (<code>org.apache.camel:camel-bindy</code>) on the classpath, and not disabled with <code>camel.dataformat.bindyKvp.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Bindy Key Value Pair data format (<code>org.apache.camel:camel-bindy</code>) on the classpath, and not disabled with <code>camel.dataformat.bindy-kvp.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelBonita.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelBonita</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3385,7 +3406,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelExchangePropertyLanguage.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelExchangePropertyLanguage</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel ExchangeProperty language (<code>org.apache.camel:camel-core-languages</code>) on the classpath, and not disabled with <code>camel.language.exchangeProperty.enabled=false</code> or, when that is not set, with <code>camel.language.enabled=false</code>.</div>
+<div class="block">Requires the Camel ExchangeProperty language (<code>org.apache.camel:camel-core-languages</code>) on the classpath, and not disabled with <code>camel.language.exchange-property.enabled=false</code> or, when that is not set, with <code>camel.language.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelExec.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelExec</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3401,11 +3422,11 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelFhirJsonDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelFhirJsonDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel FHIR JSon data format (<code>org.apache.camel:camel-fhir</code>) on the classpath, and not disabled with <code>camel.dataformat.fhirJson.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel FHIR JSon data format (<code>org.apache.camel:camel-fhir</code>) on the classpath, and not disabled with <code>camel.dataformat.fhir-json.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelFhirXmlDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelFhirXmlDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel FHIR XML data format (<code>org.apache.camel:camel-fhir</code>) on the classpath, and not disabled with <code>camel.dataformat.fhirXml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel FHIR XML data format (<code>org.apache.camel:camel-fhir</code>) on the classpath, and not disabled with <code>camel.dataformat.fhir-xml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelFile.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelFile</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3549,7 +3570,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelGroovyJsonDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelGroovyJsonDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Groovy JSon data format (<code>org.apache.camel:camel-groovy</code>) on the classpath, and not disabled with <code>camel.dataformat.groovyJson.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Groovy JSon data format (<code>org.apache.camel:camel-groovy</code>) on the classpath, and not disabled with <code>camel.dataformat.groovy-json.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelGroovyLanguage.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelGroovyLanguage</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3557,7 +3578,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelGroovyXmlDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelGroovyXmlDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Groovy XML data format (<code>org.apache.camel:camel-groovy</code>) on the classpath, and not disabled with <code>camel.dataformat.groovyXml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Groovy XML data format (<code>org.apache.camel:camel-groovy</code>) on the classpath, and not disabled with <code>camel.dataformat.groovy-xml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelGrpc.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelGrpc</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3569,7 +3590,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelGzipDeflaterDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelGzipDeflaterDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel GZip Deflater data format (<code>org.apache.camel:camel-zip-deflater</code>) on the classpath, and not disabled with <code>camel.dataformat.gzipDeflater.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel GZip Deflater data format (<code>org.apache.camel:camel-zip-deflater</code>) on the classpath, and not disabled with <code>camel.dataformat.gzip-deflater.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelHashicorpVault.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelHashicorpVault</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3793,7 +3814,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelJacksonXmlDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelJacksonXmlDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Jackson XML data format (<code>org.apache.camel:camel-jacksonxml</code>) on the classpath, and not disabled with <code>camel.dataformat.jacksonXml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Jackson XML data format (<code>org.apache.camel:camel-jacksonxml</code>) on the classpath, and not disabled with <code>camel.dataformat.jackson-xml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelJactlLanguage.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelJactlLanguage</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -3873,7 +3894,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelJsonApiDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelJsonApiDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel JSonApi data format (<code>org.apache.camel:camel-jsonapi</code>) on the classpath, and not disabled with <code>camel.dataformat.jsonApi.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel JSonApi data format (<code>org.apache.camel:camel-jsonapi</code>) on the classpath, and not disabled with <code>camel.dataformat.json-api.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelJsonata.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelJsonata</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4085,7 +4106,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelMimeMultipartDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelMimeMultipartDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel MIME Multipart data format (<code>org.apache.camel:camel-mail</code>) on the classpath, and not disabled with <code>camel.dataformat.mimeMultipart.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel MIME Multipart data format (<code>org.apache.camel:camel-mail</code>) on the classpath, and not disabled with <code>camel.dataformat.mime-multipart.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelMina.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelMina</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4237,7 +4258,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelParquetAvroDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelParquetAvroDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Parquet File data format (<code>org.apache.camel:camel-parquet-avro</code>) on the classpath, and not disabled with <code>camel.dataformat.parquetAvro.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Parquet File data format (<code>org.apache.camel:camel-parquet-avro</code>) on the classpath, and not disabled with <code>camel.dataformat.parquet-avro.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelPdf.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelPdf</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4293,7 +4314,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelProtobufJacksonDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelProtobufJacksonDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Protobuf Jackson data format (<code>org.apache.camel:camel-jackson-protobuf</code>) on the classpath, and not disabled with <code>camel.dataformat.protobufJackson.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Protobuf Jackson data format (<code>org.apache.camel:camel-jackson-protobuf</code>) on the classpath, and not disabled with <code>camel.dataformat.protobuf-jackson.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelPubnub.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelPubnub</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4449,7 +4470,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelSnakeYamlDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelSnakeYamlDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel YAML SnakeYAML data format (<code>org.apache.camel:camel-snakeyaml</code>) on the classpath, and not disabled with <code>camel.dataformat.snakeYaml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel YAML SnakeYAML data format (<code>org.apache.camel:camel-snakeyaml</code>) on the classpath, and not disabled with <code>camel.dataformat.snake-yaml.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelSnmp.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelSnmp</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4557,11 +4578,11 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelSwiftMtDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelSwiftMtDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel SWIFT MT data format (<code>org.apache.camel:camel-swift</code>) on the classpath, and not disabled with <code>camel.dataformat.swiftMt.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel SWIFT MT data format (<code>org.apache.camel:camel-swift</code>) on the classpath, and not disabled with <code>camel.dataformat.swift-mt.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelSwiftMxDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelSwiftMxDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel SWIFT MX data format (<code>org.apache.camel:camel-swift</code>) on the classpath, and not disabled with <code>camel.dataformat.swiftMx.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel SWIFT MX data format (<code>org.apache.camel:camel-swift</code>) on the classpath, and not disabled with <code>camel.dataformat.swift-mx.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelSyslogDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelSyslogDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4577,7 +4598,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelTarFileDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelTarFileDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Tar File data format (<code>org.apache.camel:camel-tarfile</code>) on the classpath, and not disabled with <code>camel.dataformat.tarFile.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Tar File data format (<code>org.apache.camel:camel-tarfile</code>) on the classpath, and not disabled with <code>camel.dataformat.tar-file.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelTelegram.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelTelegram</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4633,15 +4654,15 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelUnivocityCsvDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelUnivocityCsvDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel uniVocity CSV data format (<code>org.apache.camel:camel-univocity-parsers</code>) on the classpath, and not disabled with <code>camel.dataformat.univocityCsv.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel uniVocity CSV data format (<code>org.apache.camel:camel-univocity-parsers</code>) on the classpath, and not disabled with <code>camel.dataformat.univocity-csv.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelUnivocityFixedDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelUnivocityFixedDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel uniVocity Fixed Length data format (<code>org.apache.camel:camel-univocity-parsers</code>) on the classpath, and not disabled with <code>camel.dataformat.univocityFixed.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel uniVocity Fixed Length data format (<code>org.apache.camel:camel-univocity-parsers</code>) on the classpath, and not disabled with <code>camel.dataformat.univocity-fixed.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelUnivocityTsvDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelUnivocityTsvDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel uniVocity TSV data format (<code>org.apache.camel:camel-univocity-parsers</code>) on the classpath, and not disabled with <code>camel.dataformat.univocityTsv.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel uniVocity TSV data format (<code>org.apache.camel:camel-univocity-parsers</code>) on the classpath, and not disabled with <code>camel.dataformat.univocity-tsv.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelValidator.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelValidator</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4713,7 +4734,7 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelXmlSecurityDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelXmlSecurityDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel XML Security data format (<code>org.apache.camel:camel-xmlsecurity</code>) on the classpath, and not disabled with <code>camel.dataformat.xmlSecurity.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel XML Security data format (<code>org.apache.camel:camel-xmlsecurity</code>) on the classpath, and not disabled with <code>camel.dataformat.xml-security.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelXmlsecuritySign.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelXmlsecuritySign</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
@@ -4761,11 +4782,11 @@ image, as the configurers that Camel generates for its own components bind their
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelZipDeflaterDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelZipDeflaterDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Zip Deflater data format (<code>org.apache.camel:camel-zip-deflater</code>) on the classpath, and not disabled with <code>camel.dataformat.zipDeflater.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Zip Deflater data format (<code>org.apache.camel:camel-zip-deflater</code>) on the classpath, and not disabled with <code>camel.dataformat.zip-deflater.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelZipFileDataFormat.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelZipFileDataFormat</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>
-<div class="block">Requires the Camel Zip File data format (<code>org.apache.camel:camel-zipfile</code>) on the classpath, and not disabled with <code>camel.dataformat.zipFile.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
+<div class="block">Requires the Camel Zip File data format (<code>org.apache.camel:camel-zipfile</code>) on the classpath, and not disabled with <code>camel.dataformat.zip-file.enabled=false</code> or, when that is not set, with <code>camel.dataformat.enabled=false</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/requires/RequiresCamelZookeeper.html" class="type-name-link" title="annotation interface in io.micronaut.camel.requires">RequiresCamelZookeeper</a> - Annotation Interface in <a href="io/micronaut/camel/requires/package-summary.html">io.micronaut.camel.requires</a></dt>
 <dd>

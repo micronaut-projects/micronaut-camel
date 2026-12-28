@@ -131,6 +131,8 @@
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-integrations"><a href="#integrations"><strong>11</strong><span>Micronaut Integrations</span></a></div>
         
+        <div class="toc-item" style="margin-left:10px" id="toc-item-jsonSchema"><a href="#jsonSchema"><strong>11.1</strong><span>JSON Schema</span></a></div>
+        
         <div class="toc-item" style="margin-left:0px" id="toc-item-operations"><a href="#operations"><strong>12</strong><span>Health, Management and Observability</span></a></div>
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-lifecycle"><a href="#lifecycle"><strong>13</strong><span>Lifecycle</span></a></div>
@@ -1488,6 +1490,156 @@ The options documented by the <a href="#modules">Camel modules</a> are those of 
 </div>
 </div>
 <div class="sect2">
+<h3 id="configurationValidation">Validating the configuration at build time</h3>
+<div class="paragraph">
+<p>Camel finds unknown options when the application starts. The <a href="https://micronaut-projects.github.io/micronaut-json-schema/latest/guide/#configurationValidator">configuration validator of Micronaut JSON Schema</a> finds them earlier, in a build or a CI pipeline, without starting the application, with the configuration schemas that the jars of Micronaut modules have:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.jsonschema:micronaut-json-schema-configuration-validator")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.jsonschema&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-json-schema-configuration-validator&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.jsonschema:micronaut-json-schema-configuration-validator"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Each <a href="#modules">Camel module</a> has the schemas of the options of its components, data formats and languages, such as <code>camel.component.seda.*</code> for <code>micronaut-camel-seda</code>, and <code>micronaut-camel-configuration</code> has those of <code>camel.main.*</code> and of the other configuration groups of Camel. The schemas give the type of each option, and the possible values of the options that the Camel catalog lists them for. Their prefixes are in kebab case, as Micronaut normalizes property names, also for the extensions with camel case names, such as <code>camel.dataformat.snake-yaml.*</code> for the <code>snakeYaml</code> data format. With this configuration:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.main.shutdown-timout=5
+camel.main.jmx-management-statistics-level=All
+camel.component.seda.queue-sise=500
+camel.component.seda.concurrent-consumers=two</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  main:
+    shutdown-timout: 5
+    jmx-management-statistics-level: All
+  component:
+    seda:
+      queue-sise: 500
+      concurrent-consumers: two</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.main]
+shutdown-timout = 5
+jmx-management-statistics-level = "All"
+
+[camel.component.seda]
+queue-sise = 500
+concurrent-consumers = "two"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  main {
+    shutdownTimout = 5
+    jmxManagementStatisticsLevel = "All"
+  }
+  component {
+    seda {
+      queueSise = 500
+      concurrentConsumers = "two"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    main {
+      shutdown-timout = 5
+      jmx-management-statistics-level = "All"
+    }
+    component {
+      seda {
+        queue-sise = 500
+        concurrent-consumers = "two"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "main": {
+      "shutdown-timout": 5,
+      "jmx-management-statistics-level": "All"
+    },
+    "component": {
+      "seda": {
+        "queue-sise": 500,
+        "concurrent-consumers": "two"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>the validator reports:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-none hljs">camel.main.shutdown-timout: Property not present in schema. Did you mean: camel.main.shutdown-timeout, ...?
+camel.main.jmx-management-statistics-level: Value not in enum. Expected one of: 'Extended', 'Default', 'RoutesOnly', 'Off'
+camel.component.seda.queue-sise: Property not present in schema. Did you mean: camel.component.seda.queue-size?
+camel.component.seda.concurrent-consumers: Expected integer</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Run the validator from the command line of a build, with the runtime classpath of the application:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">java -cp &lt;runtime-classpath&gt; io.micronaut.jsonschema.configuration.validator.cli.ConfigurationJsonSchemaValidatorCli \
+  --classpath &lt;runtime-classpath&gt; \
+  --environments prod \
+  --out build/reports/configuration</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>or with its API, for example in a test, where <code>ConfigurationJsonSchemaValidator</code> validates an <code>Environment</code>. The module also has a <code>ConfigurationErrors</code> bean and, with Micronaut Management, a health indicator that is <code>DOWN</code> when the configuration has errors.</p>
+</div>
+<div class="paragraph">
+<p>The validator only knows the options of the components whose module is on the classpath: the options of a component that has only its Camel artifact, such as <code>org.apache.camel:camel-seda</code> instead of <code>micronaut-camel-seda</code>, are not validated, and neither are those of components that are not on the classpath, which Camel itself fails on at startup.</p>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_ide_support_and_the_configuration_reference">IDE support and the configuration reference</h3>
 <div class="paragraph">
 <p>The <code>micronaut-camel-configuration</code> module documents the <code>camel.main.*</code> options and Camel&#8217;s other configuration groups as <code>@ConfigurationProperties</code>, so IDEs complete them and they appear in the configuration reference:</p>
@@ -1632,7 +1784,7 @@ enabled = false</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>When an extension&#8217;s own switch is not set, the switch of its kind applies, such as <code>camel.component.enabled=false</code> for all components, and an extension&#8217;s own switch set to <code>true</code> enables it again:</p>
+<p>The extensions with camel case names use kebab case, such as <code>camel.language.exchange-property.enabled</code> for the <code>exchangeProperty</code> language. When an extension&#8217;s own switch is not set, the switch of its kind applies, such as <code>camel.component.enabled=false</code> for all components, and an extension&#8217;s own switch set to <code>true</code> enables it again:</p>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="title">A bean that requires the SEDA component</div>
@@ -1863,10 +2015,10 @@ runtime = [
 </p>
 </div>
 <div class="paragraph">
-<p>A module also holds the <code>@ConfigurationProperties</code> of the components, data formats and languages of its artifact, generated from the Camel catalog. IDEs complete their options, such as <code>camel.component.kafka.brokers</code>, and the options appear in the configuration reference. Camel applies the options itself, so the classes only document them: a configuration bean is only active when one of its options is set.</p>
+<p>A module also holds the <code>@ConfigurationProperties</code> of the components, data formats and languages of its artifact, generated from the Camel catalog. IDEs complete their options, such as <code>camel.component.kafka.brokers</code>, the options appear in the configuration reference, and their configuration schemas let the configuration validator of Micronaut JSON Schema check them at build time, as described in <a href="#configurationValidation">Validating the configuration at build time</a>. Camel applies the options itself, so the classes only document them: a configuration bean is only active when one of its options is set.</p>
 </div>
 <div class="paragraph">
-<p>The modules generated from the catalog are optional: adding the Camel artifact instead, together with <code>micronaut-camel-core</code>, works the same way without the IDE support. The versions of the Camel artifacts come from the Micronaut Camel BOM in both cases.</p>
+<p>The modules generated from the catalog are optional: adding the Camel artifact instead, together with <code>micronaut-camel-core</code>, works the same way without the IDE support and the configuration schemas. The versions of the Camel artifacts come from the Micronaut Camel BOM in both cases.</p>
 </div>
 <div class="paragraph">
 <p>Some modules also integrate the Camel artifact with a Micronaut module, as described in <a href="#messaging">Messaging</a> and <a href="#integrations">Micronaut Integrations</a>. With Micronaut Kafka present, for example, <code>micronaut-camel-kafka</code> configures Camel&#8217;s Kafka component from the application&#8217;s <code>kafka.*</code> settings. Adding <code>org.apache.camel:camel-kafka</code> and <code>micronaut-camel-core</code> instead leaves that integration out.</p>
@@ -9896,6 +10048,424 @@ type = "cached"</code></pre>
 </div>
 <div class="paragraph">
 <p>Camel also runs its own thread pools on virtual threads with <code>camel.main.virtual-threads-enabled: true</code>. That option sets the <code>camel.threads.virtual.enabled</code> system property, so it applies to every Camel context of the JVM, and only to Camel&#8217;s thread pools: with <code>micronaut.camel.executors.enabled</code>, it applies to the scheduled thread pools and to the profiles mapped to <code>camel</code>.</p>
+</div>
+</div>
+
+<h2 id="jsonSchema"><a class="anchor" href="#jsonSchema"></a>11.1 JSON Schema</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-camel/edit/master/src/main/docs/guide/integrations/jsonSchema.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p><a href="https://micronaut-projects.github.io/micronaut-json-schema/latest/guide/">Micronaut JSON Schema</a> writes a JSON schema for each type annotated with <code>@JsonSchema</code> at build time. Micronaut Camel uses those schemas to validate messages, by resource or by type, and to describe the types of the REST DSL in its API documents. The configuration schemas of the Camel modules validate the <code>camel.*</code> options too: see <a href="#configurationValidation">Validating the configuration at build time</a>.</p>
+</div>
+<div class="paragraph">
+<p>Add the <code>micronaut-camel-json-schema</code> module, which brings the annotations of Micronaut JSON Schema, and the annotation processor of Micronaut JSON Schema:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-json-schema")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-json-schema&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-json-schema"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">annotationProcessor(<span class="hljs-string">"io.micronaut.jsonschema:micronaut-json-schema-processor")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;annotationProcessorPaths&gt;
+    &lt;path&gt;
+        &lt;groupId&gt;io.micronaut.jsonschema&lt;/groupId&gt;
+        &lt;artifactId&gt;micronaut-json-schema-processor&lt;/artifactId&gt;
+    &lt;/path&gt;
+&lt;/annotationProcessorPaths&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+build = [
+    <span class="hljs-string">"io.micronaut.jsonschema:micronaut-json-schema-processor"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type with a JSON schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.jsonschema.JsonSchema;
+import io.micronaut.serde.annotation.Serdeable;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+
+@JsonSchema // <b class="conum">(1)</b>
+@Serdeable // <b class="conum">(2)</b>
+public record Order(
+    @NotBlank String id, // <b class="conum">(3)</b>
+    @Positive int quantity
+) {
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type with a JSON schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from dataclasses import dataclass
+from typing import Annotated
+
+from jakarta.validation.constraints import NotBlank, Positive
+from micronaut.jsonschema import JsonSchema
+from micronaut.serde.annotation import Serdeable
+
+
+@JsonSchema  # <b class="conum">(1)</b>
+@Serdeable  # <b class="conum">(2)</b>
+@dataclass
+class Order:
+    id: Annotated[str, NotBlank]  # <b class="conum">(3)</b>
+    quantity: Annotated[int, Positive]</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type with a JSON schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.jsonschema.JsonSchema
+import io.micronaut.serde.annotation.Serdeable
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Positive
+
+@JsonSchema // <b class="conum">(1)</b>
+@Serdeable // <b class="conum">(2)</b>
+class Order {
+    @field:NotBlank // <b class="conum">(3)</b>
+    var id: String = ""
+    @field:Positive
+    var quantity: Int = 0
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A type with a JSON schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.jsonschema.JsonSchema
+import io.micronaut.serde.annotation.Serdeable
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Positive
+
+@JsonSchema // <b class="conum">(1)</b>
+@Serdeable // <b class="conum">(2)</b>
+class Order {
+    @NotBlank // <b class="conum">(3)</b>
+    String id
+    @Positive
+    int quantity
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The schema of the type is written to <code>META-INF/schemas/order.schema.json</code>, named after the type, or after the <code>uri</code> or <code>title</code> of the annotation.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td><code>@Serdeable</code> types are introspected at compile time: Micronaut Camel finds the <code>@JsonSchema</code> types among the bean introspections, without scanning the classpath or using reflection, and <a href="#integrations">converts</a> JSON to them and back.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>Bean Validation annotations become keywords of the schema, such as <code>minLength</code> and <code>exclusiveMinimum</code>.</td>
+</tr>
+</table>
+</div>
+<div class="sect2">
+<h3 id="_validating_messages_with_the_json_validator_component">Validating messages with the JSON validator component</h3>
+<div class="paragraph">
+<p>The <code>json-validator</code> component of Camel validates the body of a message against a JSON schema, here the schema generated for the type:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"org.apache.camel:camel-json-validator")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;camel-json-validator&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"org.apache.camel:camel-json-validator"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against a generated schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("direct:checked-orders")
+    .to("json-validator:classpath:META-INF/schemas/order.schema.json") // <b class="conum">(1)</b>
+    .to("mock:valid-orders");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against a generated schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("direct:checked-orders")
+    .to("json-validator:classpath:META-INF/schemas/order.schema.json")  # <b class="conum">(1)</b>
+    .to("mock:valid-orders"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against a generated schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("direct:checked-orders")
+    .to("json-validator:classpath:META-INF/schemas/order.schema.json") // <b class="conum">(1)</b>
+    .to("mock:valid-orders")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against a generated schema</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('direct:checked-orders')
+    .to('json-validator:classpath:META-INF/schemas/order.schema.json') // <b class="conum">(1)</b>
+    .to('mock:valid-orders')</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The schema is a classpath resource of the application.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>A message that does not match the schema fails with Camel&#8217;s <code>JsonValidationException</code>, a <code>ValidationException</code> that lists the errors, which an error handler or <code>onException</code> handles as any other exception.</p>
+</div>
+<div class="paragraph">
+<p>Micronaut Camel adds the <code>jsonschema:</code> resources to Camel, which resolve the schema of a type without its path: by the simple or fully qualified name of the type, or by the name of the schema, such as <code>order</code>. They work wherever Camel reads a resource, such as the resource URI of <code>json-validator</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against the schema of a type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("direct:typed-orders")
+    .to("json-validator:jsonschema:Order") // <b class="conum">(1)</b>
+    .to("mock:valid-orders");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against the schema of a type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("direct:typed-orders")
+    .to("json-validator:jsonschema:Order")  # <b class="conum">(1)</b>
+    .to("mock:valid-orders"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against the schema of a type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("direct:typed-orders")
+    .to("json-validator:jsonschema:Order") // <b class="conum">(1)</b>
+    .to("mock:valid-orders")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating messages against the schema of a type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('direct:typed-orders')
+    .to('json-validator:jsonschema:Order') // <b class="conum">(1)</b>
+    .to('mock:valid-orders')</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The schema of the <code>Order</code> type.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The <code>jsonschema:</code> resources are classpath resources under <code>META-INF/schemas</code> only: a name that is not the name of a type or a relative path under that folder, such as <code>../application.yml</code>, <code>/etc/passwd</code> or a URL, is rejected with an <code>IllegalArgumentException</code>, also when a route computes it from a message. Micronaut JSON Schema gives each schema an <code>$id</code> URL, by default under <code><a href="http://localhost:8080/schemas/" class="bare">http://localhost:8080/schemas/</a></code>, and the schema of a type references the schemas of the other <code>@JsonSchema</code> types it has by those URLs. So that <code>json-validator</code> does not fetch them over HTTP, a <code>jsonschema:</code> resource has a copy of the generated schemas it references under <code>$defs</code>, and its references point to those copies.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_validating_by_type">Validating by type</h3>
+<div class="paragraph">
+<p>Camel validates the input and the output of a route against a data type with <code>inputTypeWithValidate</code> and <code>outputTypeWithValidate</code>, with the Camel validator of that type. Micronaut Camel registers a validator for each <code>@JsonSchema</code> type, which validates the message against the generated schema:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the input of a route against the schema of its type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">from("direct:contract-orders")
+    .inputTypeWithValidate(Order.class) // <b class="conum">(1)</b>
+    .to("mock:valid-orders");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the input of a route against the schema of its type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.from_("direct:contract-orders")
+    .inputTypeWithValidate(Order)  # <b class="conum">(1)</b>
+    .to("mock:valid-orders"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the input of a route against the schema of its type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">from("direct:contract-orders")
+    .inputTypeWithValidate(Order::class.java) // <b class="conum">(1)</b>
+    .to("mock:valid-orders")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the input of a route against the schema of its type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">from('direct:contract-orders')
+    .inputTypeWithValidate(Order) // <b class="conum">(1)</b>
+    .to('mock:valid-orders')</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>Camel converts the JSON body to an <code>Order</code>, with the <a href="#integrations">JSON type converter</a>, then validates it against the schema of <code>Order</code>.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The validators validate a <code>String</code> or other JSON body as is, and an instance of the type as the JSON it is serialized to. A stream body stays readable for the rest of the route: a stream cache is reset after it is read, and another stream is replaced with the JSON read from it. They use the validator of <a href="https://micronaut-projects.github.io/micronaut-json-schema/latest/guide/#validation">Micronaut JSON Schema</a> when the application has it, and fail with a <code>JsonSchemaValidationException</code>, whose <code>getErrors()</code> lists the errors:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.jsonschema:micronaut-json-schema-validation")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.jsonschema&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-json-schema-validation&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.jsonschema:micronaut-json-schema-validation"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Without it, they validate with a <code>json-validator</code> endpoint of the schema, so <code>camel-json-validator</code> is needed, and fail with its <code>JsonValidationException</code>. A validator that a route declares for the type, with <code>validator().type(Order.class)</code>, replaces the one of Micronaut Camel.</p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+<code>camel-json-validator</code> uses version 2 of the NetworkNT JSON Schema library, on Jackson 2, and <code>micronaut-json-schema-validation</code> uses version 3, on Jackson 3, in the same packages: an application cannot use both. Micronaut MCP, for one, brings <code>micronaut-json-schema-validation</code>. With it, validate by type, which then uses the Micronaut validator, instead of with <code>json-validator</code> endpoints.
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Set <code>micronaut.camel.json-schema.enabled</code> to <code>false</code> to disable the <code>jsonschema:</code> resources and the validators.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_api_documents_of_the_rest_dsl">API documents of the REST DSL</h3>
+<div class="paragraph">
+<p>With <code>camel-openapi-java</code>, the API document of the REST DSL describes the types of <code>type(&#8230;&#8203;)</code> and <code>outType(&#8230;&#8203;)</code>, which Camel resolves by reflection. Micronaut Camel replaces the schemas of the <code>@JsonSchema</code> types in the <code>components</code> of the document with their generated schemas, which have the descriptions of their Javadoc and the keywords of their validation annotations:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">The types of a REST service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">rest("/orders")
+    .post().type(Order.class).outType(Order.class) // <b class="conum">(1)</b>
+    .to("direct:order");</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">The types of a REST service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.rest("/orders")
+    .post().type(Order).outType(Order)  # <b class="conum">(1)</b>
+    .to("direct:order"))</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The <code>Order</code> component of the API document is the schema generated for <code>Order</code>.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The schemas are converted to the OpenAPI version of the document: for OpenAPI 3.0, the default of Camel, <code>exclusiveMinimum</code> and <code>exclusiveMaximum</code> become booleans next to <code>minimum</code> and <code>maximum</code>, a <code>null</code> type becomes <code>nullable</code>, and several types become an <code>anyOf</code> of those types; OpenAPI 3.1 uses the dialect of the generated schemas. The references of a schema to the schema of another <code>@JsonSchema</code> type point to the component of that type, which is added to the document when Camel did not write it, and the subschemas of the <code>$defs</code> of a schema become components named after the component and the subschema, such as <code>Order_Item</code>, as the references of an OpenAPI document are relative to the document. The rest of the document is the one of Camel. Set <code>micronaut.camel.json-schema.openapi.enabled</code> to <code>false</code> to keep the schemas of Camel; a <code>RestApiProcessorFactory</code> bean of the application replaces the one of Micronaut Camel.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+In a native image, the generated schemas under <code>META-INF/schemas</code> are resources of the image, and the <code>@JsonSchema</code> types are found without reflection.
+</td>
+</tr>
+</table>
 </div>
 </div>
 

@@ -13,6 +13,7 @@ io.micronaut.camel.inject
 io.micronaut.camel.jms.connection
 io.micronaut.camel.jpa
 io.micronaut.camel.json
+io.micronaut.camel.jsonschema
 io.micronaut.camel.kafka
 io.micronaut.camel.leveldb
 io.micronaut.camel.mcp
