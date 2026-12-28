@@ -8,6 +8,9 @@ micronaut:
     blocking:
       type: cached
       virtual: false
+    # micronaut-kafka and micronaut-rabbitmq each declare a "consumer" executor: configuring it makes it unique
+    consumer:
+      type: fixed
   security:
     # enabled by the docs-security environment of micronaut.camel.docs.integrations.AdminRoutesTest
     enabled: false
