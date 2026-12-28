@@ -27,6 +27,11 @@ micronaut:
     baskets:
       # evicts nothing, as the aggregation repository needs
       initial-capacity: 100
+endpoints:
+  health:
+    rabbitmq:
+      # most tests have no RabbitMQ broker
+      enabled: false
 # The database of the guide samples about transactions
 datasources:
   default:
