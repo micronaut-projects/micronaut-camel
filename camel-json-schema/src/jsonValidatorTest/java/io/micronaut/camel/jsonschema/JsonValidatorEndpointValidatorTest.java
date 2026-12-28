@@ -138,10 +138,11 @@ class JsonValidatorEndpointValidatorTest {
             assertInstanceOf(IllegalStateException.class, e.getCause());
 
             context.start();
+            Validator restarted = context.resolveValidator(type);
             exchange.getIn().setBody(VALID);
-            validator.validate(exchange.getIn(), type);
+            restarted.validate(exchange.getIn(), type);
             exchange.getIn().setBody("{\"id\":\"S1\"}");
-            assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), type));
+            assertThrows(ValidationException.class, () -> restarted.validate(exchange.getIn(), type));
         }
     }
 
