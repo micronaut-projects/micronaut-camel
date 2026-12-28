@@ -53,6 +53,7 @@ dependencies {
     testImplementation(mnKafka.micronaut.kafka)
     testImplementation(platform(mnTest.boms.testcontainers))
     testImplementation(libs.testcontainers.core)
+    testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(mnTest.micronaut.test.junit5)
     testImplementation(projects.micronautCamelObjectStorage)

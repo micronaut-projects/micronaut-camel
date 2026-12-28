@@ -17,9 +17,12 @@ package io.micronaut.camel.docs.http
 
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
+import io.micronaut.json.JsonMapper
+import io.micronaut.json.tree.JsonNode
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import jakarta.inject.Inject
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 
 @MicronautTest(environments = ["docs-openapi"])
@@ -29,11 +32,15 @@ class PetApiTest {
     @field:Client("/")
     lateinit var client: HttpClient
 
+    @Inject
+    lateinit var jsonMapper: JsonMapper
+
     @Test
     fun servesTheOpenApiDocumentBelowTheContextPath() {
-        val document = client.toBlocking().retrieve("/api/api-doc").replace(" ", "")
+        val document = client.toBlocking().retrieve("/api/api-doc")
+        val openApi = jsonMapper.readValue(document, JsonNode::class.java)
 
-        assertTrue(document.contains("\"title\":\"PetAPI\""), document)
-        assertTrue(document.contains("/pets"), document)
+        assertEquals("Pet API", openApi?.get("info")?.get("title")?.stringValue)
+        assertNotNull(openApi?.get("paths")?.get("/pets"), document)
     }
 }

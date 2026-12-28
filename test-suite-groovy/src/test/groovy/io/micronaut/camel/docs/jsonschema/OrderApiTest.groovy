@@ -17,6 +17,8 @@ package io.micronaut.camel.docs.jsonschema
 
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
+import io.micronaut.json.JsonMapper
+import io.micronaut.json.tree.JsonNode
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
 import spock.lang.Specification
@@ -28,13 +30,16 @@ class OrderApiTest extends Specification {
     @Client('/')
     HttpClient client
 
+    @Inject
+    JsonMapper jsonMapper
+
     void 'the Order component is the generated schema'() {
         when:
-        String document = client.toBlocking().retrieve('/api-doc').replace(' ', '')
+        String document = client.toBlocking().retrieve('/api-doc')
+        JsonNode order = jsonMapper.readValue(document, JsonNode).get('components').get('schemas').get('Order')
 
         then:
-        document.contains('"Order":{')
         // the exclusive minimum of @Positive, which the schema of Camel leaves out
-        document.contains('"exclusiveMinimum":true')
+        order.get('properties').get('quantity').get('exclusiveMinimum').booleanValue
     }
 }
