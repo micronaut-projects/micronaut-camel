@@ -42,6 +42,9 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -248,6 +251,28 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
         return segment.replace("~1", "/").replace("~0", "~");
     }
 
+    /**
+     * @param fragment The fragment of a URI reference
+     * @return The fragment without percent-encoding, as a JSON pointer is read
+     */
+    private static String decodeFragment(String fragment) {
+        try {
+            // a plus sign is not a space in a fragment
+            return URLDecoder.decode(fragment.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            // not percent-encoded
+            return fragment;
+        }
+    }
+
+    private static String encodeFragment(String fragment) {
+        try {
+            return fragment.isEmpty() ? "" : new URI(null, null, fragment).getRawFragment();
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("Not a fragment: " + fragment, e);
+        }
+    }
+
     private static String componentKey(String name) {
         return name.replaceAll("[^A-Za-z0-9._-]", "_");
     }
@@ -425,7 +450,8 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
                 singleType(schema);
                 JsonNode constant = schema.remove("const");
                 if (constant != null) {
-                    schema.putArray("enum").add(constant);
+                    // an enum that the schema has already applies too
+                    restrict(schema, "enum", schema.arrayNode().add(constant));
                 }
             }
             JsonSchemaKeywords.replaceSubschemas(schema, (keyword, subschema) ->
@@ -441,7 +467,7 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
         private @Nullable String reference(String ref, Context context) {
             int hash = ref.indexOf('#');
             String target = hash < 0 ? ref : ref.substring(0, hash);
-            String fragment = hash < 0 ? "" : ref.substring(hash + 1);
+            String fragment = hash < 0 ? "" : decodeFragment(ref.substring(hash + 1));
             if (!fragment.isEmpty() && !fragment.startsWith("/")) {
                 // an anchor, which is not a pointer
                 return null;
@@ -463,6 +489,8 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
         }
 
         /**
+         * @param component The component of the schema
+         * @param fragment  The pointer, decoded, or an empty string
          * @return The reference to a pointer into the schema of a component, whose {@code $defs} are components
          */
         private String pointer(String component, String fragment) {
@@ -475,7 +503,7 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
                 name = definitionName(name, def);
                 rest = slash < 0 ? "" : afterDefs.substring(slash);
             }
-            return COMPONENTS_PREFIX + name + rest;
+            return COMPONENTS_PREFIX + name + encodeFragment(rest);
         }
 
         /**
