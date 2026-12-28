@@ -81,6 +81,27 @@ class ValuesSchemaGeneratorTest {
     }
 
     @Test
+    void escapesTheValues() throws Exception {
+        List<String> values = List.of("a\"b", "c\\d", "\n\r\t", "\u0001");
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
+            Map.of("separator", option("separator", "string", values)));
+
+        Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) Jsoner.deserialize(schema)).get("properties");
+        assertEquals(values, ((Map<?, ?>) properties.get("separator")).get("enum"), schema);
+    }
+
+    @Test
+    void acceptsAListOfTheValuesOfAListOption() {
+        ComponentModel.ComponentOptionModel list = option("modes", "array", List.of("a", "b"));
+        ComponentModel.ComponentOptionModel map = option("others", "object", List.of("a", "b"));
+        map.setJavaType("java.util.Map<java.lang.String, java.lang.String>");
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test", Map.of("modes", list, "others", map));
+
+        assertTrue(schema.contains("\"modes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"a\",\"b\"]}}]"), schema);
+        assertFalse(schema.contains("\"others\""), schema);
+    }
+
+    @Test
     void keepsTheTypeOfNumericValues() {
         String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
             Map.of("level", option("level", "integer", List.of("1", "2"))));

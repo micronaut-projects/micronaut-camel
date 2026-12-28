@@ -27,6 +27,7 @@ import org.apache.camel.support.service.ServiceHelper;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -43,8 +44,8 @@ final class JsonValidatorEndpointValidator extends Validator {
 
     private final Class<?> type;
     private final String uri;
-    private final Lock lock = new ReentrantLock();
-    private volatile @Nullable Producer producer;
+    private final Lock producerLock = new ReentrantLock();
+    private final AtomicReference<@Nullable Producer> producer = new AtomicReference<>();
 
     /**
      * @param type The {@code @JsonSchema} type
@@ -82,19 +83,19 @@ final class JsonValidatorEndpointValidator extends Validator {
     }
 
     private Producer producer() throws Exception {
-        Producer result = producer;
+        Producer result = producer.get();
         if (result == null) {
-            lock.lock();
+            producerLock.lock();
             try {
-                result = producer;
+                result = producer.get();
                 if (result == null) {
                     CamelContext camelContext = Objects.requireNonNull(getCamelContext(), "camelContext");
                     result = camelContext.getEndpoint(uri).createProducer();
                     ServiceHelper.startService(result);
-                    producer = result;
+                    producer.set(result);
                 }
             } finally {
-                lock.unlock();
+                producerLock.unlock();
             }
         }
         return result;
@@ -104,13 +105,11 @@ final class JsonValidatorEndpointValidator extends Validator {
     protected void doStop() throws Exception {
         // under the lock of the creation of the producer, so that a validation running meanwhile does not
         // leave a started producer behind
-        lock.lock();
+        producerLock.lock();
         try {
-            Producer stopped = producer;
-            producer = null;
-            ServiceHelper.stopService(stopped);
+            ServiceHelper.stopService(producer.getAndSet(null));
         } finally {
-            lock.unlock();
+            producerLock.unlock();
         }
     }
 }

@@ -23,6 +23,7 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.env.Environment;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.core.util.SupplierUtil;
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.core.util.Yaml;
 import jakarta.inject.Singleton;
@@ -57,6 +58,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -96,7 +98,7 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
     private final JsonSchemaTypes types;
     private final Environment environment;
     private final RestApiProcessorFactory openApi = new OpenApiRestApiProcessorFactory();
-    private volatile @Nullable Generated schemas;
+    private final Supplier<Generated> schemas = SupplierUtil.memoized(this::readSchemas);
 
     /**
      * @param types       The {@code @JsonSchema} types
@@ -283,22 +285,21 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
     }
 
     Generated schemas() {
-        Generated result = schemas;
-        if (result == null) {
-            List<Schema> all = new ArrayList<>();
-            for (JsonSchemaTypes.JsonSchemaType type : types.types()) {
-                try (InputStream in = environment.getResourceAsStream(type.resource()).orElse(null)) {
-                    if (in != null && Json.mapper().readTree(in) instanceof ObjectNode schema) {
-                        all.add(new Schema(type.type(), schema.path("$id").asText(null), schema));
-                    }
-                } catch (IOException e) {
-                    LOG.warn("Failed to read the JSON schema {} of {}: {}", type.resource(), type.type().getName(), e.getMessage());
+        return schemas.get();
+    }
+
+    private Generated readSchemas() {
+        List<Schema> all = new ArrayList<>();
+        for (JsonSchemaTypes.JsonSchemaType type : types.types()) {
+            try (InputStream in = environment.getResourceAsStream(type.resource()).orElse(null)) {
+                if (in != null && Json.mapper().readTree(in) instanceof ObjectNode schema) {
+                    all.add(new Schema(type.type(), schema.path("$id").asText(null), schema));
                 }
+            } catch (IOException e) {
+                LOG.warn("Failed to read the JSON schema {} of {}: {}", type.resource(), type.type().getName(), e.getMessage());
             }
-            result = Generated.of(all);
-            schemas = result;
         }
-        return result;
+        return Generated.of(all);
     }
 
     /**

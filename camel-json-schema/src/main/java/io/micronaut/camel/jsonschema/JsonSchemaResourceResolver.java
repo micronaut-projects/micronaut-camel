@@ -21,6 +21,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.io.ResourceLoader;
 import io.micronaut.core.io.scan.ClassPathResourceLoader;
 import io.micronaut.core.reflect.ClassUtils;
+import io.micronaut.core.util.SupplierUtil;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.camel.CamelContext;
@@ -36,8 +37,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * Resolves the {@code jsonschema:} resources of Camel, such as {@code json-validator:jsonschema:Order}, to the
@@ -74,8 +74,7 @@ final class JsonSchemaResourceResolver implements ResourceResolver {
 
     private final JsonSchemaTypes types;
     private final ResourceLoader resourceLoader;
-    private final Lock lock = new ReentrantLock();
-    private volatile @Nullable JsonSchemaBundler bundler;
+    private final Supplier<JsonSchemaBundler> bundler;
     private @Nullable CamelContext camelContext;
 
     /**
@@ -85,6 +84,7 @@ final class JsonSchemaResourceResolver implements ResourceResolver {
     JsonSchemaResourceResolver(JsonSchemaTypes types, Environment environment) {
         this.types = types;
         this.resourceLoader = ClassPathResourceLoader.defaultLoader(environment.getClassLoader());
+        this.bundler = SupplierUtil.memoized(() -> JsonSchemaBundler.of(types, resourceLoader));
     }
 
     @Override
@@ -119,23 +119,7 @@ final class JsonSchemaResourceResolver implements ResourceResolver {
     }
 
     private byte[] bundle(byte[] schema) {
-        if (!JACKSON_PRESENT) {
-            return schema;
-        }
-        JsonSchemaBundler result = bundler;
-        if (result == null) {
-            lock.lock();
-            try {
-                result = bundler;
-                if (result == null) {
-                    result = JsonSchemaBundler.of(types, resourceLoader);
-                    bundler = result;
-                }
-            } finally {
-                lock.unlock();
-            }
-        }
-        return result.bundle(schema);
+        return JACKSON_PRESENT ? bundler.get().bundle(schema) : schema;
     }
 
     /**
