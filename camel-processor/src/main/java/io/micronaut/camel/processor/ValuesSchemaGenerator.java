@@ -56,6 +56,7 @@ final class ValuesSchemaGenerator {
      * The suffix of the generated schemas, after the name of the configuration class.
      */
     static final String SUFFIX = ".values.json";
+    private static final String STRING = "string";
 
     // the characters to escape in a regular expression: escaping others is an error with the Unicode flag of ECMA-262
     private static final String SYNTAX_CHARACTERS = "^$\\.*+?()[]{}|/";
@@ -76,45 +77,10 @@ final class ValuesSchemaGenerator {
         String prefix = Names.kebabPrefix(classPrefix);
         Map<String, String> properties = new LinkedHashMap<>();
         options.forEach((name, option) -> {
-            List<String> values = option.getEnums();
-            if (values == null || values.isEmpty() || "boolean".equals(option.getType())) {
-                return;
+            if (hasValues(option)) {
+                String property = NameUtils.hyphenate(name);
+                properties.put(property, property(prefix + "." + property, option, enumType));
             }
-            String javaType = option.getJavaType() == null ? "" : option.getJavaType();
-            if (option.isMultiValue() || javaType.startsWith("java.util.Map") || javaType.startsWith("java.util.Properties")) {
-                return;
-            }
-            String property = NameUtils.hyphenate(name);
-            boolean list = "array".equals(option.getType()) || javaType.startsWith("java.util.List")
-                || javaType.startsWith("java.util.Set") || javaType.startsWith("java.util.Collection");
-            String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : "string";
-            String elementType = list ? elementType(javaType) : javaType;
-            boolean ignoreCase = "string".equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
-            StringBuilder schema = new StringBuilder("{");
-            StringBuilder valuesSchema = new StringBuilder();
-            if (ignoreCase) {
-                // Camel converts the text to the enum constant ignoring case
-                valuesSchema.append("\"type\":").append(string(valueType))
-                    .append(",\"pattern\":").append(string(ignoreCasePattern(values)))
-                    .append(",\"examples\":").append(array(values, valueType));
-            } else {
-                List<String> literals = values.stream().map(value -> value(value, valueType)).toList();
-                // a value that is not a number, such as unlimited for an integer option, is a string
-                boolean mixed = !"string".equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
-                valuesSchema.append("\"type\":").append(mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
-                    .append(",\"enum\":[").append(String.join(",", literals)).append(']');
-            }
-            if (list) {
-                // a comma separated list of values, or a list
-                schema.append("\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{").append(valuesSchema).append("}}]");
-            } else {
-                schema.append(valuesSchema);
-            }
-            if (ignoreCase) {
-                schema.append(",\"description\":").append(string("One of " + String.join(", ", values) + ", ignoring case."));
-            }
-            schema.append(",\"x-micronaut-path\":").append(string(prefix + "." + property)).append('}');
-            properties.put(property, schema.toString());
         });
         if (properties.isEmpty()) {
             return null;
@@ -197,6 +163,65 @@ final class ValuesSchemaGenerator {
     }
 
     /**
+     * @return Whether the schema has the option: a single value or a list of values that the catalog lists
+     */
+    private static boolean hasValues(BaseOptionModel option) {
+        List<String> values = option.getEnums();
+        if (values == null || values.isEmpty() || "boolean".equals(option.getType()) || option.isMultiValue()) {
+            return false;
+        }
+        String javaType = javaType(option);
+        return !javaType.startsWith("java.util.Map") && !javaType.startsWith("java.util.Properties");
+    }
+
+    /**
+     * @param path     The configuration property of the option
+     * @param option   The option
+     * @param enumType Whether a Java type, by name, is an enum
+     * @return The schema of the option
+     */
+    private static String property(String path, BaseOptionModel option, Predicate<String> enumType) {
+        List<String> values = option.getEnums();
+        boolean list = isList(option);
+        String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : STRING;
+        String elementType = list ? elementType(javaType(option)) : javaType(option);
+        boolean ignoreCase = STRING.equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
+        String schema = ignoreCase ? ignoreCaseValues(values) : enumValues(values, valueType);
+        if (list) {
+            // a comma separated list of values, or a list
+            schema = "\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{" + schema + "}}]";
+        }
+        if (ignoreCase) {
+            schema += ",\"description\":" + string("One of " + String.join(", ", values) + ", ignoring case.");
+        }
+        return "{" + schema + ",\"x-micronaut-path\":" + string(path) + "}";
+    }
+
+    private static String ignoreCaseValues(List<String> values) {
+        // Camel converts the text to the enum constant ignoring case
+        return "\"type\":" + string(STRING) + ",\"pattern\":" + string(ignoreCasePattern(values))
+            + ",\"examples\":" + array(values, STRING);
+    }
+
+    private static String enumValues(List<String> values, String valueType) {
+        List<String> literals = values.stream().map(value -> value(value, valueType)).toList();
+        // a value that is not a number, such as unlimited for an integer option, is a string
+        boolean mixed = !STRING.equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
+        return "\"type\":" + (mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
+            + ",\"enum\":[" + String.join(",", literals) + "]";
+    }
+
+    private static boolean isList(BaseOptionModel option) {
+        String javaType = javaType(option);
+        return "array".equals(option.getType()) || javaType.startsWith("java.util.List")
+            || javaType.startsWith("java.util.Set") || javaType.startsWith("java.util.Collection");
+    }
+
+    private static String javaType(BaseOptionModel option) {
+        return option.getJavaType() == null ? "" : option.getJavaType();
+    }
+
+    /**
      * A value of the enum keyword: a JSON number for a value of a numeric option that is a finite decimal
      * number, and else a JSON string. {@code NaN}, {@code Infinity} and Java literals such as {@code 1d} or
      * {@code 0x10} are no JSON numbers.
@@ -206,7 +231,7 @@ final class ValuesSchemaGenerator {
      * @return The JSON value
      */
     static String value(String value, String type) {
-        if (!"string".equals(type)) {
+        if (!STRING.equals(type)) {
             String number = value.trim();
             try {
                 return "integer".equals(type) ? new BigInteger(number).toString() : new BigDecimal(number).toString();

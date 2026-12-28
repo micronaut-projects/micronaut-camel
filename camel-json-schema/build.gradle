@@ -63,3 +63,12 @@ testing {
 tasks.named('check') {
     dependsOn(testing.suites.jsonValidatorTest)
 }
+
+// the coverage report of the build has the test suite of each module only
+configurations.named('coverageDataElementsForTest') {
+    def jsonValidatorTest = tasks.named('jsonValidatorTest', Test)
+    outgoing.artifact(jsonValidatorTest.map { it.extensions.getByType(JacocoTaskExtension).destinationFile }) {
+        type = ArtifactTypeDefinition.BINARY_DATA_TYPE
+        builtBy(jsonValidatorTest)
+    }
+}
