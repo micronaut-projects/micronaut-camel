@@ -8,11 +8,13 @@ from micronaut.context.annotation import Property
 from micronaut.test.extensions.junit5.annotation import MicronautTest
 from org.apache.camel import ConsumerTemplate, ProducerTemplate
 from org.junit.jupiter.api import AfterAll, Test, TestInstance
+from org.testcontainers.junit.jupiter import Testcontainers
 
 
 # the docs-kafka environment starts a Kafka broker and configures Micronaut Kafka with it
 # (see io.micronaut.camel.testservices.DocsServices)
 @MicronautTest(environments=["docs-kafka"])
+@Testcontainers(disabledWithoutDocker=True)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Property(name="spec.name", value="MessagingTest")
 class MessagingTest:

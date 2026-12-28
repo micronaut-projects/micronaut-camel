@@ -7,11 +7,13 @@ from micronaut.test.extensions.junit5.annotation import MicronautTest
 from org.apache.camel import FluentProducerTemplate
 from org.junit.jupiter.api import AfterAll, Test
 from org.springframework.data.redis.core import RedisTemplate
+from org.testcontainers.junit.jupiter import Testcontainers
 
 
 # the docs-redis environment starts a Redis server and configures Micronaut Redis with it
 # (see io.micronaut.camel.testservices.DocsServices)
 @MicronautTest(environments=["docs-redis"])
+@Testcontainers(disabledWithoutDocker=True)
 class GreetingCacheRoutesTest:
 
     producer: Annotated[FluentProducerTemplate, Inject]

@@ -1,3 +1,4 @@
+import json
 from typing import Annotated
 
 from jakarta.inject import Inject
@@ -14,7 +15,7 @@ class PetApiTest:
 
     @Test
     def serves_the_open_api_document_below_the_context_path(self) -> None:
-        document = self.client.toBlocking().retrieve("/api/api-doc")
+        document = json.loads(self.client.toBlocking().retrieve("/api/api-doc"))
 
-        assert '"title" : "Pet API"' in document or '"title":"Pet API"' in document, document
-        assert "/pets" in document, document
+        assert document["info"]["title"] == "Pet API", document
+        assert "/pets" in document["paths"], document
