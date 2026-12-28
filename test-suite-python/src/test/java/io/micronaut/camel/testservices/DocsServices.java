@@ -100,7 +100,8 @@ public final class DocsServices implements ApplicationContextConfigurer {
 
     private static synchronized GenericContainer<?> startRedis() {
         if (redis == null) {
-            GenericContainer<?> container = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            // several tests start this image: Podman closes idle connections, which fails the first request of a later start
+            GenericContainer<?> container = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379).withStartupAttempts(3);
             container.start();
             redis = container;
         }
