@@ -8,6 +8,9 @@ datasources:
     # Micronaut transactions run on Spring's DataSourceTransactionManager, which camel-sql joins
     transaction-manager: springJdbc
 micronaut:
+  security:
+    # the module of the camel-security samples is on the classpath, and the other samples need no authentication
+    enabled: false
   object-storage:
     local:
       # the object storage of io.micronaut.camel.docs.integrations.DocumentRoutes

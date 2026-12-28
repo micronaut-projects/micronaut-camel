@@ -1,18 +1,20 @@
 import time
 from typing import Annotated
 
-from io.micronaut.camel.testservices import RedisService
+from io.micronaut.camel.testservices import DocsServices
 from jakarta.inject import Inject
 from java.lang import String
 from micronaut.context import ApplicationContext
 from micronaut.test.extensions.junit5.annotation import MicronautTest
 from org.apache.camel import ProducerTemplate
 from org.junit.jupiter.api import AfterAll, Test, TestInstance
+from org.testcontainers.junit.jupiter import Testcontainers
 
 
 # the docs-redis environment starts a Redis server and configures Micronaut Redis with it
-# (see io.micronaut.camel.testservices.RedisService)
+# (see io.micronaut.camel.testservices.DocsServices)
 @MicronautTest(environments=["docs-redis"])
+@Testcontainers(disabledWithoutDocker=True)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OrderCacheRoutesTest:
 
@@ -22,7 +24,7 @@ class OrderCacheRoutesTest:
     @AfterAll
     def stop_redis(self) -> None:
         self.application_context.stop()
-        RedisService.stop()
+        DocsServices.stopRedis()
 
     @Test
     def orders_are_cached_and_counted(self) -> None:

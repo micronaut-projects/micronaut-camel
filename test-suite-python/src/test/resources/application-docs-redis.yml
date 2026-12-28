@@ -1,4 +1,5 @@
-# Micronaut Redis is only active when this is set before the application context is configured:
-# io.micronaut.camel.testservices.RedisService sets the address of the server it starts
+# the configuration of GreetingCacheRoutesTest and OrderCacheRoutesTest in micronaut.camel.docs.integrations
 redis:
+  # Micronaut Redis requires redis.* when the context starts, before io.micronaut.camel.testservices.DocsServices
+  # adds the URI of the server it starts
   uri: ${docs.redis.uri}

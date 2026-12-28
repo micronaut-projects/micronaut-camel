@@ -4,7 +4,7 @@ Besides the beans that Camel autowires from the Micronaut application context, M
 
 The `micronaut-event` component connects routes to Micronaut application events. A producer publishes the message body as an event, converted to the type in the URI; a consumer receives the events of that type, or every event with `micronaut-event:all`:
 
-snippet::io.micronaut.camel.docs.integrations.OrderEventRoutes[tags="routes", indent=0, title="Publishing and consuming application events", languages="java,kotlin,groovy"]
+snippet::io.micronaut.camel.docs.integrations.OrderEventRoutes[tags="routes", indent=0, title="Publishing and consuming application events"]
 
 <1> Publishes the body as an `OrderPlaced` event, which `@EventListener` methods receive.
 <2> Receives the `OrderPlaced` events, published by any bean with `ApplicationEventPublisher`.
@@ -21,7 +21,7 @@ Camel's polling consumers, such as the `file`, `ftp` and `sql` consumers, can ru
 
 A Micronaut cache cannot remove a key only if it still has the value that was read, so the repository locks each key while it adds or removes it. The locks belong to one application: they protect the repositories that use the same cache in it. With a distributed cache that several applications share, such as Redis, Hazelcast or Infinispan, one application can remove a key that another has just added, such as when Camel rolls back an exchange while another instance processes the same message, and the message can then be processed twice. Where that matters, use an idempotent repository that the store itself makes atomic, such as the repositories of Camel's `camel-hazelcast` or `camel-infinispan` components.
 
-snippet::io.micronaut.camel.docs.integrations.ImportRepositories[tags="repository", indent=0, title="An idempotent repository on a cache", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.ImportRepositories[tags="repository", indent=0, title="An idempotent repository on a cache", languages="java,python"]
 
 <1> The cache configured under `micronaut.caches.imports`.
 
@@ -29,7 +29,7 @@ snippet::io.micronaut.camel.docs.integrations.ImportRepositories[tags="repositor
 
 `MicronautCacheAggregationRepository` stores the exchanges that the aggregator EIP is aggregating in a Micronaut cache, as JSON written by the `JsonExchangeCodec` bean, which needs `micronaut-serde-jackson` or `micronaut-jackson-databind`. Bodies and headers can be JDK value types, collections of them, `@Serdeable` types and the types of `micronaut.camel.json.exchange-codec.allowed-types`, as for the <<transactions, JDBC aggregation repository>>.
 
-snippet::io.micronaut.camel.docs.integrations.BasketRepositories[tags="repository", indent=0, title="An aggregation repository on a cache", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.BasketRepositories[tags="repository", indent=0, title="An aggregation repository on a cache", languages="java,python"]
 
 <1> The cache configured under `micronaut.caches.baskets`. It must not evict the entries of the repository, so configure it without a `maximum-size`, a `maximum-weight` or an expiry.
 <2> The codec that writes the exchanges as JSON.
@@ -42,7 +42,7 @@ The `micronaut-json` data format reads and writes JSON with the Micronaut `JsonM
 
 The routes below use the three integrations above:
 
-snippet::io.micronaut.camel.docs.integrations.IntegrationRoutes[tags="routes", indent=0, title="Routes using Micronaut features", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.IntegrationRoutes[tags="routes", indent=0, title="Routes using Micronaut features", languages="java,python"]
 
 <1> The `file` consumer polls every second on the Micronaut scheduler.
 <2> The idempotent consumer uses the `imports` repository.
@@ -156,12 +156,12 @@ dependency:io.micronaut.camel:micronaut-camel-security[]
 
 Declare a policy as a named bean:
 
-snippet::io.micronaut.camel.docs.integrations.SecurityPolicies[tags="policies", indent=0, title="An authorization policy", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.SecurityPolicies[tags="policies", indent=0, title="An authorization policy", languages="java,python"]
 
 <1> Routes refer to the policy by its name.
 <2> The policy requires the `ROLE_ADMIN` role. With several roles, it requires one of them, or all of them with `setAllRolesRequired(true)`. Without roles, it only requires an authenticated user.
 
-snippet::io.micronaut.camel.docs.integrations.AdminRoutes[tags="routes", indent=0, title="A route that requires a role", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.AdminRoutes[tags="routes", indent=0, title="A route that requires a role", languages="java,python"]
 
 <1> The intercept URL map requires an authenticated user for the REST service.
 <2> An exchange that the policy rejects fails with a `CamelAuthorizationException`, and its `CamelHttpResponseCode` header is `401` without an authenticated user or `403` without the required roles, the status of the response of a `platform-http` route instead of `500`. Here the error handler handles the exception, so that the response of the `403 Forbidden` status has a short body instead of the stack trace.
@@ -236,7 +236,7 @@ redis:
   uri: redis://localhost:6379
 ----
 
-snippet::io.micronaut.camel.docs.integrations.GreetingCacheRoutes[tags="routes", indent=0, title="Routes using Redis", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.GreetingCacheRoutes[tags="routes", indent=0, title="Routes using Redis", languages="java,python"]
 
 <1> The `SET` command stores the `CamelRedis.Value` header under the `CamelRedis.Key` header. The host and port of the URI are required by its syntax, but the template decides the server.
 <2> The `GET` command sets the body to the value.
@@ -247,11 +247,11 @@ Like the template that the component creates without Spring Boot, the template s
 
 Camel's `bean-validator` component validates the message body with a `jakarta.validation.ValidatorFactory`, which Camel autowires from the application. https://micronaut-projects.github.io/micronaut-validation/latest/guide/[Micronaut Validation] provides one, which validates at compile time introspected beans without reflection, so the component works without Hibernate Validator, which can be excluded from the `micronaut-camel-bean-validator` dependency:
 
-snippet::io.micronaut.camel.docs.integrations.Ticket[tags="ticket", indent=0, title="A validated type", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.Ticket[tags="ticket", indent=0, title="A validated type", languages="java,python"]
 
 <1> Micronaut Validation validates introspected types, annotated with `@Introspected` or `@Serdeable`.
 
-snippet::io.micronaut.camel.docs.integrations.TicketRoutes[tags="routes", indent=0, title="Validating the body", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.TicketRoutes[tags="routes", indent=0, title="Validating the body", languages="java,python"]
 
 <1> An invalid ticket fails the exchange with a `BeanValidationException`, which lists the constraint violations.
 
@@ -272,7 +272,7 @@ micronaut:
         path: /var/documents
 ----
 
-snippet::io.micronaut.camel.docs.integrations.DocumentRoutes[tags="routes", indent=0, title="Storing and reading objects", languages="java,kotlin,groovy"]
+snippet::io.micronaut.camel.docs.integrations.DocumentRoutes[tags="routes", indent=0, title="Storing and reading objects"]
 
 <1> The URI names the object storage configuration: `documents`. The bucket, or container, is part of that configuration. `object-storage:default` uses the only object storage of the application.
 <2> The `get` operation reads the object into the body, as a byte array, or `null` when there is no such object. With `streaming=true`, the body is the `InputStream` of the object instead, which the route reads and which is closed when the exchange completes, so that large objects are not read into memory.
@@ -298,7 +298,7 @@ micronaut:
         url: http://localhost:8081
 ----
 
-snippet::io.micronaut.camel.docs.integrations.InventoryRoutes[tags="routes", indent=0, title="Calling a service", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.InventoryRoutes[tags="routes", indent=0, title="Calling a service", languages="java,python"]
 
 <1> The URI is the service ID and a path, `inventory/stock`, to which the `CamelHttpPath` header is appended. A URL, such as `micronaut-http:https://example.com/stock`, also works. The parameters that are not options of the endpoint are the query of the request, after the one of the `query` option if it is set, unless the `CamelHttpQuery` header sets one.
 
@@ -328,7 +328,7 @@ camel:
     mcp-tags: weather
 ----
 
-snippet::io.micronaut.camel.docs.integrations.WeatherTools[tags="routes", indent=0, title="A tool", languages="java"]
+snippet::io.micronaut.camel.docs.integrations.WeatherTools[tags="routes", indent=0, title="A tool", languages="java,python"]
 
 <1> The tool is exposed because its tag, `weather`, is selected. Its parameters describe its input schema.
 <2> The arguments of a call are message headers, and the body is the result of the call.
@@ -416,6 +416,6 @@ micronaut:
 <2> The thread pools of the Camel thread pool profile `bulk` run on the `io` executor.
 <3> The thread pools of the profile `ordered` stay Camel's.
 
-A Camel thread pool keeps the limits of its thread pool profile on the shared executor, with the semantics of Camel's own thread pools, which are JDK thread pools: `poolSize` of its tasks run at a time, the others wait in a queue of `maxQueueSize` tasks, in order, and only when the queue is full do more tasks run at a time, up to `maxPoolSize`; the rejected policy of the profile applies when the queue is full and `maxPoolSize` tasks run (with `Block`, an interrupted caller stops waiting and its task is rejected). A waiting task runs in the propagated context of the code that submitted it, such as its tracing context when the Micronaut executor propagates the context, never in the context of the task that ran before it. A `maxQueueSize` of 0 or less means no queue: a task runs at once, up to `maxPoolSize` tasks, or is rejected. Camel fills the options a profile does not set from the default profile (a `maxPoolSize` of 20, a `maxQueueSize` of 1000 and the `CallerRuns` policy), so a pool of one thread, such as that of `threads(1)`, runs its tasks one after the other, until 1000 tasks wait. Camel shuts a thread pool down when its route stops, which never shuts the Micronaut executor down. Thread pool profiles are `ThreadPoolProfile` beans, which camel-main registers, and EIPs use them by id, as in `threads().executorService("bulk")`. The thread names are those of the Micronaut executor. Scheduled thread pools, such as those of timers and polling consumers, stay Camel's: polling consumers can run on the Micronaut scheduler with `scheduler=micronaut`, as described above.
+A Camel thread pool keeps the limits of its thread pool profile on the shared executor, with the semantics of Camel's own thread pools, which are JDK thread pools: `poolSize` of its tasks run at a time, the others wait in a queue of `maxQueueSize` tasks, in order, and only when the queue is full do more tasks run at a time, up to `maxPoolSize`; the rejected policy of the profile applies when the queue is full and `maxPoolSize` tasks run (with `Block`, an interrupted caller stops waiting and its task is rejected). A waiting task runs in the propagated context of the code that submitted it, such as its tracing context when the Micronaut executor propagates the context, never in the context of the task that ran before it. A `maxQueueSize` of 0 or less means no queue: a task runs at once, up to `maxPoolSize` tasks, or is rejected. Camel fills the options a profile does not set from the default profile (a `maxPoolSize` of 20, a `maxQueueSize` of 1000 and the `CallerRuns` policy), so a pool of one thread, such as that of `threads(1)`, runs its tasks one after the other, until 1000 tasks wait. Camel shuts a thread pool down when its route stops, which never shuts the Micronaut executor down. Thread pool profiles are configured with `camel.threadpool.config.<id>.*` (see the map options in <<configuration, Configuration>>), or are `ThreadPoolProfile` beans, which camel-main registers, and EIPs use them by id, as in `threads().executorService("bulk")`. The thread names are those of the Micronaut executor. Scheduled thread pools, such as those of timers and polling consumers, stay Camel's: polling consumers can run on the Micronaut scheduler with `scheduler=micronaut`, as described above.
 
 Camel also runs its own thread pools on virtual threads with `camel.main.virtual-threads-enabled: true`. That option sets the `camel.threads.virtual.enabled` system property, so it applies to every Camel context of the JVM, and only to Camel's thread pools: with `micronaut.camel.executors.enabled`, it applies to the scheduled thread pools and to the profiles mapped to `camel`.
