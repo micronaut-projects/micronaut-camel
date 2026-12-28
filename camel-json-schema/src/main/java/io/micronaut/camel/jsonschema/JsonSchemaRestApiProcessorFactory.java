@@ -44,6 +44,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The API documents of the REST DSL, as camel-openapi-java renders them, with the JSON schemas that Micronaut
@@ -89,6 +91,7 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
     private static final String REF = "$ref";
     private static final String DEFS = "$defs";
     private static final String TYPE = "type";
+    private static final Pattern NOT_ASCII = Pattern.compile("[^\\x00-\\x7F]+");
 
     private final JsonSchemaTypes types;
     private final Environment environment;
@@ -267,7 +270,9 @@ final class JsonSchemaRestApiProcessorFactory implements RestApiProcessorFactory
 
     private static String encodeFragment(String fragment) {
         try {
-            return fragment.isEmpty() ? "" : new URI(null, null, fragment).getRawFragment();
+            // URI only encodes the ASCII characters that are not allowed, and its toASCIIString normalizes the others
+            return fragment.isEmpty() ? "" : NOT_ASCII.matcher(new URI(null, null, fragment).getRawFragment())
+                .replaceAll(characters -> URLEncoder.encode(characters.group(), StandardCharsets.UTF_8));
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("Not a fragment: " + fragment, e);
         }

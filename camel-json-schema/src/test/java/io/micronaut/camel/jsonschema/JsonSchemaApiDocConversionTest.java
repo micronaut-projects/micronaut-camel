@@ -160,8 +160,10 @@ class JsonSchemaApiDocConversionTest {
             {"properties": {
                "encoded": {"$ref": "#/%24defs/50%25%20off~1%C3%A9t%C3%A9"},
                "raw": {"$ref": "#/$defs/50% off~1\u00e9t\u00e9"},
-               "nested": {"$ref": "#/$defs/a+b/properties/unit%20price"}},
-             "$defs": {"50% off/\u00e9t\u00e9": {"title": "sale"}, "a+b": {"properties": {"unit price": {"title": "price"}}}}}
+               "nested": {"$ref": "#/$defs/a+b/properties/unit%20price"},
+               "composed": {"$ref": "#/$defs/a+b/properties/caf%C3%A9"},
+               "decomposed": {"$ref": "#/$defs/a+b/properties/cafe%CC%81"}},
+             "$defs": {"50% off/\u00e9t\u00e9": {"title": "sale"}, "a+b": {"properties": {"unit price": {"title": "price"}, "caf\u00e9": {}, "cafe\u0301": {}}}}}
             """;
         ObjectNode document = convertParcel("3.1.0", schema, "");
         JsonNode properties = document.at("/components/schemas/Parcel/properties");
@@ -170,6 +172,8 @@ class JsonSchemaApiDocConversionTest {
         assertEquals("sale", referenced(document, "/raw").path("title").asText(), document::toString);
         // what follows the name of the definition stays encoded, as the reference is a URI
         assertEquals("#/components/schemas/Parcel_a_b/properties/unit%20price", properties.at("/nested/$ref").asText());
+        assertEquals("#/components/schemas/Parcel_a_b/properties/caf%C3%A9", properties.at("/composed/$ref").asText());
+        assertEquals("#/components/schemas/Parcel_a_b/properties/cafe%CC%81", properties.at("/decomposed/$ref").asText());
         assertEquals("price", document.at("/components/schemas/Parcel_a_b/properties/unit price/title").asText(), document::toString);
     }
 
