@@ -78,6 +78,28 @@ class CamelConfigVisitorTest {
     }
 
     @Test
+    void hyphenatesThePrefixOfCamelCaseExtensions() {
+        Map<String, String> sources = generate("""
+            package test;
+
+            import io.micronaut.camel.annotation.CamelConfig;
+
+            @CamelConfig(requirements = CamelConfig.Kind.LANGUAGE, configurations = CamelConfig.Kind.LANGUAGE, include = "exchangeProperty")
+            final class Marker {
+            }
+            """);
+
+        String requirement = sources.get("RequiresCamelExchangePropertyLanguage.java");
+        assertTrue(requirement.contains("group = \"camel.language\""), requirement);
+        assertTrue(requirement.contains("name = \"exchange-property\""), requirement);
+        assertTrue(requirement.contains("camel.language.exchange-property.enabled=false"), requirement);
+        // the service file keeps the name of the extension
+        assertTrue(requirement.contains("classpath:META-INF/services/org/apache/camel/language/exchangeProperty"), requirement);
+        String configuration = sources.get("ExchangePropertyLanguageConfiguration.java");
+        assertTrue(configuration.contains("@ConfigurationProperties(\"camel.language.exchange-property\")"), configuration);
+    }
+
+    @Test
     void generatesComponentConfiguration() {
         Map<String, String> sources = generate("""
             package test;

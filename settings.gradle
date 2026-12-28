@@ -39,6 +39,7 @@ include 'camel-jms'
 include 'camel-kafka'
 include 'camel-jpa'
 include 'camel-leveldb'
+include 'camel-json-schema'
 include 'camel-management'
 include 'camel-nats'
 include 'camel-paho-mqtt5'
@@ -97,4 +98,5 @@ micronautBuild {
     importMicronautCatalog("micronaut-mongodb")
     importMicronautCatalog("micronaut-opensearch")
     importMicronautCatalog("micronaut-openapi")
+    importMicronautCatalog("micronaut-json-schema")
 }
