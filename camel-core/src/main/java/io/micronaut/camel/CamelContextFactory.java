@@ -16,6 +16,9 @@
 package io.micronaut.camel;
 
 import io.micronaut.camel.graal.NativePackageScanResourceResolver;
+import io.micronaut.camel.json.JsonMissTypeConverter;
+import io.micronaut.camel.optimizations.CamelServiceIndex;
+import io.micronaut.camel.optimizations.IndexedCamelContext;
 import io.micronaut.camel.properties.MicronautPropertiesSource;
 import io.micronaut.camel.registry.CamelInternal;
 import io.micronaut.camel.registry.MicronautBeanRepository;
@@ -34,6 +37,7 @@ import org.apache.camel.ProducerTemplate;
 import org.apache.camel.TypeConverter;
 import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.spi.PackageScanResourceResolver;
+import org.apache.camel.spi.TypeConverterRegistry;
 
 import java.util.List;
 
@@ -62,14 +66,21 @@ final class CamelContextFactory {
     @Bean(preDestroy = "shutdownCamel")
     MicronautCamelMain camelMain(BeanContext beanContext, Environment environment, ConversionService conversionService,
                                  List<CamelMainInitializer> initializers) {
-        DefaultCamelContext camelContext = new DefaultCamelContext(false);
+        // the index of Camel's service files, when Micronaut AOT computed it with micronaut-camel-aot
+        DefaultCamelContext camelContext = CamelServiceIndex.find()
+            .<DefaultCamelContext>map(index -> new IndexedCamelContext(index,
+                environment.getProperty(IndexedCamelContext.SCAN_CLASSPATH, Boolean.class, false)))
+            .orElseGet(() -> new DefaultCamelContext(false));
         // camel-main sets the name once the context is built, too late for the names of Camel's threads
         environment.getProperty("camel.main.name", String.class).ifPresent(camelContext.getCamelContextExtension()::setName);
         MicronautRegistry registry = new MicronautRegistry(new MicronautBeanRepository(beanContext));
         registry.setCamelContext(camelContext);
         camelContext.getCamelContextExtension().setRegistry(registry);
         camelContext.getPropertiesComponent().addPropertiesSource(new MicronautPropertiesSource(environment));
-        camelContext.getTypeConverterRegistry().addFallbackTypeConverter(new ConversionServiceTypeConverter(conversionService), false);
+        TypeConverterRegistry typeConverters = camelContext.getTypeConverterRegistry();
+        // Camel asks the fallback converter that is registered first last
+        typeConverters.addFallbackTypeConverter(new JsonMissTypeConverter(typeConverters), false);
+        typeConverters.addFallbackTypeConverter(new ConversionServiceTypeConverter(conversionService), false);
         if (NativePackageScanResourceResolver.inNativeImage()) {
             camelContext.getCamelContextExtension().addContextPlugin(PackageScanResourceResolver.class, new NativePackageScanResourceResolver());
         }

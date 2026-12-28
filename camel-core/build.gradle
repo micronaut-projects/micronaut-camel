@@ -25,6 +25,7 @@ dependencies {
     testImplementation(mnTest.micronaut.test.junit5)
     // its MessagingApplication is an embedded application that is only a bean without another
     testImplementation(mn.micronaut.messaging)
+    testImplementation(mnTest.junit.jupiter.params)
     testImplementation(mn.graalvm.nativeimage)
     testImplementation(libs.camel.bean)
     testImplementation(libs.camel.direct)
@@ -33,6 +34,7 @@ dependencies {
     testImplementation(libs.camel.mock)
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.seda)
+    testImplementation(libs.camel.sql)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.yaml.dsl)
     testImplementation(libs.camel.file)
@@ -74,11 +76,30 @@ testing {
                 runtimeOnly(mnLogging.logback.classic)
             }
         }
+        // Camel autowires the clients of Micronaut MongoDB, Micronaut OpenSearch and Micronaut Jackson
+        // Databind, with no integration code
+        autowireTest(JvmTestSuite) {
+            useJUnitJupiter()
+            dependencies {
+                annotationProcessor(mn.micronaut.inject.java)
+                implementation(project())
+                implementation(mnTest.micronaut.test.junit5)
+                implementation(libs.camel.direct)
+                implementation(libs.camel.jackson)
+                implementation(libs.camel.jackson3)
+                implementation(libs.camel.mongodb)
+                implementation(libs.camel.opensearch)
+                implementation(mn.micronaut.jackson.databind)
+                implementation(mnMongo.micronaut.mongo.sync)
+                implementation(mnOpensearch.micronaut.opensearch.restclient)
+                runtimeOnly(mnLogging.logback.classic)
+            }
+        }
     }
 }
 
 tasks.named('check') {
-    dependsOn(testing.suites.pulsarTest)
+    dependsOn(testing.suites.pulsarTest, testing.suites.autowireTest)
 }
 
 tasks.named('prepareJavadocAggregation') {
