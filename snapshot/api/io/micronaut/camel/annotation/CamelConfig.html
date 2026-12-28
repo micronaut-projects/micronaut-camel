@@ -63,6 +63,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#include()" tabindex="0">include</a></li>
 <li><a href="#artifacts()" tabindex="0">artifacts</a></li>
 <li><a href="#exclude()" tabindex="0">exclude</a></li>
+<li><a href="#mapOptions()" tabindex="0">mapOptions</a></li>
 </ol>
 </li>
 </ol>
@@ -146,9 +147,16 @@ them by default.</div>
 <div class="block">The camel-main configuration groups to generate <code>@ConfigurationProperties</code> for, such as
 <code>camel.main</code> or <code>camel.vault.*</code>.</div>
 </div>
-<div class="col-first odd-row-color"><code><a href="CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a>[]</code></div>
-<div class="col-second odd-row-color"><code><a href="#requirements()" class="member-name-link">requirements</a></code></div>
+<div class="col-first odd-row-color"><code>boolean</code></div>
+<div class="col-second odd-row-color"><code><a href="#mapOptions()" class="member-name-link">mapOptions</a></code></div>
 <div class="col-last odd-row-color">
+<div class="block">Whether to generate a <code>CamelMapOptions</code> class with the names of the camel-main options that are maps: those
+of values, such as <code>camel.rest.api-properties</code>, and those of groups of options, such as
+<code>camel.threadpool.config</code>.</div>
+</div>
+<div class="col-first even-row-color"><code><a href="CamelConfig.Kind.html" title="enum class in io.micronaut.camel.annotation">CamelConfig.Kind</a>[]</code></div>
+<div class="col-second even-row-color"><code><a href="#requirements()" class="member-name-link">requirements</a></code></div>
+<div class="col-last even-row-color">
 <div class="block">The kinds of Camel extension to generate a requirement annotation for, such as
 <code>@RequiresCamelKafka</code> for the <code>kafka</code> component.</div>
 </div>
@@ -268,6 +276,25 @@ and <code>https</code> components.</div>
 <dl class="notes">
 <dt>Default:</dt>
 <dd><code>{}</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="mapOptions()">
+<h3>mapOptions</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="return-type">boolean</span>&nbsp;<span class="element-name">mapOptions</span></div>
+<div class="block">Whether to generate a <code>CamelMapOptions</code> class with the names of the camel-main options that are maps: those
+of values, such as <code>camel.rest.api-properties</code>, and those of groups of options, such as
+<code>camel.threadpool.config</code>.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>Whether to generate the names of the map options</dd>
+</dl>
+<dl class="notes">
+<dt>Default:</dt>
+<dd><code>false</code></dd>
 </dl>
 </div>
 </section>

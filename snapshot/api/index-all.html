@@ -156,6 +156,7 @@ the <code>camel.beans.&lt;name&gt;.&lt;option&gt;</code> setting of a component 
     <code>KafkaComponentConfiguration</code> for <code>camel.component.kafka</code>
     <code>@ConfigurationProperties</code> per camel-main configuration group, such as
     <code>CamelMainConfiguration</code> for <code>camel.main</code>
+    the names of the camel-main options that are maps, in <code>CamelMapOptions</code>
 </div>
 </dd>
 <dt><a href="io/micronaut/camel/processor/CamelConfigVisitor.html#%3Cinit%3E()" class="member-name-link">CamelConfigVisitor()</a> - Constructor for class io.micronaut.camel.processor.<a href="io/micronaut/camel/processor/CamelConfigVisitor.html" title="class in io.micronaut.camel.processor">CamelConfigVisitor</a></dt>
@@ -1016,6 +1017,12 @@ serializable type.</div>
 <dd>
 <div class="block">The camel-main configuration groups to generate <code>@ConfigurationProperties</code> for, such as
 <code>camel.main</code> or <code>camel.vault.*</code>.</div>
+</dd>
+<dt><a href="io/micronaut/camel/annotation/CamelConfig.html#mapOptions()" class="member-name-link">mapOptions()</a> - Element in annotation interface io.micronaut.camel.annotation.<a href="io/micronaut/camel/annotation/CamelConfig.html" title="annotation interface in io.micronaut.camel.annotation">CamelConfig</a></dt>
+<dd>
+<div class="block">Whether to generate a <code>CamelMapOptions</code> class with the names of the camel-main options that are maps: those
+of values, such as <code>camel.rest.api-properties</code>, and those of groups of options, such as
+<code>camel.threadpool.config</code>.</div>
 </dd>
 <dt><a href="io/micronaut/camel/json/MicronautJsonDataFormat.html#marshal(org.apache.camel.Exchange,java.lang.Object,java.io.OutputStream)" class="member-name-link">marshal(Exchange, Object, OutputStream)</a> - Method in class io.micronaut.camel.json.<a href="io/micronaut/camel/json/MicronautJsonDataFormat.html" title="class in io.micronaut.camel.json">MicronautJsonDataFormat</a></dt>
 <dd>&nbsp;</dd>

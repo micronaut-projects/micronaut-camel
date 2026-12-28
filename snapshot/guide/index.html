@@ -1103,6 +1103,134 @@ queue-size = 500</code></pre>
 <p>Camel logs a summary of the options it applied when the application starts.</p>
 </div>
 <div class="sect2">
+<h3 id="_map_options">Map options</h3>
+<div class="paragraph">
+<p>Some Camel options are maps, such as the thread pool profiles of <code>camel.threadpool.config</code>, the REST options of <code>camel.rest.api-properties</code> and <code>camel.rest.cors-headers</code>, and <code>camel.main.global-options</code>. They are set as nested configuration, and the keys are kept as written, dots included:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">camel.threadpool.config.bulk.pool-size=20
+camel.threadpool.config.bulk.max-pool-size=50
+camel.rest.api-properties.api.title=Orders
+camel.rest.api-properties.api.version=1.0.0
+camel.rest.cors-headers.Access-Control-Max-Age=3600</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">camel:
+  threadpool:
+    config:
+      bulk:
+        pool-size: 20
+        max-pool-size: 50
+  rest:
+    api-properties:
+      api.title: Orders
+      api.version: 1.0.0
+    cors-headers:
+      Access-Control-Max-Age: 3600</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[camel.threadpool.config.bulk]
+pool-size = 20
+max-pool-size = 50
+
+[camel.rest.api-properties]
+"api.title" = "Orders"
+"api.version" = "1.0.0"
+
+[camel.rest.cors-headers]
+Access-Control-Max-Age = 3600</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">camel {
+  threadpool {
+    config {
+      bulk {
+        poolSize = 20
+        maxPoolSize = 50
+      }
+    }
+  }
+  rest {
+    apiProperties {
+      api.title = "Orders"
+      api.version = "1.0.0"
+    }
+    corsHeaders {
+      AccessControlMaxAge = 3600
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  camel {
+    threadpool {
+      config {
+        bulk {
+          pool-size = 20
+          max-pool-size = 50
+        }
+      }
+    }
+    rest {
+      api-properties {
+        "api.title" = "Orders"
+        "api.version" = "1.0.0"
+      }
+      cors-headers {
+        Access-Control-Max-Age = 3600
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "camel": {
+    "threadpool": {
+      "config": {
+        "bulk": {
+          "pool-size": 20,
+          "max-pool-size": 50
+        }
+      }
+    },
+    "rest": {
+      "api-properties": {
+        "api.title": "Orders",
+        "api.version": "1.0.0"
+      },
+      "cors-headers": {
+        "Access-Control-Max-Age": 3600
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Camel&#8217;s own <code>camel.rest.cors-headers[Access-Control-Max-Age]</code> syntax also works in property files and system properties, the keys in brackets kept as written. The option can be written in kebab case or in camel case (<code>camel.rest.apiProperties</code>), and the settings of a thread pool profile too.</p>
+</div>
+<div class="paragraph">
+<p>An entry set in several property sources takes the value of the property source that wins in Micronaut, whatever its form: <code>-Dcamel.rest.apiProperties.api.title=Payments</code> overrides <code>api.title</code> of the <code>application.yml</code> above, and leaves its other entries. Within one property source, Camel&#8217;s bracket syntax wins over the dotted form, and kebab case over camel case. A map option can also be set as a whole, such as <code>camel.rest.api-properties: "#bean:restProperties"</code> to use the map of a bean. The JVM system properties are read as the Micronaut property source they are, so camel-main does not read them a second time (it would bind the dotted entries of a map as nested options): set <code>camel.main.auto-configuration-system-properties-enabled</code> to <code>true</code> to have camel-main read them too. The <code>CAMEL_*</code> environment variables of the process are still read by camel-main.</p>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_several_instances_of_a_component">Several instances of a component</h3>
 <div class="paragraph">
 <p><code>camel.component.&lt;name&gt;.<strong></code> configures the component of that name. To use the same component with two configurations, for example two Kafka clusters, declare a second instance with camel-main&#8217;s <code>camel.beans.</strong></code> options: the bean name becomes the scheme of its endpoints.</p>
@@ -9131,7 +9259,7 @@ type = "cached"</code></pre>
 </table>
 </div>
 <div class="paragraph">
-<p>A Camel thread pool keeps the limits of its thread pool profile on the shared executor, with the semantics of Camel&#8217;s own thread pools, which are JDK thread pools: <code>poolSize</code> of its tasks run at a time, the others wait in a queue of <code>maxQueueSize</code> tasks, in order, and only when the queue is full do more tasks run at a time, up to <code>maxPoolSize</code>; the rejected policy of the profile applies when the queue is full and <code>maxPoolSize</code> tasks run (with <code>Block</code>, an interrupted caller stops waiting and its task is rejected). A waiting task runs in the propagated context of the code that submitted it, such as its tracing context when the Micronaut executor propagates the context, never in the context of the task that ran before it. A <code>maxQueueSize</code> of 0 or less means no queue: a task runs at once, up to <code>maxPoolSize</code> tasks, or is rejected. Camel fills the options a profile does not set from the default profile (a <code>maxPoolSize</code> of 20, a <code>maxQueueSize</code> of 1000 and the <code>CallerRuns</code> policy), so a pool of one thread, such as that of <code>threads(1)</code>, runs its tasks one after the other, until 1000 tasks wait. Camel shuts a thread pool down when its route stops, which never shuts the Micronaut executor down. Thread pool profiles are <code>ThreadPoolProfile</code> beans, which camel-main registers, and EIPs use them by id, as in <code>threads().executorService("bulk")</code>. The thread names are those of the Micronaut executor. Scheduled thread pools, such as those of timers and polling consumers, stay Camel&#8217;s: polling consumers can run on the Micronaut scheduler with <code>scheduler=micronaut</code>, as described above.</p>
+<p>A Camel thread pool keeps the limits of its thread pool profile on the shared executor, with the semantics of Camel&#8217;s own thread pools, which are JDK thread pools: <code>poolSize</code> of its tasks run at a time, the others wait in a queue of <code>maxQueueSize</code> tasks, in order, and only when the queue is full do more tasks run at a time, up to <code>maxPoolSize</code>; the rejected policy of the profile applies when the queue is full and <code>maxPoolSize</code> tasks run (with <code>Block</code>, an interrupted caller stops waiting and its task is rejected). A waiting task runs in the propagated context of the code that submitted it, such as its tracing context when the Micronaut executor propagates the context, never in the context of the task that ran before it. A <code>maxQueueSize</code> of 0 or less means no queue: a task runs at once, up to <code>maxPoolSize</code> tasks, or is rejected. Camel fills the options a profile does not set from the default profile (a <code>maxPoolSize</code> of 20, a <code>maxQueueSize</code> of 1000 and the <code>CallerRuns</code> policy), so a pool of one thread, such as that of <code>threads(1)</code>, runs its tasks one after the other, until 1000 tasks wait. Camel shuts a thread pool down when its route stops, which never shuts the Micronaut executor down. Thread pool profiles are configured with <code>camel.threadpool.config.&lt;id&gt;.*</code> (see the map options in <a href="#configuration">Configuration</a>), or are <code>ThreadPoolProfile</code> beans, which camel-main registers, and EIPs use them by id, as in <code>threads().executorService("bulk")</code>. The thread names are those of the Micronaut executor. Scheduled thread pools, such as those of timers and polling consumers, stay Camel&#8217;s: polling consumers can run on the Micronaut scheduler with <code>scheduler=micronaut</code>, as described above.</p>
 </div>
 <div class="paragraph">
 <p>Camel also runs its own thread pools on virtual threads with <code>camel.main.virtual-threads-enabled: true</code>. That option sets the <code>camel.threads.virtual.enabled</code> system property, so it applies to every Camel context of the JVM, and only to Camel&#8217;s thread pools: with <code>micronaut.camel.executors.enabled</code>, it applies to the scheduled thread pools and to the profiles mapped to <code>camel</code>.</p>
