@@ -142,7 +142,7 @@ class JsonSchemaApiDocConversionTest {
     @Test
     void definitionsDoNotReplaceOtherComponents() throws Exception {
         String schema = """
-            {"properties": {"size": {"$ref": "#/$defs/size"}, "a": {"$ref": "#/$defs/a b"}, "b": {"$ref": "#/$defs/a_b"}},
+            {"properties": {"size": {"$ref": "#/$defs/size"}, "a": {"$ref": "#/$defs/a%20b"}, "b": {"$ref": "#/$defs/a_b"}},
              "$defs": {"size": {"title": "generated"}, "a b": {"title": "first"}, "a_b": {"title": "second"}}}
             """;
         ObjectNode document = convertParcel("3.1.0", schema, ", \"Parcel_size\": {\"title\": \"unrelated\"}");
@@ -152,6 +152,52 @@ class JsonSchemaApiDocConversionTest {
         assertEquals("generated", referenced(document, "/size").path("title").asText(), schemas::toString);
         assertEquals("first", referenced(document, "/a").path("title").asText(), schemas::toString);
         assertEquals("second", referenced(document, "/b").path("title").asText(), schemas::toString);
+    }
+
+    @Test
+    void readsPercentEncodedReferences() throws Exception {
+        String schema = """
+            {"properties": {
+               "encoded": {"$ref": "#/%24defs/50%25%20off~1%C3%A9t%C3%A9"},
+               "raw": {"$ref": "#/$defs/50% off~1\u00e9t\u00e9"},
+               "nested": {"$ref": "#/$defs/a+b/properties/unit%20price"},
+               "composed": {"$ref": "#/$defs/a+b/properties/caf%C3%A9"},
+               "decomposed": {"$ref": "#/$defs/a+b/properties/cafe%CC%81"}},
+             "$defs": {"50% off/\u00e9t\u00e9": {"title": "sale"}, "a+b": {"properties": {"unit price": {"title": "price"}, "caf\u00e9": {}, "cafe\u0301": {}}}}}
+            """;
+        ObjectNode document = convertParcel("3.1.0", schema, "");
+        JsonNode properties = document.at("/components/schemas/Parcel/properties");
+
+        assertEquals("sale", referenced(document, "/encoded").path("title").asText(), document::toString);
+        assertEquals("sale", referenced(document, "/raw").path("title").asText(), document::toString);
+        // what follows the name of the definition stays encoded, as the reference is a URI
+        assertEquals("#/components/schemas/Parcel_a_b/properties/unit%20price", properties.at("/nested/$ref").asText());
+        assertEquals("#/components/schemas/Parcel_a_b/properties/caf%C3%A9", properties.at("/composed/$ref").asText());
+        assertEquals("#/components/schemas/Parcel_a_b/properties/cafe%CC%81", properties.at("/decomposed/$ref").asText());
+        assertEquals("price", document.at("/components/schemas/Parcel_a_b/properties/unit price/title").asText(), document::toString);
+    }
+
+    @Test
+    void aConstantOfOpenApi30KeepsTheOtherValuesOut() throws Exception {
+        JsonNode properties = convert30("""
+            {"properties": {
+               "none": {"type": "null", "const": "x"},
+               "null": {"type": "null", "const": null},
+               "one": {"enum": ["x", "y"], "const": "x"},
+               "excluded": {"enum": ["y"], "const": "x"},
+               "text": {"type": "string", "const": "x"}
+             }}
+            """).at("/components/schemas/Parcel/properties");
+
+        assertFalse(accepts30(properties.path("none"), "\"x\""), properties::toString);
+        assertFalse(accepts30(properties.path("none"), "null"), properties::toString);
+        assertTrue(accepts30(properties.path("null"), "null"), properties::toString);
+        assertFalse(accepts30(properties.path("null"), "\"x\""), properties::toString);
+        assertTrue(accepts30(properties.path("one"), "\"x\""), properties::toString);
+        assertFalse(accepts30(properties.path("one"), "\"y\""), properties::toString);
+        assertFalse(accepts30(properties.path("excluded"), "\"x\""), properties::toString);
+        assertFalse(accepts30(properties.path("excluded"), "\"y\""), properties::toString);
+        assertEquals("{\"type\":\"string\",\"enum\":[\"x\"]}", properties.path("text").toString());
     }
 
     @Test

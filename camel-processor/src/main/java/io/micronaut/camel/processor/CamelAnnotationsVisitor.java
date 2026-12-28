@@ -113,18 +113,7 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
             return;
         }
         if (context.getLanguage() == VisitorContext.Language.PYTHON) {
-            // the attributes of a Python class are bean properties, which Micronaut injects through setters
-            for (PropertyElement property : element.getBeanProperties()) {
-                if (isEndpointInjection(property)) {
-                    property.annotate(INJECT);
-                    qualify(property, property, element, context);
-                } else if (property.hasDeclaredAnnotation(BEAN_INJECT)) {
-                    property.annotate(INJECT);
-                    beanInject(property, property);
-                } else if (property.hasDeclaredAnnotation(PROPERTY_INJECT)) {
-                    propertyInject(property, property, context);
-                }
-            }
+            visitProperties(element, context);
         }
         if (element.hasDeclaredAnnotation(CONVERTER)) {
             ConverterGenerator.converterLoader(element, context).ifPresent(loader -> write(loader, element, context));
@@ -143,6 +132,27 @@ public final class CamelAnnotationsVisitor implements TypeElementVisitor<Object,
         }
         // also for a class with @Consume methods only, which needs no factory
         writeNativeMetadata(element, nativeMetadata(element, types), context);
+    }
+
+    /**
+     * Makes the attributes of a Python class injection points: they are bean properties, which Micronaut injects
+     * through setters.
+     *
+     * @param element The Python class
+     * @param context The visitor context
+     */
+    private void visitProperties(ClassElement element, VisitorContext context) {
+        for (PropertyElement property : element.getBeanProperties()) {
+            if (isEndpointInjection(property)) {
+                property.annotate(INJECT);
+                qualify(property, property, element, context);
+            } else if (property.hasDeclaredAnnotation(BEAN_INJECT)) {
+                property.annotate(INJECT);
+                beanInject(property, property);
+            } else if (property.hasDeclaredAnnotation(PROPERTY_INJECT)) {
+                propertyInject(property, property, context);
+            }
+        }
     }
 
     /**
