@@ -171,10 +171,10 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
     }
 
     /**
-     * @return The names of the queues
+     * @return The names of the queues, each once: {@code concurrentConsumers} is for several consumers of a queue
      */
     final List<String> queueNames() {
-        return queues == null ? List.of() : Stream.of(queues.split(",")).map(String::trim).filter(name -> !name.isEmpty()).toList();
+        return queues == null ? List.of() : Stream.of(queues.split(",")).map(String::trim).filter(name -> !name.isEmpty()).distinct().toList();
     }
 
     /**

@@ -91,6 +91,8 @@ class MicronautRabbitmqEndpointTest {
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&concurrentConsumers=0").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&exclusive=true&concurrentConsumers=2").createConsumer(exchange -> { }));
         assertDoesNotThrow(() -> endpoint("orders?queues=a,b&exclusive=true").createConsumer(exchange -> { }));
+        // one consumer for each queue, or the broker refuses the second one of an exclusive queue
+        assertEquals(List.of("a", "b"), endpoint("orders?queues=a, b,a&exclusive=true").queueNames());
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=0").createConsumer(exchange -> { }));
         assertDoesNotThrow(() -> endpoint("orders?queues=a&prefetchCount=0&acknowledgeMode=none").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=-1&acknowledgeMode=none").createConsumer(exchange -> { }));
