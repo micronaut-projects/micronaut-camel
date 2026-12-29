@@ -87,7 +87,7 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
     private AcknowledgeMode acknowledgeMode = AcknowledgeMode.AUTO;
     @UriParam(label = "consumer", defaultValue = "false", description = "Whether a message that the route fails to process goes back to its queue, rather than to its dead letter exchange if any.")
     private boolean requeue;
-    @UriParam(label = "consumer", defaultValue = "false", description = "Whether the queues have no other consumers.")
+    @UriParam(label = "consumer", defaultValue = "false", description = "Whether the queues have no other consumers. It needs concurrentConsumers to be 1.")
     private boolean exclusive;
     @UriParam(label = "consumer", defaultValue = "250", description = "How many unacknowledged messages the broker sends to each consumer of a queue.")
     private int prefetchCount = 250;
@@ -139,6 +139,11 @@ public class MicronautRabbitmqEndpoint extends DefaultEndpoint implements Header
         }
         if (concurrentConsumers < 1) {
             throw new IllegalArgumentException("The concurrentConsumers option must be at least 1");
+        }
+        if (exclusive && concurrentConsumers > 1) {
+            // each of them is a consumer of its own for the broker, which refuses all but the first
+            throw new IllegalArgumentException("The exclusive option needs the concurrentConsumers option to be 1: a queue with an"
+                + " exclusive consumer has no other consumers");
         }
         if (acknowledgeMode != AcknowledgeMode.NONE && prefetchCount < 1) {
             // the broker takes zero for no limit, so the whole queue may end up in memory

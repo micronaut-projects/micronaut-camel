@@ -89,6 +89,8 @@ class MicronautRabbitmqEndpointTest {
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?confirm=false&mandatory=true").createProducer());
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&concurrentConsumers=0").createConsumer(exchange -> { }));
+        assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&exclusive=true&concurrentConsumers=2").createConsumer(exchange -> { }));
+        assertDoesNotThrow(() -> endpoint("orders?queues=a,b&exclusive=true").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=0").createConsumer(exchange -> { }));
         assertDoesNotThrow(() -> endpoint("orders?queues=a&prefetchCount=0&acknowledgeMode=none").createConsumer(exchange -> { }));
         assertThrows(IllegalArgumentException.class, () -> endpoint("orders?queues=a&prefetchCount=-1&acknowledgeMode=none").createConsumer(exchange -> { }));
