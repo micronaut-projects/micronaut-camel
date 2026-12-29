@@ -21,12 +21,15 @@ import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.apache.camel.ConsumerTemplate
 import org.apache.camel.ProducerTemplate
+import org.testcontainers.DockerClientFactory
 import org.testcontainers.rabbitmq.RabbitMQContainer
+import spock.lang.Requires
 import spock.lang.Shared
 import spock.lang.Specification
 
 @MicronautTest
 @Property(name = 'spec.name', value = 'RabbitmqMessagingTest')
+@Requires({ DockerClientFactory.instance().dockerAvailable })
 class RabbitmqMessagingTest extends Specification implements TestPropertyProvider {
 
     @Shared
