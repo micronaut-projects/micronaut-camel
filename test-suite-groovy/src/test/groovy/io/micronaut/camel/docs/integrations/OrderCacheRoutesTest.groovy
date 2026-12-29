@@ -20,12 +20,15 @@ import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.apache.camel.FluentProducerTemplate
+import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
+import spock.lang.Requires
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.util.concurrent.PollingConditions
 
 @MicronautTest
+@Requires({ DockerClientFactory.instance().dockerAvailable })
 class OrderCacheRoutesTest extends Specification implements TestPropertyProvider {
 
     @Shared
