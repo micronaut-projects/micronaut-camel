@@ -433,6 +433,8 @@ public class JsonExchangeCodec {
         for (Object item : list) {
             JsonNode node;
             if (item instanceof Exchange exchange) {
+                // the exchange is a value of the list, one level above its body, headers and variables
+                checkWrittenDepth(1);
                 node = JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(EXCHANGE_TYPE),
                     EXCHANGE, JsonNode.createObjectNode(writeMessage(exchange, allHeaders, 2))));
             } else {
@@ -470,9 +472,7 @@ public class JsonExchangeCodec {
         if (value == null) {
             return JsonNode.nullNode();
         }
-        if (depth >= maxDepth) {
-            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
-        }
+        checkWrittenDepth(depth);
         if (value instanceof Map<?, ?> map) {
             return writeMap(map, allTypes, depth);
         }
@@ -674,6 +674,12 @@ public class JsonExchangeCodec {
         } catch (RuntimeException e) {
             // the JSON mappers may throw unchecked exceptions, such as those of Jackson 3, which wrap the I/O exceptions
             throw new IOException("Cannot read the stored exchange: " + e.getMessage(), e);
+        }
+    }
+
+    private void checkWrittenDepth(int depth) throws IOException {
+        if (depth >= maxDepth) {
+            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
         }
     }
 
