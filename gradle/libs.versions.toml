@@ -34,6 +34,10 @@ micronaut-rabbitmq = "5.1.0"
 micronaut-mqtt = "4.2.0"
 micronaut-data = "5.2.2"
 micronaut-sql = "7.2.0"
+micronaut-test-resources = "4.3.1"
+micronaut-aot = "3.0.0"
+# the Micronaut Gradle plugins that the build applies to its test suites, from buildSrc
+micronaut-gradle-plugin = "5.0.2"
 micronaut-redis = "7.2.0"
 micronaut-validation = "5.2.1"
 micronaut-object-storage = "3.1.0"
@@ -41,9 +45,18 @@ micronaut-mcp = "2.1.0"
 micronaut-langchain4j = "2.3.0"
 micronaut-aws = "5.1.1"
 micronaut-azure = "6.2.0"
+micronaut-gcp = "6.2.0"
+micronaut-pulsar = "3.2.0"
+micronaut-mongodb = "6.2.0"
+micronaut-opensearch = "2.1.1"
+micronaut-openapi = "7.3.0"
+micronaut-json-schema = "2.3.1"
 groovy = "4.0.24"
 spock = "2.3-groovy-4.0"
 stringtemplate = "4.3.4"
+# the tests of buildSrc
+junit-build = "6.1.3"
+hapi-hl7v2 = "2.6.0"
 
 # Managed versions appear in the BOM
 managed-camel = "4.22.1"
@@ -73,6 +86,12 @@ micronaut-langchain4j = { module = "io.micronaut.langchain4j:micronaut-langchain
 micronaut-aws = { module = "io.micronaut.aws:micronaut-aws-bom", version.ref = "micronaut-aws" }
 micronaut-azure = { module = "io.micronaut.azure:micronaut-azure-bom", version.ref = "micronaut-azure" }
 micronaut-sql = { module = "io.micronaut.sql:micronaut-sql-bom", version.ref = "micronaut-sql" }
+micronaut-gcp = { module = "io.micronaut.gcp:micronaut-gcp-bom", version.ref = "micronaut-gcp" }
+micronaut-pulsar = { module = "io.micronaut.pulsar:micronaut-pulsar-bom", version.ref = "micronaut-pulsar" }
+micronaut-mongodb = { module = "io.micronaut.mongodb:micronaut-mongo-bom", version.ref = "micronaut-mongodb" }
+micronaut-opensearch = { module = "io.micronaut.opensearch:micronaut-opensearch-bom", version.ref = "micronaut-opensearch" }
+micronaut-openapi = { module = "io.micronaut.openapi:micronaut-openapi-bom", version.ref = "micronaut-openapi" }
+micronaut-json-schema = { module = "io.micronaut.jsonschema:micronaut-json-schema-bom", version.ref = "micronaut-json-schema" }
 
 #
 # Managed dependencies appear in the BOM
@@ -85,9 +104,29 @@ micronaut-sql = { module = "io.micronaut.sql:micronaut-sql-bom", version.ref = "
 boms-camel = { module = "org.apache.camel:camel-bom", version.ref = "managed-camel" }
 
 # Other libraries used by the project but non managed
+# the HL7 v2.4 structures of the fhir example, at the version of the hapi-base that camel-hl7 uses
+hapi-structures-v24 = { module = "ca.uhn.hapi:hapi-structures-v24", version.ref = "hapi-hl7v2" }
+
+# the Micronaut AOT API of the camel-aot optimization
+micronaut-aot-core = { module = "io.micronaut.aot:micronaut-aot-core", version.ref = "micronaut-aot" }
+# the io.micronaut.test-resources plugin of test-suite-graal, on the classpath of buildSrc
+micronaut-test-resources-plugin = { module = "io.micronaut.gradle:micronaut-test-resources-plugin", version.ref = "micronaut-gradle-plugin" }
+# the io.micronaut.aot plugin of test-suite-aot
+micronaut-aot-plugin = { module = "io.micronaut.gradle:micronaut-aot-plugin", version.ref = "micronaut-gradle-plugin" }
+# the Micronaut test resources client, for the Kafka test of test-suite-graal
+micronaut-test-resources-client = { module = "io.micronaut.testresources:micronaut-test-resources-client", version.ref = "micronaut-test-resources" }
 
 # Versions from boms-camel
 camel-main = { module = "org.apache.camel:camel-main" }
+camel-arangodb = { module = "org.apache.camel:camel-arangodb" }
+camel-docling = { module = "org.apache.camel:camel-docling" }
+camel-hl7 = { module = "org.apache.camel:camel-hl7" }
+camel-infinispan = { module = "org.apache.camel:camel-infinispan" }
+camel-kamelet = { module = "org.apache.camel:camel-kamelet" }
+camel-lra = { module = "org.apache.camel:camel-lra" }
+camel-master = { module = "org.apache.camel:camel-master" }
+camel-reactive-streams = { module = "org.apache.camel:camel-reactive-streams" }
+camel-resilience4j = { module = "org.apache.camel:camel-resilience4j" }
 camel-amqp = { module = "org.apache.camel:camel-amqp" }
 camel-avro = { module = "org.apache.camel:camel-avro" }
 camel-ai-tool = { module = "org.apache.camel:camel-ai-tool" }
@@ -96,6 +135,7 @@ camel-azure-storage-blob = { module = "org.apache.camel:camel-azure-storage-blob
 camel-bean-validator = { module = "org.apache.camel:camel-bean-validator" }
 camel-hashicorp-vault = { module = "org.apache.camel:camel-hashicorp-vault" }
 camel-jdbc = { module = "org.apache.camel:camel-jdbc" }
+camel-json-validator = { module = "org.apache.camel:camel-json-validator" }
 camel-jsonpath = { module = "org.apache.camel:camel-jsonpath" }
 camel-langchain4j-chat = { module = "org.apache.camel:camel-langchain4j-chat" }
 camel-langchain4j-embeddings = { module = "org.apache.camel:camel-langchain4j-embeddings" }
@@ -104,6 +144,13 @@ camel-controlbus = { module = "org.apache.camel:camel-controlbus" }
 camel-qdrant = { module = "org.apache.camel:camel-qdrant" }
 camel-spring-redis = { module = "org.apache.camel:camel-spring-redis" }
 camel-bean = { module = "org.apache.camel:camel-bean" }
+camel-cli-connector = { module = "org.apache.camel:camel-cli-connector" }
+camel-ehcache = { module = "org.apache.camel:camel-ehcache" }
+camel-google-bigquery = { module = "org.apache.camel:camel-google-bigquery" }
+camel-google-pubsub = { module = "org.apache.camel:camel-google-pubsub" }
+camel-hazelcast = { module = "org.apache.camel:camel-hazelcast" }
+camel-pulsar = { module = "org.apache.camel:camel-pulsar" }
+camel-servlet = { module = "org.apache.camel:camel-servlet" }
 camel-catalog = { module = "org.apache.camel:camel-catalog" }
 camel-csv = { module = "org.apache.camel:camel-csv" }
 camel-direct = { module = "org.apache.camel:camel-direct" }
@@ -114,13 +161,17 @@ camel-groovy = { module = "org.apache.camel:camel-groovy" }
 camel-http = { module = "org.apache.camel:camel-http" }
 camel-http-base = { module = "org.apache.camel:camel-http-base" }
 camel-jackson = { module = "org.apache.camel:camel-jackson" }
+camel-mongodb = { module = "org.apache.camel:camel-mongodb" }
+camel-opensearch = { module = "org.apache.camel:camel-opensearch" }
 camel-health = { module = "org.apache.camel:camel-health" }
 camel-jackson3 = { module = "org.apache.camel:camel-jackson3" }
 camel-jms = { module = "org.apache.camel:camel-jms" }
 camel-jpa = { module = "org.apache.camel:camel-jpa" }
 camel-kafka = { module = "org.apache.camel:camel-kafka" }
+camel-leveldb = { module = "org.apache.camel:camel-leveldb" }
 camel-log = { module = "org.apache.camel:camel-log" }
 camel-management = { module = "org.apache.camel:camel-management" }
+camel-management-api = { module = "org.apache.camel:camel-management-api" }
 camel-micrometer = { module = "org.apache.camel:camel-micrometer" }
 camel-mock = { module = "org.apache.camel:camel-mock" }
 camel-openapi-java = { module = "org.apache.camel:camel-openapi-java" }
@@ -156,6 +207,9 @@ testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-rabbitmq = { module = "org.testcontainers:testcontainers-rabbitmq" }
 # Versions from the Testcontainers BOM of Micronaut Test
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+
+# The tests of buildSrc
+junit-build-bom = { module = "org.junit:junit-bom", version.ref = "junit-build" }
 
 # Referenced by the ANTLR code generator in the Groovy JAR, for the native test suite
 stringtemplate = { module = "org.antlr:ST4", version.ref = "stringtemplate" }

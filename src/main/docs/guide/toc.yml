@@ -6,6 +6,8 @@ routes:
   title: Routes
 configuration:
   title: Configuration
+modules:
+  title: Camel Modules
 beans:
   title: Beans and the Camel Registry
 annotations:
@@ -18,6 +20,7 @@ transactions:
   title: Transactions and Databases
 integrations:
   title: Micronaut Integrations
+  jsonSchema: JSON Schema
 operations:
   title: Health, Management and Observability
 lifecycle:

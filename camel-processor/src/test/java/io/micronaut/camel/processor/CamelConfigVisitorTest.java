@@ -78,6 +78,28 @@ class CamelConfigVisitorTest {
     }
 
     @Test
+    void hyphenatesThePrefixOfCamelCaseExtensions() {
+        Map<String, String> sources = generate("""
+            package test;
+
+            import io.micronaut.camel.annotation.CamelConfig;
+
+            @CamelConfig(requirements = CamelConfig.Kind.LANGUAGE, configurations = CamelConfig.Kind.LANGUAGE, include = "exchangeProperty")
+            final class Marker {
+            }
+            """);
+
+        String requirement = sources.get("RequiresCamelExchangePropertyLanguage.java");
+        assertTrue(requirement.contains("group = \"camel.language\""), requirement);
+        assertTrue(requirement.contains("name = \"exchange-property\""), requirement);
+        assertTrue(requirement.contains("camel.language.exchange-property.enabled=false"), requirement);
+        // the service file keeps the name of the extension
+        assertTrue(requirement.contains("classpath:META-INF/services/org/apache/camel/language/exchangeProperty"), requirement);
+        String configuration = sources.get("ExchangePropertyLanguageConfiguration.java");
+        assertTrue(configuration.contains("@ConfigurationProperties(\"camel.language.exchange-property\")"), configuration);
+    }
+
+    @Test
     void generatesComponentConfiguration() {
         Map<String, String> sources = generate("""
             package test;
@@ -99,6 +121,25 @@ class CamelConfigVisitorTest {
         assertTrue(configuration.contains("defaultValue = \"true\""), configuration);
         // endpoint options are not component options
         assertFalse(configuration.contains("setPeriod"), configuration);
+    }
+
+    @Test
+    void generatesOnlyTheExtensionsOfTheSelectedArtifacts() {
+        // camel-avro has the avro data format, and camel-avro-rpc an avro component
+        Map<String, String> sources = generate("""
+            package test;
+
+            import io.micronaut.camel.annotation.CamelConfig;
+
+            @CamelConfig(configurations = {CamelConfig.Kind.COMPONENT, CamelConfig.Kind.DATAFORMAT}, include = "avro", artifacts = "camel-avro")
+            final class Marker {
+            }
+            """);
+
+        String dataFormat = sources.get("AvroDataFormatConfiguration.java");
+        assertTrue(dataFormat != null && dataFormat.contains("@ConfigurationProperties(\"camel.dataformat.avro\")"), sources::toString);
+        assertFalse(sources.containsKey("AvroComponentConfiguration.java"), sources::toString);
+        assertEquals(1, sources.size(), sources::toString);
     }
 
     @Test
@@ -142,6 +183,30 @@ class CamelConfigVisitorTest {
         assertTrue(springConfig.contains("@ConfigurationProperties(\"camel.vault.spring-config\")"), springConfig);
         assertTrue(sources.containsKey("CamelVaultAwsConfiguration.java"));
         assertFalse(sources.containsKey("CamelRestConfiguration.java"));
+    }
+
+    @Test
+    void generatesTheNamesOfTheMapOptions() {
+        Map<String, String> sources = generate("""
+            package test;
+
+            import io.micronaut.camel.annotation.CamelConfig;
+
+            @CamelConfig(mapOptions = true)
+            final class Marker {
+            }
+            """);
+
+        String options = sources.get("CamelMapOptions.java");
+        assertEquals(1, sources.size(), sources::toString);
+        String values = options.substring(options.indexOf(" VALUES"), options.indexOf(';', options.indexOf(" VALUES")));
+        String groups = options.substring(options.indexOf(" GROUPS"), options.indexOf(';', options.indexOf(" GROUPS")));
+        assertTrue(values.contains("\"camel.rest.api-properties\""), options);
+        // its class is not on the classpath
+        assertTrue(values.contains("\"camel.cluster.kubernetes.cluster-labels\""), options);
+        assertFalse(values.contains("camel.threadpool.config"), options);
+        assertTrue(groups.contains("\"camel.threadpool.config\""), options);
+        assertFalse(groups.contains("camel.rest"), options);
     }
 
     @Test

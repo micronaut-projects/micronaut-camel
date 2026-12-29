@@ -2,6 +2,18 @@ plugins {
     id "io.micronaut.build.internal.parent"
 }
 
+// The reference of the Camel extension modules, which the guide includes from {includedir}
+def camelExtensionsReference = tasks.register('generateCamelExtensionsReference', io.micronaut.build.camel.GenerateCamelExtensionsReference) {
+    artifacts = gradle.extensions.extraProperties.get('camelExtensions') as Map
+    camelVersion = gradle.extensions.extraProperties.get('camelVersion') as String
+    groupId = providers.gradleProperty('projectGroup')
+    outputFile = layout.buildDirectory.file('working/01-includes/camelExtensions.adoc')
+}
+
+tasks.matching { it.name.startsWith('publishGuide') }.configureEach {
+    inputs.files(camelExtensionsReference)
+}
+
 // The guide's snippet macro only logs a warning for a sample it cannot find, and leaves it out of the
 // guide: fail instead when a sample, or one of its tags, is missing from a test suite
 def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
@@ -12,7 +24,8 @@ def verifyGuideSnippets = tasks.register('verifyGuideSnippets') {
                   kotlin: [file('test-suite-kotlin'), 'kotlin', 'kt'],
                   groovy: [file('test-suite-groovy'), 'groovy', 'groovy'],
                   python: [file('test-suite-python'), 'python', 'py']]
-    def defaultLanguages = ['java', 'kotlin', 'groovy']
+    // those of the macro
+    def defaultLanguages = ['java', 'kotlin', 'groovy', 'python']
     inputs.dir(guide)
     suites.values().each { suite -> inputs.files(fileTree(new File(suite[0], 'src/test'))) }
     // the attributes of a snippet macro, separated by the commas outside quotes, with their values unquoted, as the

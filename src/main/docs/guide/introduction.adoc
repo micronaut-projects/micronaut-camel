@@ -4,7 +4,7 @@ This project integrates https://camel.apache.org[Apache Camel] with Micronaut. C
 * Micronaut beans are in Camel's registry, so routes can call them by name, and Camel component options are autowired from them
 * every Camel option, such as `camel.main.*` and `camel.component.<name>.*`, is set in Micronaut configuration, and Camel's `{{...}}` property placeholders resolve against it
 
-The integration targets Camel 4 and Micronaut 5. A Camel component is added as a plain Camel dependency, such as `org.apache.camel:camel-kafka`; there is no Micronaut-specific artifact per component.
+The integration targets Camel 4 and Micronaut 5. A Camel component is added with its Micronaut Camel module, such as `micronaut-camel-kafka` for `camel-kafka`, which also documents the options of the component for IDEs and the configuration reference. The plain Camel artifact works as well. See <<modules, Camel Modules>>.
 
 Micronaut Camel itself is made of `micronaut-camel-core`, the integration, and `micronaut-camel-test`, which adds Camel's test annotations to `@MicronautTest` tests, described in <<testing, Testing>>. Their BOM, `micronaut-camel-bom`, imports the Camel BOM, so it also manages the versions of the Camel components.
 

@@ -90,11 +90,15 @@ enum CamelKind {
     }
 
     /**
+     * The configuration prefix of an extension, in kebab case as Micronaut normalizes the prefixes of its
+     * configuration metadata and schemas: {@code camel.language.exchange-property} for the
+     * {@code exchangeProperty} language.
+     *
      * @param name The name of the extension
      * @return The configuration prefix, such as {@code camel.component.kafka}
      */
     String prefix(String name) {
-        return "camel." + path + "." + name;
+        return Names.kebabPrefix("camel." + path + "." + name);
     }
 
     /**

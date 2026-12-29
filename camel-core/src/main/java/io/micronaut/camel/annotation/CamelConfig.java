@@ -69,11 +69,29 @@ public @interface CamelConfig {
     String[] include() default {};
 
     /**
+     * The Maven artifacts of the Camel extensions to generate code for, such as {@code camel-kafka}, all of
+     * them by default. An artifact may hold several extensions: {@code camel-http} has the {@code http}
+     * and {@code https} components.
+     *
+     * @return The artifact IDs
+     */
+    String[] artifacts() default {};
+
+    /**
      * The names of the Camel extensions to skip. {@code *} matches any characters.
      *
      * @return The name patterns
      */
     String[] exclude() default {};
+
+    /**
+     * Whether to generate a {@code CamelMapOptions} class with the names of the camel-main options that are maps: those
+     * of values, such as {@code camel.rest.api-properties}, and those of groups of options, such as
+     * {@code camel.threadpool.config}.
+     *
+     * @return Whether to generate the names of the map options
+     */
+    boolean mapOptions() default false;
 
     /**
      * A kind of Camel extension.

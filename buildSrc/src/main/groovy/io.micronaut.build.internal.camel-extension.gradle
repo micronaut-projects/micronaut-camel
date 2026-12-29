@@ -1,0 +1,53 @@
+/*
+ * The module of a Camel extension artifact, such as micronaut-camel-kafka for camel-kafka. The
+ * io.micronaut.build.internal.camel-extensions settings plugin creates these projects from the Camel
+ * catalog and applies this plugin to them.
+ */
+import io.micronaut.build.camel.GenerateCamelExtensionSources
+import io.micronaut.build.camel.JavadocWithoutFonts
+import org.gradle.api.artifacts.VersionCatalogsExtension
+
+plugins {
+    id 'io.micronaut.build.internal.camel-module'
+}
+
+String artifactId = project.extensions.extraProperties.get('camelArtifact')
+Map<String, Object> extension = (gradle.extensions.extraProperties.get('camelExtensions') as Map)[artifactId] as Map
+String camelVersion = gradle.extensions.extraProperties.get('camelVersion')
+
+if (!project.description) {
+    project.description = "Micronaut integration of Camel ${extension.title}"
+}
+
+def generateSources = tasks.register('generateCamelExtensionSources', GenerateCamelExtensionSources) {
+    it.artifactId = artifactId
+    packageName = extension.packageName as String
+    title = extension.title as String
+    // the processor then reads the models of these extensions only, not the whole catalog
+    extensionNames = (extension.extensions as List<Map<String, Object>>).collect { it.name as String }.unique()
+    outputDirectory = layout.buildDirectory.dir('generated/sources/camel-extension/java')
+}
+
+sourceSets.main.java.srcDir(generateSources)
+
+dependencies {
+    // the version catalogs of the project are not registered yet when the settings plugin applies this plugin
+    annotationProcessor(provider { project.extensions.getByType(VersionCatalogsExtension).named('mn').findLibrary('micronaut-inject-java').get().get() })
+    annotationProcessor(project(':micronaut-camel-processor'))
+
+    api(project(':micronaut-camel-core'))
+    api("org.apache.camel:${artifactId}:${camelVersion}") {
+        if (artifactId == 'camel-rocketmq') {
+            // camel-rocketmq has the relocated at.yawk.lz4:lz4-java, which supersedes the original org.lz4:lz4-java
+            // of RocketMQ: the exclusion is published, so that applications do not get both
+            exclude group: 'org.lz4', module: 'lz4-java'
+        }
+    }
+}
+
+// All modules go to Maven Central in one bundle: leave the fonts of JDK 23+ javadoc, 4 MB per
+// module, out of the javadoc jars of the hundreds of extension modules. The javadoc tool is only
+// resolved when the task runs.
+tasks.withType(Javadoc).configureEach {
+    doFirst(new JavadocWithoutFonts())
+}

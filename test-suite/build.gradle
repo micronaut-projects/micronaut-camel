@@ -1,14 +1,21 @@
 plugins {
     id 'java-library'
     id 'io.micronaut.build.internal.camel-tests'
+    id 'jvm-test-suite'
 }
+
+// The JSON schema samples use camel-json-validator, whose version of the NetworkNT JSON Schema library is
+// incompatible with that of the Micronaut JSON Schema validator, which micronaut-mcp brings to the other
+// samples: they run in a test suite of their own, from the same sources.
+def jsonSchemaSamples = 'io/micronaut/camel/docs/jsonschema/**'
+sourceSets.test.java.exclude(jsonSchemaSamples)
 
 dependencies {
     testAnnotationProcessor(mn.micronaut.inject.java)
     testAnnotationProcessor(projects.micronautCamelProcessor)
     testAnnotationProcessor(mnValidation.micronaut.validation.processor)
     testImplementation(projects.micronautCamelCore)
-    testImplementation(projects.micronautCamelHttp)
+    testImplementation(projects.micronautCamelPlatformHttp)
     testImplementation(projects.micronautCamelJpa)
     testImplementation(projects.micronautCamelManagement)
     testImplementation(projects.micronautCamelTest)
@@ -48,7 +55,7 @@ dependencies {
     testImplementation(libs.camel.seda)
     testImplementation(projects.micronautCamelSpringRabbitmq)
     testImplementation(libs.camel.spring.rabbitmq)
-    testImplementation(libs.camel.sql)
+    testImplementation(projects.micronautCamelSql)
     testImplementation(libs.camel.stream)
     testImplementation(libs.camel.timer)
     testImplementation(libs.camel.undertow)
@@ -84,6 +91,15 @@ dependencies {
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelMcp)
     testImplementation(libs.camel.ai.tool)
+    // the integrations of the guide's inline samples
+    testImplementation(projects.micronautCamelHazelcast)
+    testImplementation(mnCache.micronaut.cache.hazelcast)
+    testImplementation(projects.micronautCamelEhcache)
+    testImplementation(mnCache.micronaut.cache.ehcache)
+    testImplementation(projects.micronautCamelGcp)
+    testImplementation(libs.camel.google.pubsub)
+    testImplementation(projects.micronautCamelServlet)
+    testImplementation(mnServlet.servlet.api)
 
     // cloud and AI examples
     testImplementation(libs.camel.aws2.s3)
@@ -97,6 +113,32 @@ dependencies {
     testImplementation(libs.camel.controlbus)
     testImplementation(libs.camel.qdrant)
     testRuntimeOnly(mnSql.postgresql)
+    // the examples of the integration patterns and services
+    testImplementation(libs.camel.arangodb)
+    // the ArangoDB driver brings Jackson's JSON-P module, which Jackson loads, but no JSON-P implementation
+    testRuntimeOnly(mnSerde.eclipse.parsson)
+    testImplementation(libs.camel.docling)
+    testImplementation(libs.camel.hl7)
+    testImplementation(libs.hapi.structures.v24)
+    testImplementation(libs.camel.infinispan)
+    testImplementation(mnCache.micronaut.cache.infinispan)
+    testImplementation(libs.camel.jackson)
+    testImplementation(libs.camel.kamelet)
+    testImplementation(libs.camel.lra)
+    testImplementation(libs.camel.master)
+    testImplementation(libs.camel.reactive.streams)
+    testImplementation(mn.reactor)
+    testImplementation(libs.camel.resilience4j)
+    components {
+        // micronaut-cache-infinispan pins jackson-core strictly to an older version than the other modules require
+        withModule('io.micronaut.cache:micronaut-cache-infinispan') {
+            allVariants {
+                withDependencyConstraints {
+                    removeAll { it.group == 'com.fasterxml.jackson.core' }
+                }
+            }
+        }
+    }
     // the services of the examples
     testImplementation(libs.testcontainers.core)
     testImplementation(libs.testcontainers.qdrant)
@@ -105,4 +147,80 @@ dependencies {
     testRuntimeOnly(mn.micronaut.json.core)
     testRuntimeOnly(mnSql.h2)
     testRuntimeOnly(mn.snakeyaml)
+}
+
+testing {
+    suites {
+        // Camel's OpenAPI document of the REST DSL in the Swagger UI of micronaut-openapi, whose annotation
+        // processor would otherwise process every test class of the suite
+        openapiTest(JvmTestSuite) {
+            useJUnitJupiter()
+            dependencies {
+                annotationProcessor(mn.micronaut.inject.java)
+                annotationProcessor(mnOpenapi.micronaut.openapi)
+                compileOnly(mnOpenapi.micronaut.openapi.annotations)
+                implementation(projects.micronautCamelCore)
+                implementation(projects.micronautCamelPlatformHttp)
+                implementation(libs.camel.openapi.java)
+                implementation(libs.camel.rest)
+                implementation(mn.micronaut.http.client)
+                implementation(mn.micronaut.http.server.netty)
+                implementation(mnTest.micronaut.test.junit5)
+                runtimeOnly(mnLogging.logback.classic)
+                runtimeOnly(mn.micronaut.jackson.databind)
+                runtimeOnly(mn.snakeyaml)
+            }
+            targets.configureEach {
+                testTask.configure {
+                    useJUnitPlatform()
+                }
+            }
+        }
+        jsonSchemaTest(JvmTestSuite) {
+            useJUnitJupiter()
+            sources {
+                java {
+                    srcDirs = ['src/test/java']
+                    include(jsonSchemaSamples)
+                }
+            }
+            dependencies {
+                annotationProcessor(mn.micronaut.inject.java)
+                annotationProcessor(mnJsonSchema.micronaut.json.schema.processor)
+                annotationProcessor(mnSerde.micronaut.serde.processor)
+                implementation(projects.micronautCamelCore)
+                implementation(projects.micronautCamelJsonSchema)
+                implementation(mnTest.micronaut.test.junit5)
+                implementation(mnJsonSchema.micronaut.json.schema.annotations)
+                implementation(mnSerde.micronaut.serde.jackson)
+                implementation(mnValidation.validation)
+                implementation(libs.camel.direct)
+                implementation(libs.camel.json.validator)
+                implementation(libs.camel.mock)
+                // the API document of the REST DSL
+                implementation(projects.micronautCamelPlatformHttp)
+                implementation(libs.camel.openapi.java)
+                implementation(libs.camel.rest)
+                implementation(mn.micronaut.http.client)
+                implementation(mn.micronaut.http.server.netty)
+                runtimeOnly(mnLogging.logback.classic)
+            }
+        }
+    }
+}
+
+tasks.named('compileOpenapiTestJava', JavaCompile) {
+    // the Swagger UI of micronaut-openapi shows the OpenAPI document that Camel serves
+    options.compilerArgs.add('-Amicronaut.openapi.views.spec=swagger-ui.enabled=true,swagger-ui.spec.url=/api/api-doc')
+}
+
+tasks.named('check') {
+    dependsOn(testing.suites.openapiTest)
+    dependsOn(testing.suites.jsonSchemaTest)
+}
+
+tasks.named('compileTestJava', JavaCompile) {
+    // hundreds of samples and examples: compile them outside the Gradle daemon
+    options.fork = true
+    options.forkOptions.memoryMaximumSize = '2g'
 }

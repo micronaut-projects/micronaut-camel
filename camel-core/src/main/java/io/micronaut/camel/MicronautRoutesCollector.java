@@ -26,15 +26,19 @@ import org.apache.camel.builder.endpoint.LambdaEndpointRouteBuilder;
 import org.apache.camel.main.DefaultRoutesCollector;
 import org.apache.camel.util.AntPathMatcher;
 import org.apache.camel.util.ObjectHelper;
+import org.apache.camel.spi.Resource;
+import org.apache.camel.spi.RoutesBuilderLoader;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Collects the route builders in the Camel registry, including the lambda-style
- * {@code LambdaEndpointRouteBuilder} beans of the Endpoint DSL when camel-endpointdsl is on the classpath.
+ * {@code LambdaEndpointRouteBuilder} beans of the Endpoint DSL when camel-endpointdsl is on the classpath,
+ * and rejects the XML routes that {@code camel.main.routes-include-pattern} finds with a clear message.
  *
  * <p>The {@code camel.main.java-routes-include-pattern} and {@code camel.main.java-routes-exclude-pattern}
  * options apply to the lambda-style route builders as they do to the {@link RoutesBuilder} beans:
@@ -49,6 +53,46 @@ final class MicronautRoutesCollector extends DefaultRoutesCollector {
 
     private static final boolean ENDPOINT_DSL_PRESENT = ClassUtils.isPresent(
         "org.apache.camel.builder.endpoint.LambdaEndpointRouteBuilder", MicronautRoutesCollector.class.getClassLoader());
+
+    @Override
+    public Collection<RoutesBuilder> collectRoutesFromDirectory(CamelContext camelContext, String excludePattern, String includePattern) {
+        try {
+            return super.collectRoutesFromDirectory(camelContext, excludePattern, includePattern);
+        } catch (IllegalArgumentException e) {
+            rejectXmlRoutes(camelContext, excludePattern, includePattern);
+            throw e;
+        }
+    }
+
+    /**
+     * Fails with a clear message when the route resources include XML files, which need the XML DSL
+     * (camel-xml-io-dsl), not supported by Micronaut Camel. Camel would only report that it cannot find
+     * a loader for the {@code xml} extension.
+     *
+     * @param camelContext   The Camel context
+     * @param excludePattern The {@code camel.main.routes-exclude-pattern}
+     * @param includePattern The {@code camel.main.routes-include-pattern}
+     */
+    void rejectXmlRoutes(CamelContext camelContext, @Nullable String excludePattern, @Nullable String includePattern) {
+        if (includePattern == null || includePattern.isBlank() || hasXmlLoader(camelContext)) {
+            return;
+        }
+        List<String> xmlRoutes = findRouteResourcesFromDirectory(camelContext, excludePattern, includePattern).stream()
+            .map(Resource::getLocation)
+            .filter(location -> location.toLowerCase(Locale.ROOT).endsWith(".xml"))
+            .toList();
+        if (!xmlRoutes.isEmpty()) {
+            throw new IllegalStateException("XML routes are not supported by Micronaut Camel: camel.main.routes-include-pattern ("
+                + includePattern + ") matches " + String.join(", ", xmlRoutes) + ". Write the routes with the Java DSL, "
+                + "as RouteBuilder beans, or with the YAML DSL (camel-yaml-dsl), or exclude the XML files from "
+                + "camel.main.routes-include-pattern");
+        }
+    }
+
+    private static boolean hasXmlLoader(CamelContext camelContext) {
+        return camelContext.getCamelContextExtension().getBootstrapFactoryFinder(RoutesBuilderLoader.FACTORY_PATH)
+            .findClass("xml").isPresent();
+    }
 
     @Override
     protected Collection<RoutesBuilder> collectAdditionalRoutesFromRegistry(

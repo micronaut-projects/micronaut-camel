@@ -1,0 +1,13 @@
+# Ports the camel.lra options of saga/saga-app/src/main/resources/application.yml
+micronaut:
+  server:
+    # the port of the participant URL, which the coordinator calls back; the test assigns a free port
+    port: 8084
+camel:
+  main:
+    name: Camel-saga
+  lra:
+    enabled: true
+    coordinator-url: http://localhost:8080
+    # the participant routes are served by the Micronaut HTTP server, at the root, on the port it binds
+    local-participant-url: http://localhost:${micronaut.server.port}
