@@ -9,10 +9,18 @@ datasources:
     transaction-manager: springJdbc
 micronaut:
   security:
-    # the module of the camel-security samples is on the classpath, and the other samples need no authentication
+    # enabled by the docs-security environment of io.micronaut.camel.docs.integrations.AdminRoutesTest
     enabled: false
   object-storage:
     local:
       # the object storage of io.micronaut.camel.docs.integrations.DocumentRoutes
       documents:
         path: build/tmp/docs-documents
+  caches:
+    # the idempotent repository of io.micronaut.camel.docs.integrations.IntegrationRoutes
+    imports:
+      maximum-size: 1000
+    # the aggregation repository of io.micronaut.camel.docs.integrations.BasketRepositories
+    baskets:
+      # evicts nothing, as the aggregation repository needs
+      initial-capacity: 100

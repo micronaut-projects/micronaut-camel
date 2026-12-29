@@ -68,10 +68,11 @@ final class RequirementGenerator {
             AnnotationDef.builder(Requires.class)
                 .addMember("resources", kind.serviceResource(name))
                 .build(),
-            // camel-main's switches: the extension's own, or else the one of its group
+            // camel-main's switches: the extension's own, or else the one of its group, in kebab case as Micronaut
+            // normalizes the names of its properties: camel.language.exchange-property.enabled
             AnnotationDef.builder(ClassTypeDef.of(CAMEL_EXTENSION))
                 .addMember("group", kind.group())
-                .addMember("name", name)
+                .addMember("name", Names.kebabPrefix(name))
                 .build()
         );
     }
