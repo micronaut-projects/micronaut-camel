@@ -217,7 +217,7 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
     private static boolean isEnum(VisitorContext context, String type) {
         return context.getClassElement(type)
             .map(ClassElement::isEnum)
-            .orElseGet(() -> type.indexOf('.') > 0 && !type.startsWith("java.lang."));
+            .orElseGet(() -> type.contains(".") && !type.startsWith("java.lang."));
     }
 
     private static boolean fromArtifacts(ArtifactModel<?> model, Set<String> artifacts) {
