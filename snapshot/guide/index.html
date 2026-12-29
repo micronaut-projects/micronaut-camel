@@ -5300,6 +5300,26 @@ runtime = [
     .apiProperty("api.version", "1.0.0"))</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Serving the OpenAPI document</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">restConfiguration()
+    .contextPath("/api")
+    .apiContextPath("/api-doc") // <b class="conum">(1)</b>
+    .apiProperty("api.title", "Pet API")
+    .apiProperty("api.version", "1.0.0")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Serving the OpenAPI document</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">restConfiguration()
+    .contextPath('/api')
+    .apiContextPath('/api-doc') // <b class="conum">(1)</b>
+    .apiProperty('api.title', 'Pet API')
+    .apiProperty('api.version', '1.0.0')</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -7593,6 +7613,56 @@ class OrderAggregations:
         return repository</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">An aggregation repository storing JSON</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.sql.JsonJdbcCamelCodec
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.processor.aggregate.jdbc.JdbcAggregationRepository
+import org.springframework.jdbc.datasource.DataSourceTransactionManager
+
+@Factory
+class OrderAggregations {
+
+    @Singleton
+    @Named("orderAggregations")
+    fun orderAggregations(transactionManager: DataSourceTransactionManager,
+                          codec: JsonJdbcCamelCodec): JdbcAggregationRepository { // <b class="conum">(1)</b>
+        val repository = JdbcAggregationRepository(
+            transactionManager, "aggregation", transactionManager.dataSource)
+        repository.setJdbcCamelCodec(codec) // <b class="conum">(2)</b>
+        return repository
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An aggregation repository storing JSON</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.camel.sql.JsonJdbcCamelCodec
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.processor.aggregate.jdbc.JdbcAggregationRepository
+import org.springframework.jdbc.datasource.DataSourceTransactionManager
+
+@Factory
+class OrderAggregations {
+
+    @Singleton
+    @Named('orderAggregations')
+    JdbcAggregationRepository orderAggregations(DataSourceTransactionManager transactionManager,
+                                                JsonJdbcCamelCodec codec) { // <b class="conum">(1)</b>
+        def repository = new JdbcAggregationRepository(
+            transactionManager, 'aggregation', transactionManager.dataSource)
+        repository.jdbcCamelCodec = codec // <b class="conum">(2)</b>
+        repository
+    }
+}</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -8160,6 +8230,48 @@ class ImportRepositories:
         return MicronautCacheIdempotentRepository(cache)</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent repository on a cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.cache.SyncCache
+import io.micronaut.camel.cache.MicronautCacheIdempotentRepository
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.spi.IdempotentRepository
+
+@Factory
+class ImportRepositories {
+
+    @Singleton
+    @Named("imports")
+    fun imports(@Named("imports") cache: SyncCache&lt;*&gt;): IdempotentRepository { // <b class="conum">(1)</b>
+        return MicronautCacheIdempotentRepository(cache)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An idempotent repository on a cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.cache.SyncCache
+import io.micronaut.camel.cache.MicronautCacheIdempotentRepository
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.spi.IdempotentRepository
+
+@Factory
+class ImportRepositories {
+
+    @Singleton
+    @Named('imports')
+    IdempotentRepository imports(@Named('imports') SyncCache&lt;?&gt; cache) { // <b class="conum">(1)</b>
+        new MicronautCacheIdempotentRepository(cache)
+    }
+}</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -8219,6 +8331,52 @@ class BasketRepositories:
                 cache: Annotated[SyncCache, Named("baskets")],  # <b class="conum">(1)</b>
                 codec: JsonExchangeCodec) -&gt; AggregationRepository:  # <b class="conum">(2)</b>
         return MicronautCacheAggregationRepository(cache, codec)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An aggregation repository on a cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.cache.SyncCache
+import io.micronaut.camel.cache.MicronautCacheAggregationRepository
+import io.micronaut.camel.json.JsonExchangeCodec
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.spi.AggregationRepository
+
+@Factory
+class BasketRepositories {
+
+    @Singleton
+    @Named("baskets")
+    fun baskets(@Named("baskets") cache: SyncCache&lt;*&gt;, // <b class="conum">(1)</b>
+                codec: JsonExchangeCodec): AggregationRepository { // <b class="conum">(2)</b>
+        return MicronautCacheAggregationRepository(cache, codec)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An aggregation repository on a cache</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.cache.SyncCache
+import io.micronaut.camel.cache.MicronautCacheAggregationRepository
+import io.micronaut.camel.json.JsonExchangeCodec
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.spi.AggregationRepository
+
+@Factory
+class BasketRepositories {
+
+    @Singleton
+    @Named('baskets')
+    AggregationRepository baskets(@Named('baskets') SyncCache&lt;?&gt; cache, // <b class="conum">(1)</b>
+                                  JsonExchangeCodec codec) { // <b class="conum">(2)</b>
+        new MicronautCacheAggregationRepository(cache, codec)
+    }
+}</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -8292,6 +8450,55 @@ class IntegrationRoutes(RouteBuilder):
 
         (self.from_("direct:order-json")
             .marshal().custom("micronaut-json"))  # <b class="conum">(3)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Micronaut features</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class IntegrationRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("file:{{shop.inbox:build/tmp/docs-inbox}}?scheduler=micronaut&amp;scheduler.cron=0/1+*+*+*+*+*") // <b class="conum">(1)</b>
+            .convertBodyTo(String::class.java)
+            .to("direct:import")
+
+        from("direct:import")
+            .idempotentConsumer(body()).idempotentRepository("imports") // <b class="conum">(2)</b>
+            .to("mock:imported")
+
+        from("direct:order-json")
+            .marshal().custom("micronaut-json") // <b class="conum">(3)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Micronaut features</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class IntegrationRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('file:{{shop.inbox:build/tmp/docs-inbox}}?scheduler=micronaut&amp;scheduler.cron=0/1+*+*+*+*+*') // <b class="conum">(1)</b>
+            .convertBodyTo(String)
+            .to('direct:import')
+
+        from('direct:import')
+            .idempotentConsumer(body()).idempotentRepository('imports') // <b class="conum">(2)</b>
+            .to('mock:imported')
+
+        from('direct:order-json')
+            .marshal().custom('micronaut-json') // <b class="conum">(3)</b>
+    }
+}</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -8912,6 +9119,46 @@ class SecurityPolicies:
         return MicronautSecurityAuthorizationPolicy("ROLE_ADMIN")  # <b class="conum">(2)</b></code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">An authorization policy</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.camel.security.MicronautSecurityAuthorizationPolicy
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.spi.AuthorizationPolicy
+
+@Factory
+class SecurityPolicies {
+
+    @Singleton
+    @Named("adminPolicy") // <b class="conum">(1)</b>
+    fun adminPolicy(): AuthorizationPolicy {
+        return MicronautSecurityAuthorizationPolicy("ROLE_ADMIN") // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">An authorization policy</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.camel.security.MicronautSecurityAuthorizationPolicy
+import io.micronaut.context.annotation.Factory
+import jakarta.inject.Named
+import jakarta.inject.Singleton
+import org.apache.camel.spi.AuthorizationPolicy
+
+@Factory
+class SecurityPolicies {
+
+    @Singleton
+    @Named('adminPolicy') // <b class="conum">(1)</b>
+    AuthorizationPolicy adminPolicy() {
+        new MicronautSecurityAuthorizationPolicy('ROLE_ADMIN') // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -8976,6 +9223,61 @@ class AdminRoutes(RouteBuilder):
             .end()
             .policy("adminPolicy")  # <b class="conum">(3)</b>
             .setBody(self.constant(Map.of("orders", 42))))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that requires a role</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.CamelAuthorizationException
+import org.apache.camel.Exchange
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class AdminRoutes : RouteBuilder() {
+
+    override fun configure() {
+        rest("/admin")
+            .get("/stats").to("direct:admin-stats") // <b class="conum">(1)</b>
+
+        from("direct:admin-stats")
+            .onException(CamelAuthorizationException::class.java) // <b class="conum">(2)</b>
+                .handled(true)
+                .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(403))
+                .setBody(constant("Forbidden"))
+            .end()
+            .policy("adminPolicy") // <b class="conum">(3)</b>
+            .setBody(constant(mapOf("orders" to 42)))
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A route that requires a role</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.CamelAuthorizationException
+import org.apache.camel.Exchange
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class AdminRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        rest('/admin')
+            .get('/stats').to('direct:admin-stats') // <b class="conum">(1)</b>
+
+        from('direct:admin-stats')
+            .onException(CamelAuthorizationException) // <b class="conum">(2)</b>
+                .handled(true)
+                .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(403))
+                .setBody(constant('Forbidden'))
+            .end()
+            .policy('adminPolicy') // <b class="conum">(3)</b>
+            .setBody(constant([orders: 42]))
+    }
+}</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -9148,6 +9450,51 @@ class GreetingCacheRoutes(RouteBuilder):
             .to("spring-redis://localhost:6379?command=GET"))  # <b class="conum">(2)</b></code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class GreetingCacheRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:remember-greeting")
+            .setHeader("CamelRedis.Key", simple("greeting:\${header.name}"))
+            .setHeader("CamelRedis.Value", body())
+            .to("spring-redis://localhost:6379?command=SET") // <b class="conum">(1)</b>
+
+        from("direct:recall-greeting")
+            .setHeader("CamelRedis.Key", simple("greeting:\${header.name}"))
+            .to("spring-redis://localhost:6379?command=GET") // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class GreetingCacheRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:remember-greeting')
+            .setHeader('CamelRedis.Key', simple('greeting:${header.name}'))
+            .setHeader('CamelRedis.Value', body())
+            .to('spring-redis://localhost:6379?command=SET') // <b class="conum">(1)</b>
+
+        from('direct:recall-greeting')
+            .setHeader('CamelRedis.Key', simple('greeting:${header.name}'))
+            .to('spring-redis://localhost:6379?command=GET') // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -9198,6 +9545,35 @@ class Ticket:
     reporter: Annotated[str, Email]</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">A validated type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.core.annotation.Introspected
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.NotBlank
+
+@Introspected // <b class="conum">(1)</b>
+data class Ticket(@field:NotBlank val title: String, @field:Email val reporter: String)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A validated type</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import groovy.transform.Canonical
+import io.micronaut.core.annotation.Introspected
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.NotBlank
+
+@Introspected // <b class="conum">(1)</b>
+@Canonical
+class Ticket {
+    @NotBlank
+    String title
+    @Email
+    String reporter
+}</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -9238,6 +9614,41 @@ class TicketRoutes(RouteBuilder):
         (self.from_("direct:open-ticket")
             .to("bean-validator:ticket")  # <b class="conum">(1)</b>
             .setBody(self.simple("opened ${body.title}")))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the body</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class TicketRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:open-ticket")
+            .to("bean-validator:ticket") // <b class="conum">(1)</b>
+            .setBody(simple("opened \${body.title}"))
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Validating the body</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class TicketRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:open-ticket')
+            .to('bean-validator:ticket') // <b class="conum">(1)</b>
+            .setBody(simple('opened ${body.title}'))
+    }
+}</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -9635,6 +10046,43 @@ class InventoryRoutes(RouteBuilder):
             .convertBodyTo(Integer))</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling a service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class InventoryRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:check-stock")
+            .setHeader("CamelHttpPath", header("item"))
+            .to("micronaut-http:inventory/stock?warehouse=north") // <b class="conum">(1)</b>
+            .convertBodyTo(Int::class.java)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Calling a service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class InventoryRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:check-stock')
+            .setHeader('CamelHttpPath', header('item'))
+            .to('micronaut-http:inventory/stock?warehouse=north') // <b class="conum">(1)</b>
+            .convertBodyTo(Integer)
+    }
+}</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -9809,6 +10257,43 @@ class WeatherTools(RouteBuilder):
                     "&amp;description=Returns the weather forecast of a city"
                     "&amp;parameter.city=string&amp;parameter.city.description=The city&amp;parameter.city.required=true")
             .setBody(self.simple("Sunny in ${header.city}")))  # <b class="conum">(2)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A tool</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class WeatherTools : RouteBuilder() {
+
+    override fun configure() {
+        from("ai-tool:forecast?tags=weather" + // <b class="conum">(1)</b>
+                "&amp;description=Returns the weather forecast of a city" +
+                "&amp;parameter.city=string&amp;parameter.city.description=The city&amp;parameter.city.required=true")
+            .setBody(simple("Sunny in \${header.city}")) // <b class="conum">(2)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A tool</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class WeatherTools extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('ai-tool:forecast?tags=weather' + // <b class="conum">(1)</b>
+                '&amp;description=Returns the weather forecast of a city' +
+                '&amp;parameter.city=string&amp;parameter.city.description=The city&amp;parameter.city.required=true')
+            .setBody(simple('Sunny in ${header.city}')) // <b class="conum">(2)</b>
+    }
+}</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -10442,6 +10927,22 @@ runtime = [
 <pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">(self.rest("/orders")
     .post().type(Order).outType(Order)  # <b class="conum">(1)</b>
     .to("direct:order"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">The types of a REST service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">rest("/orders")
+    .post().type(Order::class.java).outType(Order::class.java) // <b class="conum">(1)</b>
+    .to("direct:order")</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">The types of a REST service</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">rest('/orders')
+    .post().type(Order).outType(Order) // <b class="conum">(1)</b>
+    .to('direct:order')</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -12206,6 +12707,36 @@ class PriceService:
 
     def priceOf(self, item: str) -&gt; int:
         return len(item) * 10</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A bean called from routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.core.annotation.ReflectiveAccess
+import jakarta.inject.Singleton
+
+@Singleton
+@ReflectiveAccess
+class PriceService {
+
+    fun priceOf(item: String): Int = item.length * 10
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">A bean called from routes</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.core.annotation.ReflectiveAccess
+import jakarta.inject.Singleton
+
+@Singleton
+@ReflectiveAccess
+class PriceService {
+
+    int priceOf(String item) {
+        item.length() * 10
+    }
+}</code></pre>
 </div>
 </div>
 <div class="paragraph">
