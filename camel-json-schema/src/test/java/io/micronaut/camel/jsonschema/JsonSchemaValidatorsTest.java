@@ -101,11 +101,12 @@ class JsonSchemaValidatorsTest {
     }
 
     @Test
-    void validatesATitledTypeReferencingTheSchemaOfAnotherType() {
+    void validatesATitledTypeReferencingTheSchemaOfAnotherType() throws Exception {
         MockEndpoint consigned = camelContext.getEndpoint("mock:consigned", MockEndpoint.class);
         consigned.expectedMessageCount(1);
 
         producerTemplate.sendBody("direct:consign", "{\"reference\":\"C1\",\"shipments\":[{\"id\":\"S1\",\"weight\":12}]}");
+        consigned.assertIsSatisfied();
 
         // the error is in the schema of Shipment, which the schema of Consignment references by its classpath URI
         CamelExecutionException e = assertThrows(CamelExecutionException.class,
