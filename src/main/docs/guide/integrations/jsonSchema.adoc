@@ -54,7 +54,7 @@ Set `micronaut.camel.json-schema.enabled` to `false` to disable the `jsonschema:
 
 With `camel-openapi-java`, the API document of the REST DSL describes the types of `type(...)` and `outType(...)`, which Camel resolves by reflection. Micronaut Camel replaces the schemas of the `@JsonSchema` types in the `components` of the document with their generated schemas, which have the descriptions of their Javadoc and the keywords of their validation annotations:
 
-snippet::io.micronaut.camel.docs.jsonschema.OrderApiRoutes[tags="api", indent=0, title="The types of a REST service", languages="java,python"]
+snippet::io.micronaut.camel.docs.jsonschema.OrderApiRoutes[tags="api", indent=0, title="The types of a REST service"]
 
 <1> The `Order` component of the API document is the schema generated for `Order`.
 
