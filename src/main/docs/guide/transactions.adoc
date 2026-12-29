@@ -129,7 +129,7 @@ dependency:io.micronaut.camel:micronaut-camel-sql[]
 
 dependency:io.micronaut.serde:micronaut-serde-jackson[]
 
-snippet::io.micronaut.camel.docs.transactions.OrderAggregations[tags="repository", indent=0, title="An aggregation repository storing JSON", languages="java,python"]
+snippet::io.micronaut.camel.docs.transactions.OrderAggregations[tags="repository", indent=0, title="An aggregation repository storing JSON"]
 
 <1> The codec is a bean.
 <2> The repository writes and reads its exchanges with the codec.
