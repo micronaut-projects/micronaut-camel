@@ -9303,6 +9303,304 @@ class AdminRoutes extends RouteBuilder {
 <div class="sect2">
 <h3 id="_redis">Redis</h3>
 <div class="paragraph">
+<p>The <code>micronaut-redis</code> component runs Redis commands and consumes Redis messages with <a href="https://micronaut-projects.github.io/micronaut-redis/latest/guide/">Micronaut Redis</a>, without Spring:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-redis")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-redis&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-redis"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">redis.uri=redis://localhost:6379</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">redis:
+  uri: redis://localhost:6379</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[redis]
+uri = "redis://localhost:6379"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">redis {
+  uri = "redis://localhost:6379"
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  redis {
+    uri = "redis://localhost:6379"
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "redis": {
+    "uri": "redis://localhost:6379"
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+@Requires(property = "redis.uri")
+public class OrderCacheRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:cache-order")
+            .setHeader("CamelRedis.Key", simple("order:${header.orderId}"))
+            .setHeader("CamelRedis.Timeout", constant(3600))
+            .to("micronaut-redis:setex") // <b class="conum">(1)</b>
+            .to("micronaut-redis:publish?channels=orders"); // <b class="conum">(2)</b>
+
+        from("direct:find-order")
+            .setHeader("CamelRedis.Key", simple("order:${header.orderId}"))
+            .to("micronaut-redis:get"); // <b class="conum">(3)</b>
+
+        from("micronaut-redis:subscribe?channels=orders") // <b class="conum">(4)</b>
+            .to("micronaut-redis:incr?key=orders:count"); // <b class="conum">(5)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from micronaut.context.annotation import Requires
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton
+@Requires(property="redis.uri")
+class OrderCacheRoutes(RouteBuilder):
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:cache-order")
+            .setHeader("CamelRedis.Key", self.simple("order:${header.orderId}"))
+            .setHeader("CamelRedis.Timeout", self.constant(3600))
+            .to("micronaut-redis:setex")  # <b class="conum">(1)</b>
+            .to("micronaut-redis:publish?channels=orders"))  # <b class="conum">(2)</b>
+
+        (self.from_("direct:find-order")
+            .setHeader("CamelRedis.Key", self.simple("order:${header.orderId}"))
+            .to("micronaut-redis:get"))  # <b class="conum">(3)</b>
+
+        (self.from_("micronaut-redis:subscribe?channels=orders")  # <b class="conum">(4)</b>
+            .to("micronaut-redis:incr?key=orders:count"))  # <b class="conum">(5)</b></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import io.micronaut.context.annotation.Requires
+import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+@Requires(property = "redis.uri")
+class OrderCacheRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:cache-order")
+            .setHeader("CamelRedis.Key", simple("order:\${header.orderId}"))
+            .setHeader("CamelRedis.Timeout", constant(3600))
+            .to("micronaut-redis:setex") // <b class="conum">(1)</b>
+            .to("micronaut-redis:publish?channels=orders") // <b class="conum">(2)</b>
+
+        from("direct:find-order")
+            .setHeader("CamelRedis.Key", simple("order:\${header.orderId}"))
+            .to("micronaut-redis:get") // <b class="conum">(3)</b>
+
+        from("micronaut-redis:subscribe?channels=orders") // <b class="conum">(4)</b>
+            .to("micronaut-redis:incr?key=orders:count") // <b class="conum">(5)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using Redis</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import io.micronaut.context.annotation.Requires
+import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+@Requires(property = 'redis.uri')
+class OrderCacheRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:cache-order')
+            .setHeader('CamelRedis.Key', simple('order:${header.orderId}'))
+            .setHeader('CamelRedis.Timeout', constant(3600))
+            .to('micronaut-redis:setex') // <b class="conum">(1)</b>
+            .to('micronaut-redis:publish?channels=orders') // <b class="conum">(2)</b>
+
+        from('direct:find-order')
+            .setHeader('CamelRedis.Key', simple('order:${header.orderId}'))
+            .to('micronaut-redis:get') // <b class="conum">(3)</b>
+
+        from('micronaut-redis:subscribe?channels=orders') // <b class="conum">(4)</b>
+            .to('micronaut-redis:incr?key=orders:count') // <b class="conum">(5)</b>
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>The URI names the command, in any case. <code>setex</code> stores the message body under the key of the <code>CamelRedis.Key</code> header, for the seconds of the <code>CamelRedis.Timeout</code> header.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>A command that returns no data leaves the body as it is, so this publishes the order.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td>A command that returns data sets the body to it: the order, or <code>null</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="4"></i><b>4</b></td>
+<td><code>subscribe</code> consumes the messages of channels, and <code>psubscribe</code> those of the channels that match patterns such as <code>orders.*</code>.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="5"></i><b>5</b></td>
+<td>The <code>key</code> option replaces the <code>CamelRedis.Key</code> header.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The component uses the client of <code>redis.uri</code>, or of the cluster of <code>redis.uris</code>, or the <code>redis.servers.*</code> one that the <code>server</code> option names. It opens its own connections with that client: one that the commands share, one for each consumer, and one for each <code>blpop</code>, <code>brpop</code> or <code>brpoplpush</code> while it waits. Commands go to the primary server: <code>redis.read-from</code> does not apply.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 1. Options of a <code>micronaut-redis</code> endpoint</caption>
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 20%;">
+<col style="width: 60%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Option</th>
+<th class="tableblock halign-left valign-top">Default</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>server</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The name of a <code>redis.servers.*</code> server</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>key</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The key, instead of the <code>CamelRedis.Key</code> header</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>channels</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The channels to consume from or publish to, or the patterns of <code>psubscribe</code>, separated by commas. A producer uses the <code>CamelRedis.Channel</code> header without it.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>binary</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether values, and the names of keys and fields, are returned as bytes, rather than as UTF-8 text</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>concurrentConsumers</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>1</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How many messages of a consumer are processed at the same time. With more than one, their order may change.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>queueSize</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>1000</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How many messages of a consumer wait to be processed. Redis cannot be asked to wait, so those received beyond are dropped, with a warning.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Values are the <code>CamelRedis.Value</code> header or, without it, the message body. Text and numbers are stored as UTF-8 text, as <code>@Inject StatefulRedisConnection&lt;String, String&gt;</code> reads and writes them, and other bodies as the bytes that Camel converts them to. Marshal objects first, for example to JSON.</p>
+</div>
+<div class="paragraph">
+<p>With <code>binary=true</code>, the keys of the <code>Map</code> that <code>hgetall</code> returns are <code>byte[]</code>, which Java compares by identity: <code>get</code> does not find a field by its content. Iterate over the entries, and compare their keys with <code>Arrays.equals</code>.</p>
+</div>
+<div class="paragraph">
+<p>Redis delivers a message to the consumers that are subscribed when it is published, and does not keep it: a consumer misses those published while its route is suspended or its connection is lost. It subscribes again once the connection is back. A route that consumes from Redis cannot start while Redis is down, and neither can the application, unless <code>camel.routecontroller.enabled</code> is <code>true</code>: Camel then starts the route once Redis is up.</p>
+</div>
+<div class="sect3">
+<h4 id="_moving_from_spring_redis">Moving from spring-redis</h4>
+<div class="paragraph">
+<p>The headers of <code>micronaut-redis</code> have the names of those of Camel&#8217;s <code>spring-redis</code> component, and its commands use the same ones. These differ:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>The command is part of the URI, <code>micronaut-redis:get</code> instead of <code>spring-redis://localhost:6379?command=GET</code>, and the <code>CamelRedis.Command</code> header is ignored. For a command that depends on the message, choose between endpoints with <code>choice()</code>.</p>
+</li>
+<li>
+<p>Values are text or bytes, rather than Java serialized objects, so neither component reads the values that the other stores with its default settings.</p>
+</li>
+<li>
+<p><code>type</code> returns the name of the type as lower case text, such as <code>string</code> or <code>zset</code>, instead of a Spring <code>DataType</code>.</p>
+</li>
+<li>
+<p><code>msetnx</code> returns whether it set the keys. In a cluster, the keys must have the same hash slot, such as <code>{order}:1</code> and <code>{order}:2</code>. <code>mset</code> accepts keys of several slots, but then writes each slot separately, so a failure can leave some of the keys set: give the keys the same hash tag when they must be set together. With <code>CamelRedis.WithScore</code>, <code>zrange</code> and <code>zrevrange</code> return a <code>Map</code> of the scores by element. The <code>geo*</code> commands return the types of Lettuce, and a distance as a <code>Double</code> in meters.</p>
+</li>
+<li>
+<p><code>zscore</code> is supported. <code>quit</code> and the transaction commands <code>multi</code>, <code>exec</code>, <code>discard</code>, <code>watch</code> and <code>unwatch</code> are not, as they would affect every route that shares the connection.</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect3">
+<h4 id="_the_spring_redis_component">The spring-redis component</h4>
+<div class="paragraph">
 <p>Camel&#8217;s <code>spring-redis</code> component needs a Spring Data Redis <code>RedisTemplate</code>. Add the Redis module of Micronaut Camel, which adds <code>camel-spring-redis</code>, and <a href="https://micronaut-projects.github.io/micronaut-redis/latest/guide/">Micronaut Redis</a>:</p>
 </div>
 <div class="paragraph">
@@ -9509,6 +9807,7 @@ class GreetingCacheRoutes extends RouteBuilder {
 </div>
 <div class="paragraph">
 <p>Like the template that the component creates without Spring Boot, the template serializes keys and values with Java serialization, and only deserializes the classes that Camel&#8217;s default deserialization filter, or the <code>jdk.serialFilter</code> of the JVM, accepts. A <code>RedisTemplate</code> or <code>RedisConnectionFactory</code> bean of the application replaces those of Micronaut Camel. The consumers of <code>spring-redis</code> (<code>SUBSCRIBE</code> and <code>PSUBSCRIBE</code>) use the <code>connectionFactory</code> endpoint option, which Camel does not autowire: set <code>connectionFactory=#redisConnectionFactory</code>. The connection factory follows <code>redis.uri</code>: a standalone server or a Unix domain socket (<code>redis-socket://</code>). A Redis cluster (<code>redis.uris</code>) is not supported: Micronaut Camel then creates no bean. Redis Sentinel (<code>redis-sentinel://</code>) is not supported either, as Micronaut Redis cannot create its client from such a URI: Micronaut Camel creates no bean, so configure the <code>spring-redis</code> component with a connection factory of the application instead. <code>micronaut.camel.redis.enabled: false</code> disables the integration.</p>
+</div>
 </div>
 </div>
 <div class="sect2">
@@ -12811,6 +13110,21 @@ class PriceService {
   "reflection": [
     { "type": "com.example.Order", "serializable": true }
   ]
+}</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_netty_and_redis_on_graalvm_25_0">Netty and Redis on GraalVM 25.0</h3>
+<div class="paragraph">
+<p>Netty, which the Micronaut HTTP server and client and the Redis client use, frees its buffers by closing shared memory arenas. GraalVM 25.0 supports these only with the <code>-H:+SharedArenaSupport</code> option, which later releases enable by default. Without it, the event loops of Netty fail with an <code>UnsupportedFeatureError</code> when they end, and an application that uses the <code>micronaut-redis</code> component does not stop, as closing the Redis client waits for them. Build the image with the option:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">graalvmNative {
+    binaries.all {
+        buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport', '-H:-UnlockExperimentalVMOptions')
+    }
 }</code></pre>
 </div>
 </div>
