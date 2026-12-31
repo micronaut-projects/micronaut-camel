@@ -1,4 +1,4 @@
-# the configuration of micronaut.camel.docs.integrations.GreetingCacheRoutesTest
+# the configuration of GreetingCacheRoutesTest and OrderCacheRoutesTest in micronaut.camel.docs.integrations
 redis:
   # Micronaut Redis requires redis.* when the context starts, before io.micronaut.camel.testservices.DocsServices
   # adds the URI of the server it starts
