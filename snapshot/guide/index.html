@@ -7690,12 +7690,12 @@ class OrderAggregations {
 <p>bodies and headers of the types listed in <code>micronaut.camel.json.exchange-codec.allowed-types</code>, by class name, such as <code>@Introspected</code> types with <code>micronaut-jackson-databind</code></p>
 </li>
 <li>
-<p>lists, sets and maps with string keys of such values, such as the list of a body grouped by the aggregation strategy</p>
+<p>lists, sets and maps with string keys of such values, such as a list that the aggregation strategy builds in the body</p>
 </li>
 </ul>
 </div>
 <div class="paragraph">
-<p>Like Camel&#8217;s own codec, it stores the exchange ID, the exchange pattern, the body, the headers, the variables and the aggregation properties. Headers and variables of other types are left out, and a body of another type fails the aggregation. The headers and variables of <code>@Serdeable</code> and allowed types are stored only with the repository&#8217;s <code>allowSerializedHeaders</code> option. Sorted maps and sets keep their order, and are read back sorted when they use the natural order of their elements; those sorted by a comparator are read back as linked maps and sets, in the same order. The tables are the same as with Java serialization.</p>
+<p>Like Camel&#8217;s own codec, it stores the exchange ID, the exchange pattern, the body, the headers, the variables and the aggregation properties. It also stores the <code>CamelGroupedExchange</code> property, where Camel&#8217;s list aggregation strategies collect what they group until the aggregation completes: the bodies of <code>AggregationStrategies.groupedBody()</code>, stored like bodies, and the exchanges of <code>AggregationStrategies.groupedExchange()</code>, stored with their exchange ID, exchange pattern, body, headers and variables (the properties of the grouped exchanges are not stored). Headers and variables of other types are left out, and a body or a grouped body of another type fails the aggregation. The headers and variables of <code>@Serdeable</code> and allowed types are stored only with the repository&#8217;s <code>allowSerializedHeaders</code> option. Sorted maps and sets keep their order, and are read back sorted when they use the natural order of their elements; those sorted by a comparator are read back as linked maps and sets, in the same order. The tables are the same as with Java serialization.</p>
 </div>
 <div class="paragraph">
 <p>Other types are never instantiated from the stored type names, so the repository&#8217;s <code>deserializationFilter</code> is not needed: the allowed types are indexed once, and the codec fails on any other type name. It also limits what it reads, to protect the application from tampered data:</p>
@@ -8536,7 +8536,7 @@ class IntegrationRoutes extends RouteBuilder {
 </ul>
 </div>
 <div class="paragraph">
-<p>The converter is a fallback, so the type converters of Camel and of the application, such as <code>@Converter</code> methods, come first. Maps are converted to <code>@Serdeable</code> types by the Micronaut conversion service, as before, and conversions to other JDK types are left to Camel. Set <code>micronaut.camel.json.type-converter.enabled</code> to <code>false</code> to disable the converter.</p>
+<p>The converter is a fallback, so the type converters of Camel and of the application, such as <code>@Converter</code> methods, come first. Maps are converted to <code>@Serdeable</code> types by the Micronaut conversion service, as before, and conversions to other JDK types are left to Camel. The converter reads only content that starts with <code>{</code>, so it leaves other content, such as XML or a JSON array, to the other converters, and it reads a stream only when it can reset it, as Camel&#8217;s stream caches (stream caching is on by default), so that a stream it does not convert is left unread. Set <code>micronaut.camel.json.type-converter.enabled</code> to <code>false</code> to disable the converter.</p>
 </div>
 </div>
 </div>
@@ -12842,7 +12842,7 @@ micronaut {
 <p>With Maven, add the module to the <code>aotDependencies</code> of the Micronaut Maven plugin, and <code>camel.service.index.enabled=true</code> to <code>aot.properties</code>.</p>
 </div>
 <div class="paragraph">
-<p>The optimization reads the service files with the class loader of the application that Micronaut AOT analyzes, from every directory and JAR of its classpath, including JARs without directory entries, as some shading plugins write them. Service files that are not valid properties files are skipped and reported in the diagnostics of Micronaut AOT.</p>
+<p>The optimization reads the service files with the class loader of the application that Micronaut AOT analyzes, from every directory and JAR of its classpath, including JARs without directory entries, as some shading plugins write them, and it also reads the three list files of type converter loaders by name, so that the index has the lists of every JAR. Service files that are not valid properties files are skipped and reported in the diagnostics of Micronaut AOT.</p>
 </div>
 <div class="paragraph">
 <p>With the index, Camel finds the type converter loaders and the fallback type converters in the lists of the index only, which are those of every JAR of the application when it was built. Set <code>micronaut.camel.service-index.scan-classpath</code> to <code>true</code> to also read the lists of the classpath when the context starts, for JARs added to the classpath after the build. Components, data formats, languages and the other extensions that are not in the index are still looked up on the classpath, and the classes found in the index are cached like those of the classpath.</p>

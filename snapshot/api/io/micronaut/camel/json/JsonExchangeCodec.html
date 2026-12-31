@@ -125,10 +125,13 @@ bytes in UTF-8 by default) and values nested at most <a href="#MAX_DEPTH">"micro
 (<a href="#DEFAULT_MAX_DEPTH">32</a> by default) levels deep.</p>
 
 <p>The codec stores the exchange ID, the exchange pattern, the body, the headers, the variables and the
-aggregation properties, like Camel's own codecs, and reads back no other property from the stored JSON. Headers
-and variables whose values cannot be stored are left out, and a body that cannot be stored fails. Sorted maps and
-sets keep their order, but are read back as <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/TreeMap.html" title="class or interface in java.util" class="external-link"><code>TreeMap</code></a> and <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/TreeSet.html" title="class or interface in java.util" class="external-link"><code>TreeSet</code></a> only when they use the natural
-order: those with a comparator are read back
+aggregation properties, like Camel's own codecs, and the list that the list aggregation strategies of Camel,
+such as <code>AggregationStrategies.groupedBody()</code> and <code>groupedExchange()</code>, keep in the
+<code>CamelGroupedExchange</code> property: the grouped bodies, or the grouped exchanges with their ID, pattern,
+body, headers and variables. It reads back no other property from the stored JSON. Headers and variables
+whose values cannot be stored are left out, and a body (or grouped body) that cannot be stored fails. Sorted
+maps and sets keep their order, but are read back as
+<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/TreeMap.html" title="class or interface in java.util" class="external-link"><code>TreeMap</code></a> and <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/TreeSet.html" title="class or interface in java.util" class="external-link"><code>TreeSet</code></a> only when they use the natural order: those with a comparator are read back
 as <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/LinkedHashMap.html" title="class or interface in java.util" class="external-link"><code>LinkedHashMap</code></a> and <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/LinkedHashSet.html" title="class or interface in java.util" class="external-link"><code>LinkedHashSet</code></a>, in the order of the comparator.</p></div>
 <dl class="notes">
 <dt>Since:</dt>
