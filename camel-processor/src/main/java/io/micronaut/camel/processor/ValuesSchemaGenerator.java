@@ -17,6 +17,7 @@ package io.micronaut.camel.processor;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
+import io.micronaut.sourcegen.model.TypeDef;
 import org.apache.camel.tooling.model.BaseOptionModel;
 import org.jspecify.annotations.Nullable;
 
@@ -28,19 +29,22 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Generates the JSON schema of the values of the Camel options that the catalog lists the possible values of,
- * such as {@code auto-offset-reset} of {@code camel.component.kafka}, as a complement to the configuration
- * schema that Micronaut writes for a generated {@code @ConfigurationProperties} class: Micronaut writes the
- * {@code enum} keyword only for properties of an enum type, while the generated classes keep the types of
- * Camel, often {@code String}. The schema has the prefix of the class, so the Micronaut JSON Schema
- * configuration validator validates the values with both schemas; it accepts any other property, which the
- * schema of the class validates.
+ * The possible values of the Camel options that the catalog lists, such as {@code auto-offset-reset} of
+ * {@code camel.component.kafka}, for the configuration schemas. The generated configuration classes keep the
+ * types of Camel, often {@code String}, so the values are declared for Micronaut:
  *
- * <p>The values of an option of a Java enum type are matched as Camel's {@code EnumTypeConverter} matches
- * them, ignoring case (and with {@code -} for {@code _}): such options have a {@code pattern} that ignores case,
- * written with character classes, as the regular expressions of JSON Schema (ECMA-262) have no flag to ignore
- * case, and list their values as {@code examples}. The other options, such as those of type {@code String},
- * which Camel compares exactly, have an {@code enum}.</p>
+ * <ul>
+ * <li>Options whose values Camel compares exactly, such as those of type {@code String}, get the
+ * {@code @AllowedValues} annotation of Micronaut on their property ({@link #allowedValues}), which Micronaut
+ * writes as the {@code enum} of the property in the configuration schema of the class.</li>
+ * <li>The values of an option of a Java enum type are matched as Camel's {@code EnumTypeConverter} matches
+ * them, ignoring case (and with {@code -} for {@code _}), which an {@code enum} cannot express: such options
+ * get a {@code pattern} that ignores case, written with character classes, as the regular expressions of JSON
+ * Schema (ECMA-262) have no flag to ignore case, and list their values as {@code examples}, in a schema of the
+ * values that complements the configuration schema of the class ({@link #schema}). The schema has the prefix of
+ * the class, so the Micronaut JSON Schema configuration validator validates the values with both schemas; it
+ * accepts any other property, which the schema of the class validates.</li>
+ * </ul>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -65,11 +69,36 @@ final class ValuesSchemaGenerator {
     }
 
     /**
+     * The values of an option that Camel compares exactly, for the {@code @AllowedValues} annotation of its
+     * property.
+     *
+     * @param option   The option
+     * @param enumType Whether a Java type, by name, is an enum
+     * @return The values, or {@code null} when the option has no list of values, or its values are matched
+     * ignoring case, are a list, or do not convert to the type of the property, which {@link #schema} covers
+     */
+    static @Nullable List<String> allowedValues(BaseOptionModel option, Predicate<String> enumType) {
+        OptionValues values = optionValues(option, enumType);
+        if (values == null || values.ignoreCase() || values.list()) {
+            // @AllowedValues applies to the whole value: a list, or a comma separated text, is left to the schema
+            return null;
+        }
+        TypeDef type = ConfigurationGenerator.type(option);
+        for (String value : values.values()) {
+            if (!converts(value, type)) {
+                return null;
+            }
+        }
+        return values.values();
+    }
+
+    /**
      * @param className   The name of the generated configuration class
      * @param classPrefix Its prefix, written in kebab case as Micronaut writes it in the schema of the class
      * @param options     The options of the class, by property name
      * @param enumType    Whether a Java type, by name, is an enum
-     * @return The schema, or {@code null} when no option has a list of values
+     * @return The schema of the values of the options that {@code @AllowedValues} cannot express, or {@code null}
+     * when there are none
      */
     static @Nullable String schema(String className, String classPrefix, Map<String, ? extends BaseOptionModel> options,
                                    Predicate<String> enumType) {
@@ -77,9 +106,10 @@ final class ValuesSchemaGenerator {
         String prefix = Names.kebabPrefix(classPrefix);
         Map<String, String> properties = new LinkedHashMap<>();
         options.forEach((name, option) -> {
-            if (hasValues(option)) {
+            OptionValues values = optionValues(option, enumType);
+            if (values != null && allowedValues(option, enumType) == null) {
                 String property = NameUtils.hyphenate(name);
-                properties.put(property, property(prefix + "." + property, option, enumType));
+                properties.put(property, property(prefix + "." + property, values));
             }
         });
         if (properties.isEmpty()) {
@@ -103,6 +133,48 @@ final class ValuesSchemaGenerator {
         }
         // the other options are those of the schema of the class: unknown options are reported for that one only
         return json.append("},\"additionalProperties\":{}}").toString();
+    }
+
+    /**
+     * @return The possible values of an option, or {@code null} when the catalog lists none, the option is a
+     * boolean, or a map
+     */
+    private static @Nullable OptionValues optionValues(BaseOptionModel option, Predicate<String> enumType) {
+        List<String> values = option.getEnums();
+        if (values == null || values.isEmpty() || "boolean".equals(option.getType())) {
+            return null;
+        }
+        String javaType = option.getJavaType() == null ? "" : option.getJavaType();
+        if (option.isMultiValue() || javaType.startsWith("java.util.Map") || javaType.startsWith("java.util.Properties")) {
+            return null;
+        }
+        boolean list = "array".equals(option.getType()) || javaType.startsWith("java.util.List")
+            || javaType.startsWith("java.util.Set") || javaType.startsWith("java.util.Collection");
+        String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : STRING;
+        String elementType = list ? elementType(javaType) : javaType;
+        boolean ignoreCase = STRING.equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
+        return new OptionValues(List.copyOf(values), list, valueType, ignoreCase);
+    }
+
+    /**
+     * @return Whether a value converts to the type of the generated property, as Micronaut writes the values of
+     * {@code @AllowedValues} with the type of the property, and fails the compilation for others
+     */
+    private static boolean converts(String value, TypeDef type) {
+        try {
+            if (TypeDef.of(Integer.class).equals(type)) {
+                Integer.parseInt(value.trim());
+            } else if (TypeDef.of(Long.class).equals(type)) {
+                Long.parseLong(value.trim());
+            } else if (TypeDef.of(Float.class).equals(type)) {
+                return Float.isFinite(Float.parseFloat(value.trim()));
+            } else if (TypeDef.of(Double.class).equals(type)) {
+                return Double.isFinite(Double.parseDouble(value.trim()));
+            }
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /**
@@ -163,35 +235,18 @@ final class ValuesSchemaGenerator {
     }
 
     /**
-     * @return Whether the schema has the option: a single value or a list of values that the catalog lists
-     */
-    private static boolean hasValues(BaseOptionModel option) {
-        List<String> values = option.getEnums();
-        if (values == null || values.isEmpty() || "boolean".equals(option.getType()) || option.isMultiValue()) {
-            return false;
-        }
-        String javaType = javaType(option);
-        return !javaType.startsWith("java.util.Map") && !javaType.startsWith("java.util.Properties");
-    }
-
-    /**
-     * @param path     The configuration property of the option
-     * @param option   The option
-     * @param enumType Whether a Java type, by name, is an enum
+     * @param path   The configuration property of the option
+     * @param option The values of the option
      * @return The schema of the option
      */
-    private static String property(String path, BaseOptionModel option, Predicate<String> enumType) {
-        List<String> values = option.getEnums();
-        boolean list = isList(option);
-        String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : STRING;
-        String elementType = list ? elementType(javaType(option)) : javaType(option);
-        boolean ignoreCase = STRING.equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
-        String schema = ignoreCase ? ignoreCaseValues(values) : enumValues(values, valueType);
-        if (list) {
+    private static String property(String path, OptionValues option) {
+        List<String> values = option.values();
+        String schema = option.ignoreCase() ? ignoreCaseValues(values) : enumValues(values, option.valueType());
+        if (option.list()) {
             // a comma separated list of values, or a list
             schema = "\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{" + schema + "}}]";
         }
-        if (ignoreCase) {
+        if (option.ignoreCase()) {
             schema += ",\"description\":" + string("One of " + String.join(", ", values) + ", ignoring case.");
         }
         return "{" + schema + ",\"x-micronaut-path\":" + string(path) + "}";
@@ -209,16 +264,6 @@ final class ValuesSchemaGenerator {
         boolean mixed = !STRING.equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
         return "\"type\":" + (mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
             + ",\"enum\":[" + String.join(",", literals) + "]";
-    }
-
-    private static boolean isList(BaseOptionModel option) {
-        String javaType = javaType(option);
-        return "array".equals(option.getType()) || javaType.startsWith("java.util.List")
-            || javaType.startsWith("java.util.Set") || javaType.startsWith("java.util.Collection");
-    }
-
-    private static String javaType(BaseOptionModel option) {
-        return option.getJavaType() == null ? "" : option.getJavaType();
     }
 
     /**
@@ -261,5 +306,16 @@ final class ValuesSchemaGenerator {
             }
         }
         return result.append('"').toString();
+    }
+
+    /**
+     * The possible values of an option.
+     *
+     * @param values     The values
+     * @param list       Whether the option is a list of values
+     * @param valueType  The JSON type of the values
+     * @param ignoreCase Whether Camel matches the values ignoring case, as for the constants of a Java enum
+     */
+    private record OptionValues(List<String> values, boolean list, String valueType, boolean ignoreCase) {
     }
 }
