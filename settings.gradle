@@ -14,17 +14,8 @@ plugins {
     // a module per Camel extension artifact, from the Camel catalog: applied first, as the shared
     // settings plugin renames the projects
     id 'io.micronaut.build.internal.camel-extensions'
-    id 'io.micronaut.build.shared.settings' version '8.2.10'
-}
+    id 'io.micronaut.build.shared.settings' version '8.3.0'
 
-dependencyResolutionManagement {
-    repositories {
-        maven {
-            name = providers.gradleProperty('mavenCentralMirrorName').get()
-            url = uri(providers.gradleProperty('mavenCentralMirrorUrl').get())
-        }
-        mavenCentral()
-    }
 }
 
 rootProject.name = 'camel-parent'
