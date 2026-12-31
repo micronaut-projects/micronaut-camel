@@ -11,10 +11,11 @@ pluginManagement {
 }
 
 plugins {
-    id 'io.micronaut.build.shared.settings' version '8.3.0'
     // a module per Camel extension artifact, from the Camel catalog: applied first, as the shared
     // settings plugin renames the projects
     id 'io.micronaut.build.internal.camel-extensions'
+    id 'io.micronaut.build.shared.settings' version '8.3.0'
+
 }
 
 rootProject.name = 'camel-parent'
