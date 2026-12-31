@@ -20,7 +20,7 @@ dependency:org.apache.camel:camel-json-validator[]
 
 snippet::io.micronaut.camel.docs.jsonschema.OrderRoutes[tags="validator", indent=0, title="Validating messages against a generated schema"]
 
-<1> The schema is a classpath resource of the application.
+<1> The schema is a classpath resource of the application. The generated schemas refer to the schemas of other types by their `classpath:` URIs, which the validator resolves from the classpath too.
 
 A message that does not match the schema fails with Camel's `JsonValidationException`, a `ValidationException` that lists the errors, which an error handler or `onException` handles as any other exception.
 
@@ -30,7 +30,7 @@ snippet::io.micronaut.camel.docs.jsonschema.OrderRoutes[tags="resource", indent=
 
 <1> The schema of the `Order` type.
 
-The `jsonschema:` resources are classpath resources under `META-INF/schemas` only: a name that is not the name of a type or a relative path under that folder, such as `../application.yml`, `/etc/passwd` or a URL, is rejected with an `IllegalArgumentException`, also when a route computes it from a message. Micronaut JSON Schema gives each schema an `$id` URL, by default under `http://localhost:8080/schemas/`, and the schema of a type references the schemas of the other `@JsonSchema` types it has by those URLs. So that `json-validator` does not fetch them over HTTP, a `jsonschema:` resource has a copy of the generated schemas it references under `$defs`, and its references point to those copies.
+The `jsonschema:` resources are classpath resources under `META-INF/schemas` only: a name that is not the name of a type or a relative path under that folder, such as `../application.yml`, `/etc/passwd` or a URL, is rejected with an `IllegalArgumentException`, also when a route computes it from a message. Micronaut JSON Schema gives each schema an `$id` URI, by default its `classpath:` URI, such as `classpath:META-INF/schemas/order.schema.json`, and the schema of a type references the schemas of the other `@JsonSchema` types it has by those URIs. Older releases used URLs under `http://localhost:8080/schemas/` by default, which `json-validator` fetches over HTTP. A `jsonschema:` resource works with either: it has a copy of the generated schemas it references under `$defs`, and its references point to those copies.
 
 === Validating by type
 
@@ -46,7 +46,34 @@ dependency:io.micronaut.jsonschema:micronaut-json-schema-validation[]
 
 Without it, they validate with a `json-validator` endpoint of the schema, so `camel-json-validator` is needed, and fail with its `JsonValidationException`. A validator that a route declares for the type, with `validator().type(Order.class)`, replaces the one of Micronaut Camel.
 
-WARNING: `camel-json-validator` uses version 2 of the NetworkNT JSON Schema library, on Jackson 2, and `micronaut-json-schema-validation` uses version 3, on Jackson 3, in the same packages: an application cannot use both. Micronaut MCP, for one, brings `micronaut-json-schema-validation`. With it, validate by type, which then uses the Micronaut validator, instead of with `json-validator` endpoints.
+An application can have both: `json-validator` endpoints then validate with Camel's component, and the validators of the types with the Micronaut validator. Micronaut MCP, for one, brings `micronaut-json-schema-validation`.
+
+`micronaut-json-schema-validation` also brings `micronaut-json-schema-validator-networknt`, and with it version 3 of the NetworkNT JSON Schema library, but `camel-json-validator` needs version 2. The Micronaut validator has an engine of its own and does not need that module, so an application with both excludes it from every dependency that brings it, Micronaut MCP included. With Gradle, exclude it from all configurations:
+
+[source,groovy]
+.build.gradle
+----
+configurations.configureEach {
+    exclude(group: "io.micronaut.jsonschema", module: "micronaut-json-schema-validator-networknt")
+}
+----
+
+With Maven, add the exclusion to each dependency that brings it:
+
+[source,xml]
+.pom.xml
+----
+<dependency>
+    <groupId>io.micronaut.jsonschema</groupId>
+    <artifactId>micronaut-json-schema-validation</artifactId>
+    <exclusions>
+        <exclusion>
+            <groupId>io.micronaut.jsonschema</groupId>
+            <artifactId>micronaut-json-schema-validator-networknt</artifactId>
+        </exclusion>
+    </exclusions>
+</dependency>
+----
 
 Set `micronaut.camel.json-schema.enabled` to `false` to disable the `jsonschema:` resources and the validators.
 

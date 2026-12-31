@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.processor;
 
+import io.micronaut.sourcegen.model.TypeDef;
 import org.apache.camel.catalog.DefaultCamelCatalog;
 import org.apache.camel.tooling.model.BaseOptionModel;
 import org.apache.camel.tooling.model.ComponentModel;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,35 +38,74 @@ class ValuesSchemaGeneratorTest {
     private final DefaultCamelCatalog catalog = new DefaultCamelCatalog(true);
 
     @Test
-    void listsThePossibleValuesOfComponentOptions() {
+    void declaresTheValuesOfComponentOptionsWithAllowedValues() {
         ComponentModel kafka = catalog.componentModel("kafka");
         Map<String, BaseOptionModel> options = ConfigurationGenerator.options(List.copyOf(kafka.getComponentOptions()), BaseOptionModel::getName);
-        String schema = ValuesSchemaGenerator.schema("test.KafkaComponentConfiguration", "camel.component.kafka", options);
 
-        assertTrue(schema.contains("\"x-micronaut\":{\"prefix\":\"camel.component.kafka\",\"type\":\"test.KafkaComponentConfiguration\""), schema);
-        assertTrue(schema.contains("\"auto-offset-reset\":{\"type\":\"string\",\"enum\":[\"latest\",\"earliest\",\"none\"]"), schema);
-        assertTrue(schema.contains("\"x-micronaut-path\":\"camel.component.kafka.auto-offset-reset\""), schema);
+        // an option of type String, which Camel compares exactly: Micronaut writes @AllowedValues as the enum
+        assertEquals(List.of("latest", "earliest", "none"),
+            ValuesSchemaGenerator.allowedValues(options.get("autoOffsetReset"), ValuesSchemaGeneratorTest::isEnum));
         // booleans are not listed
-        assertFalse(schema.contains("\"allow-manual-commit\""), schema);
+        assertNull(ValuesSchemaGenerator.allowedValues(options.get("allowManualCommit"), ValuesSchemaGeneratorTest::isEnum));
+        String schema = ValuesSchemaGenerator.schema("test.KafkaComponentConfiguration", "camel.component.kafka", options, ValuesSchemaGeneratorTest::isEnum);
+        assertTrue(schema == null || !schema.contains("\"auto-offset-reset\""), schema);
     }
 
     @Test
-    void listsTheValuesOfEnumOptionsAsStrings() {
+    void declaresTheValuesOfEnumOptionsAsStrings() {
         ComponentModel jms = catalog.componentModel("jms");
         Map<String, BaseOptionModel> options = ConfigurationGenerator.options(List.copyOf(jms.getComponentOptions()), BaseOptionModel::getName);
-        String schema = ValuesSchemaGenerator.schema("test.JmsComponentConfiguration", "camel.component.jms", options);
 
         // an enum option of an int type is a String property, as Camel converts the value
-        assertTrue(schema.contains("\"priority\":{\"type\":\"string\",\"enum\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]"), schema);
+        assertEquals(TypeDef.STRING, ConfigurationGenerator.type(options.get("priority")));
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"),
+            ValuesSchemaGenerator.allowedValues(options.get("priority"), ValuesSchemaGeneratorTest::isEnum));
     }
 
     @Test
-    void listsThePossibleValuesOfMainOptions() {
+    void listsTheValuesOfEnumOptionsIgnoringCase() {
         List<MainModel.MainOptionModel> main = CamelConfigVisitor.mainGroups(catalog.mainModel()).get("camel.main");
-        String schema = ValuesSchemaGenerator.schema("test.CamelMainConfiguration", "camel.main",
-            ConfigurationGenerator.options(main, option -> option.getName().substring("camel.main.".length())));
+        Map<String, MainModel.MainOptionModel> options = ConfigurationGenerator.options(main, option -> option.getName().substring("camel.main.".length()));
+        String schema = ValuesSchemaGenerator.schema("test.CamelMainConfiguration", "camel.main", options, ValuesSchemaGeneratorTest::isEnum);
 
-        assertTrue(schema.contains("\"jmx-management-statistics-level\":{\"type\":\"string\",\"enum\":[\"Extended\",\"Default\",\"RoutesOnly\",\"Off\"]"), schema);
+        assertTrue(schema.contains("\"x-micronaut\":{\"prefix\":\"camel.main\",\"type\":\"test.CamelMainConfiguration\""), schema);
+        // an option of a Java enum type, which Camel converts ignoring case, what @AllowedValues cannot express
+        assertNull(ValuesSchemaGenerator.allowedValues(options.get("jmxManagementStatisticsLevel"), ValuesSchemaGeneratorTest::isEnum));
+        assertTrue(schema.contains("\"jmx-management-statistics-level\":{\"type\":\"string\","
+            + "\"pattern\":\"^(?:[Ee][Xx][Tt][Ee][Nn][Dd][Ee][Dd]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt]|[Rr][Oo][Uu][Tt][Ee][Ss][Oo][Nn][Ll][Yy]|[Oo][Ff][Ff])$\","
+            + "\"examples\":[\"Extended\",\"Default\",\"RoutesOnly\",\"Off\"],"
+            + "\"description\":\"One of Extended, Default, RoutesOnly, Off, ignoring case.\""), schema);
+        assertTrue(schema.contains("\"x-micronaut-path\":\"camel.main.jmx-management-statistics-level\""), schema);
+        // an option of type String, which Camel compares exactly, has @AllowedValues instead
+        assertEquals(List.of("classic", "default", "short", "simple", "off"),
+            ValuesSchemaGenerator.allowedValues(options.get("uuidGenerator"), ValuesSchemaGeneratorTest::isEnum));
+        assertFalse(schema.contains("\"uuid-generator\""), schema);
+    }
+
+    @Test
+    void matchesTheValuesOfEnumOptionsIgnoringCase() {
+        Pattern pattern = Pattern.compile(ValuesSchemaGenerator.ignoreCasePattern(List.of("INFO", "WARN", "JSON_XML", "a.b")));
+
+        for (String value : List.of("INFO", "info", "Info", "warn", "JSON_XML", "json_xml", "json-xml", "a.b")) {
+            assertTrue(pattern.matcher(value).matches(), value);
+        }
+        for (String value : List.of("bogus", "INFOS", "jsonxml", "axb", "")) {
+            assertFalse(pattern.matcher(value).matches(), value);
+        }
+    }
+
+    @Test
+    void findsTheElementTypeOfLists() {
+        assertEquals("org.apache.camel.LoggingLevel", ValuesSchemaGenerator.elementType("java.util.List<org.apache.camel.LoggingLevel>"));
+        assertEquals("", ValuesSchemaGenerator.elementType("java.lang.String"));
+    }
+
+    private static boolean isEnum(String type) {
+        try {
+            return Class.forName(type).isEnum();
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
     @Test
@@ -72,7 +113,7 @@ class ValuesSchemaGeneratorTest {
         ComponentModel.ComponentOptionModel ratio = option("ratio", "number", List.of(" 0.5 ", "1", "NaN", "Infinity", "-Infinity", "1d"));
         ComponentModel.ComponentOptionModel limit = option("limit", "integer", List.of("10", " 20", "unlimited", "1.5"));
         String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
-            Map.of("ratio", ratio, "limit", limit));
+            Map.of("ratio", ratio, "limit", limit), ValuesSchemaGeneratorTest::isEnum);
 
         // valid JSON: NaN and Infinity are not JSON numbers
         assertInstanceOf(Map.class, Jsoner.deserialize(schema), schema);
@@ -84,10 +125,11 @@ class ValuesSchemaGeneratorTest {
     void escapesTheValues() throws Exception {
         List<String> values = List.of("a\"b", "c\\d", "\n\r\t", "\u0001");
         String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
-            Map.of("separator", option("separator", "string", values)));
+            Map.of("separators", option("separators", "array", values)), ValuesSchemaGeneratorTest::isEnum);
 
         Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) Jsoner.deserialize(schema)).get("properties");
-        assertEquals(values, ((Map<?, ?>) properties.get("separator")).get("enum"), schema);
+        Map<?, ?> list = (Map<?, ?>) ((List<?>) ((Map<?, ?>) properties.get("separators")).get("anyOf")).get(1);
+        assertEquals(values, ((Map<?, ?>) list.get("items")).get("enum"), schema);
     }
 
     @Test
@@ -95,7 +137,8 @@ class ValuesSchemaGeneratorTest {
         ComponentModel.ComponentOptionModel list = option("modes", "array", List.of("a", "b"));
         ComponentModel.ComponentOptionModel map = option("others", "object", List.of("a", "b"));
         map.setJavaType("java.util.Map<java.lang.String, java.lang.String>");
-        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test", Map.of("modes", list, "others", map));
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test", Map.of("modes", list, "others", map),
+            ValuesSchemaGeneratorTest::isEnum);
 
         assertTrue(schema.contains("\"modes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"a\",\"b\"]}}]"), schema);
         assertFalse(schema.contains("\"others\""), schema);
@@ -103,10 +146,19 @@ class ValuesSchemaGeneratorTest {
 
     @Test
     void keepsTheTypeOfNumericValues() {
-        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
-            Map.of("level", option("level", "integer", List.of("1", "2"))));
+        ComponentModel.ComponentOptionModel level = option("level", "integer", List.of("1", "2"));
+        // values that convert to the type of the property are declared with @AllowedValues, not in the schema
+        assertEquals(List.of("1", "2"), ValuesSchemaGenerator.allowedValues(level, ValuesSchemaGeneratorTest::isEnum));
+        assertNull(ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
+            Map.of("level", level), ValuesSchemaGeneratorTest::isEnum));
 
-        assertTrue(schema.contains("\"level\":{\"type\":\"integer\",\"enum\":[1,2]"), schema);
+        // a list of numbers is left to the schema, with JSON numbers
+        ComponentModel.ComponentOptionModel levels = option("levels", "integer", List.of("1", "2"));
+        levels.setJavaType("java.util.List<java.lang.Integer>");
+        assertNull(ValuesSchemaGenerator.allowedValues(levels, ValuesSchemaGeneratorTest::isEnum));
+        String schema = ValuesSchemaGenerator.schema("test.TestConfiguration", "camel.component.test",
+            Map.of("levels", levels), ValuesSchemaGeneratorTest::isEnum);
+        assertTrue(schema.contains("\"items\":{\"type\":\"integer\",\"enum\":[1,2]}"), schema);
     }
 
     @Test
@@ -117,11 +169,18 @@ class ValuesSchemaGeneratorTest {
         assertEquals("camel.component.aws2-s3", CamelKind.COMPONENT.prefix("aws2-s3"));
 
         String schema = ValuesSchemaGenerator.schema("test.ExchangePropertyLanguageConfiguration", "camel.language.exchangeProperty",
-            Map.of("mode", option("mode", "string", List.of("a", "b"))));
+            Map.of("mode", enumOption("mode")), ValuesSchemaGeneratorTest::isEnum);
 
         // the prefix of the schema that Micronaut writes for the configuration class
         assertTrue(schema.contains("\"x-micronaut\":{\"prefix\":\"camel.language.exchange-property\""), schema);
         assertTrue(schema.contains("\"x-micronaut-path\":\"camel.language.exchange-property.mode\""), schema);
+    }
+
+    // an option of a Java enum type, whose values Camel matches ignoring case, so they are in the schema
+    private static ComponentModel.ComponentOptionModel enumOption(String name) {
+        ComponentModel.ComponentOptionModel option = option(name, "string", List.of("SECONDS", "MINUTES"));
+        option.setJavaType("java.util.concurrent.TimeUnit");
+        return option;
     }
 
     private static ComponentModel.ComponentOptionModel option(String name, String type, List<String> values) {
@@ -137,6 +196,7 @@ class ValuesSchemaGeneratorTest {
     void hasNoSchemaWithoutPossibleValues() {
         ComponentModel direct = catalog.componentModel("direct");
         assertNull(ValuesSchemaGenerator.schema("test.DirectComponentConfiguration", "camel.component.direct",
-            ConfigurationGenerator.options(List.copyOf(direct.getComponentOptions()), BaseOptionModel::getName)));
+            ConfigurationGenerator.options(List.copyOf(direct.getComponentOptions()), BaseOptionModel::getName),
+            ValuesSchemaGeneratorTest::isEnum));
     }
 }

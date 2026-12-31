@@ -39,10 +39,10 @@ import java.util.Set;
 
 /**
  * Bundles a generated JSON schema with the generated schemas it references, so that a JSON schema validator
- * reads them from the classpath rather than from the network. Micronaut JSON Schema gives each schema an
- * absolute {@code $id}, by default under {@code http://localhost:8080/schemas/}, and references the schema
- * of another {@code @JsonSchema} type by that {@code $id}: the NetworkNT library of {@code camel-json-validator}
- * fetches such a reference over HTTP. The bundled schema has a copy of each referenced schema under
+ * reads them from the classpath rather than from the network. Micronaut JSON Schema references the schema of
+ * another {@code @JsonSchema} type by its {@code $id}: a {@code classpath:} URI, or with older versions an
+ * absolute URI under {@code http://localhost:8080/schemas/}, which the NetworkNT library of
+ * {@code camel-json-validator} fetches over HTTP. The bundled schema has a copy of each referenced schema under
  * {@code $defs}, and its references to them are pointers into the document. References to other schemas are
  * kept as they are.
  *

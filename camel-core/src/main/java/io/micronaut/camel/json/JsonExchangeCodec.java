@@ -29,6 +29,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.Endpoint;
 import org.apache.camel.Exchange;
 import org.apache.camel.ExchangePattern;
+import org.apache.camel.ExchangePropertyKey;
 import org.apache.camel.Message;
 import org.apache.camel.support.DefaultExchange;
 import org.jspecify.annotations.Nullable;
@@ -95,10 +96,13 @@ import java.util.function.Supplier;
  * ({@value #DEFAULT_MAX_DEPTH} by default) levels deep.</p>
  *
  * <p>The codec stores the exchange ID, the exchange pattern, the body, the headers, the variables and the
- * aggregation properties, like Camel's own codecs, and reads back no other property from the stored JSON. Headers
- * and variables whose values cannot be stored are left out, and a body that cannot be stored fails. Sorted maps and
- * sets keep their order, but are read back as {@link TreeMap} and {@link TreeSet} only when they use the natural
- * order: those with a comparator are read back
+ * aggregation properties, like Camel's own codecs, and the list that the list aggregation strategies of Camel,
+ * such as {@code AggregationStrategies.groupedBody()} and {@code groupedExchange()}, keep in the
+ * {@code CamelGroupedExchange} property: the grouped bodies, or the grouped exchanges with their ID, pattern,
+ * body, headers and variables. It reads back no other property from the stored JSON. Headers and variables
+ * whose values cannot be stored are left out, and a body (or grouped body) that cannot be stored fails. Sorted
+ * maps and sets keep their order, but are read back as
+ * {@link TreeMap} and {@link TreeSet} only when they use the natural order: those with a comparator are read back
  * as {@link LinkedHashMap} and {@link LinkedHashSet}, in the order of the comparator.</p>
  *
  * @author Graeme Rocher
@@ -146,6 +150,10 @@ public class JsonExchangeCodec {
     private static final String VALUE = "value";
     private static final String ITEMS = "items";
     private static final String ENTRIES = "entries";
+    private static final String EXCHANGE = "exchange";
+    private static final String EXCHANGE_TYPE = Exchange.class.getName();
+    // the list of the grouped bodies or exchanges of AggregationStrategies.groupedBody() and groupedExchange()
+    private static final String GROUPED_EXCHANGE = ExchangePropertyKey.GROUPED_EXCHANGE.getName();
 
     private static final List<String> AGGREGATION_PROPERTIES = List.of(
         Exchange.AGGREGATED_SIZE,
@@ -361,23 +369,7 @@ public class JsonExchangeCodec {
     }
 
     private JsonNode toTree(Exchange exchange, boolean allHeaders) throws IOException {
-        Map<String, JsonNode> root = new LinkedHashMap<>();
-        root.put(EXCHANGE_ID, JsonNode.createStringNode(exchange.getExchangeId()));
-        root.put(PATTERN, JsonNode.createStringNode(exchange.getPattern().name()));
-        Message message = exchange.getMessage();
-        Object body = message.getBody();
-        JsonNode bodyNode = write(body, true, 0);
-        if (bodyNode == null) {
-            throw new IOException("The body of type " + body.getClass().getName() + " cannot be stored as JSON: "
-                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
-        }
-        root.put(BODY, bodyNode);
-        if (message.hasHeaders()) {
-            root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header"));
-        }
-        if (exchange.hasVariables()) {
-            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable"));
-        }
+        Map<String, JsonNode> root = writeMessage(exchange, allHeaders, 0);
         Map<String, Object> properties = new LinkedHashMap<>();
         for (String property : AGGREGATION_PROPERTIES) {
             Object value = exchange.getProperty(property);
@@ -385,9 +377,17 @@ public class JsonExchangeCodec {
                 properties.put(property, value);
             }
         }
-        if (!properties.isEmpty()) {
-            // a correlation key may be of a @Serdeable type
-            root.put(PROPERTIES, writeEntries(properties, true, "property"));
+        // a correlation key may be of a @Serdeable type
+        JsonNode propertiesNode = writeEntries(properties, true, "property", 0);
+        Object grouped = exchange.getProperty(GROUPED_EXCHANGE);
+        if (grouped != null) {
+            Map<String, JsonNode> entries = new LinkedHashMap<>();
+            propertiesNode.entries().forEach(entry -> entries.put(entry.getKey(), entry.getValue()));
+            entries.put(GROUPED_EXCHANGE, writeGrouped(grouped, allHeaders));
+            propertiesNode = JsonNode.createObjectNode(entries);
+        }
+        if (propertiesNode.size() > 0) {
+            root.put(PROPERTIES, propertiesNode);
         }
         Endpoint from = exchange.getFromEndpoint();
         if (from != null) {
@@ -396,12 +396,70 @@ public class JsonExchangeCodec {
         return JsonNode.createObjectNode(root);
     }
 
-    private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind) {
+    /**
+     * Writes the exchange ID, the exchange pattern, the body, the headers and the variables of an exchange.
+     */
+    private Map<String, JsonNode> writeMessage(Exchange exchange, boolean allHeaders, int depth) throws IOException {
+        Map<String, JsonNode> root = new LinkedHashMap<>();
+        root.put(EXCHANGE_ID, JsonNode.createStringNode(exchange.getExchangeId()));
+        root.put(PATTERN, JsonNode.createStringNode(exchange.getPattern().name()));
+        Message message = exchange.getMessage();
+        root.put(BODY, writeBody(message.getBody(), "body", depth));
+        if (message.hasHeaders()) {
+            root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header", depth));
+        }
+        if (exchange.hasVariables()) {
+            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable", depth));
+        }
+        return root;
+    }
+
+    /**
+     * Writes the list of the grouped bodies (stored like a body) or exchanges (stored with their ID, pattern,
+     * body, headers and variables) of Camel's list aggregation strategies, which fails like a body that cannot be
+     * stored.
+     */
+    private JsonNode writeGrouped(Object grouped, boolean allHeaders) throws IOException {
+        if (!(grouped instanceof List<?> list)) {
+            throw new IOException("The grouped exchanges of type " + grouped.getClass().getName() + " cannot be stored as JSON");
+        }
+        List<JsonNode> items = new ArrayList<>(list.size());
+        for (Object item : list) {
+            JsonNode node;
+            if (item instanceof Exchange exchange) {
+                // the exchange is a value of the list, one level above its body, headers and variables
+                checkWrittenDepth(1);
+                node = JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(EXCHANGE_TYPE),
+                    EXCHANGE, JsonNode.createObjectNode(writeMessage(exchange, allHeaders, 2))));
+            } else {
+                node = writeBody(item, "grouped body", 1);
+            }
+            items.add(node);
+        }
+        return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(ArrayList.class.getName()), ITEMS, JsonNode.createArrayNode(items)));
+    }
+
+    /**
+     * Writes a body, which fails if it cannot be stored.
+     */
+    private JsonNode writeBody(@Nullable Object body, String kind, int depth) throws IOException {
+        if (body == null) {
+            return JsonNode.nullNode();
+        }
+        JsonNode node = write(body, true, depth);
+        if (node == null) {
+            throw new IOException("The " + kind + " of type " + body.getClass().getName() + " cannot be stored as JSON: "
+                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
+        }
+        return node;
+    }
+
+    private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind, int depth) {
         Map<String, JsonNode> entries = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             JsonNode node;
             try {
-                node = write(entry.getValue(), allTypes, 0);
+                node = write(entry.getValue(), allTypes, depth);
             } catch (IOException | RuntimeException e) {
                 node = null;
             }
@@ -419,9 +477,7 @@ public class JsonExchangeCodec {
         if (value == null) {
             return JsonNode.nullNode();
         }
-        if (depth >= maxDepth) {
-            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
-        }
+        checkWrittenDepth(depth);
         if (value instanceof Map<?, ?> map) {
             return writeMap(map, allTypes, depth);
         }
@@ -487,13 +543,13 @@ public class JsonExchangeCodec {
         if (!root.isObject()) {
             throw new IOException("Not an exchange written by " + JsonExchangeCodec.class.getSimpleName());
         }
-        Exchange exchange = readMessage(camelContext, root);
+        Exchange exchange = readMessage(camelContext, root, 0);
         JsonNode properties = root.get(PROPERTIES);
         if (properties != null) {
             for (Map.Entry<String, JsonNode> entry : properties.entries()) {
-                // only the aggregation properties that the codec writes: never the other properties of Camel
-                if (AGGREGATION_PROPERTIES.contains(entry.getKey())) {
-                    exchange.setProperty(entry.getKey(), read(entry.getValue(), 0));
+                // only the properties that the codec writes: never the other properties of Camel
+                if (AGGREGATION_PROPERTIES.contains(entry.getKey()) || GROUPED_EXCHANGE.equals(entry.getKey())) {
+                    exchange.setProperty(entry.getKey(), read(camelContext, entry.getValue(), 0));
                 }
             }
         }
@@ -510,7 +566,7 @@ public class JsonExchangeCodec {
     /**
      * Reads the exchange ID, the exchange pattern, the body, the headers and the variables of an exchange.
      */
-    private Exchange readMessage(CamelContext camelContext, JsonNode root) throws IOException {
+    private Exchange readMessage(CamelContext camelContext, JsonNode root, int depth) throws IOException {
         Exchange exchange = new DefaultExchange(camelContext);
         JsonNode exchangeId = root.get(EXCHANGE_ID);
         if (exchangeId != null && exchangeId.isString()) {
@@ -521,17 +577,17 @@ public class JsonExchangeCodec {
             exchange.setPattern(pattern(pattern.getStringValue()));
         }
         Message message = exchange.getMessage();
-        message.setBody(read(root.get(BODY), 0));
+        message.setBody(read(camelContext, root.get(BODY), depth));
         JsonNode headers = root.get(HEADERS);
         if (headers != null) {
             for (Map.Entry<String, JsonNode> entry : headers.entries()) {
-                message.setHeader(entry.getKey(), read(entry.getValue(), 0));
+                message.setHeader(entry.getKey(), read(camelContext, entry.getValue(), depth));
             }
         }
         JsonNode variables = root.get(VARIABLES);
         if (variables != null) {
             for (Map.Entry<String, JsonNode> entry : variables.entries()) {
-                exchange.setVariable(entry.getKey(), read(entry.getValue(), 0));
+                exchange.setVariable(entry.getKey(), read(camelContext, entry.getValue(), depth));
             }
         }
         return exchange;
@@ -546,7 +602,7 @@ public class JsonExchangeCodec {
         throw new IOException("Unknown exchange pattern: " + name);
     }
 
-    private @Nullable Object read(@Nullable JsonNode node, int depth) throws IOException {
+    private @Nullable Object read(CamelContext camelContext, @Nullable JsonNode node, int depth) throws IOException {
         if (node == null || node.isNull()) {
             return null;
         }
@@ -558,13 +614,17 @@ public class JsonExchangeCodec {
             throw new IOException("A stored value has no type");
         }
         String typeName = typeNode.getStringValue();
+        JsonNode exchange = node.get(EXCHANGE);
+        if (exchange != null && EXCHANGE_TYPE.equals(typeName) && exchange.isObject()) {
+            return readMessage(camelContext, exchange, depth + 1);
+        }
         JsonNode items = node.get(ITEMS);
         if (items != null) {
-            return readCollection(typeName, items, depth);
+            return readCollection(camelContext, typeName, items, depth);
         }
         JsonNode entries = node.get(ENTRIES);
         if (entries != null) {
-            return readMap(typeName, entries, depth);
+            return readMap(camelContext, typeName, entries, depth);
         }
         Class<?> type = resolveType(typeName)
             .orElseThrow(() -> new IOException("The stored type " + typeName + " is not allowed: only JDK value types, "
@@ -572,26 +632,26 @@ public class JsonExchangeCodec {
         return readValue(node.get(VALUE), type);
     }
 
-    private Collection<Object> readCollection(String typeName, JsonNode items, int depth) throws IOException {
+    private Collection<Object> readCollection(CamelContext camelContext, String typeName, JsonNode items, int depth) throws IOException {
         Supplier<Collection<Object>> factory = COLLECTIONS.get(typeName);
         if (factory == null) {
             throw new IOException("Unsupported collection type: " + typeName);
         }
         Collection<Object> collection = factory.get();
         for (JsonNode item : items.values()) {
-            collection.add(read(item, depth + 1));
+            collection.add(read(camelContext, item, depth + 1));
         }
         return collection;
     }
 
-    private Map<String, Object> readMap(String typeName, JsonNode entries, int depth) throws IOException {
+    private Map<String, Object> readMap(CamelContext camelContext, String typeName, JsonNode entries, int depth) throws IOException {
         Supplier<Map<String, Object>> factory = MAPS.get(typeName);
         if (factory == null) {
             throw new IOException("Unsupported map type: " + typeName);
         }
         Map<String, Object> map = factory.get();
         for (Map.Entry<String, JsonNode> entry : entries.entries()) {
-            map.put(entry.getKey(), read(entry.getValue(), depth + 1));
+            map.put(entry.getKey(), read(camelContext, entry.getValue(), depth + 1));
         }
         return map;
     }
@@ -619,6 +679,12 @@ public class JsonExchangeCodec {
         } catch (RuntimeException e) {
             // the JSON mappers may throw unchecked exceptions, such as those of Jackson 3, which wrap the I/O exceptions
             throw new IOException("Cannot read the stored exchange: " + e.getMessage(), e);
+        }
+    }
+
+    private void checkWrittenDepth(int depth) throws IOException {
+        if (depth >= maxDepth) {
+            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
         }
     }
 

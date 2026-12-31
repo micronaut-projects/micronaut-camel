@@ -103,7 +103,8 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
             (kind, model, source) -> generated.add(RequirementGenerator.requirement(packageName, kind, model), source));
         addExtensions(generated, context, index, kinds(element, config, "configurations"), selected, artifacts,
             (kind, model, source) -> {
-                ObjectDef configuration = ConfigurationGenerator.extensionConfiguration(packageName, kind, model, context);
+                ObjectDef configuration = ConfigurationGenerator.extensionConfiguration(packageName, kind, model, context,
+                    type -> isEnum(context, type));
                 generated.add(configuration, source);
                 writeValuesSchema(element, context, configuration.getName(), kind.prefix(model.getName()),
                     ConfigurationGenerator.options(kind.options(model), option -> option.getName()));
@@ -137,7 +138,7 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
         for (Map.Entry<String, List<MainModel.MainOptionModel>> group : index.mainGroups().entrySet()) {
             if (mainIncluded.test(group.getKey())) {
                 ObjectDef configuration = ConfigurationGenerator.mainConfiguration(packageName, group.getKey(),
-                    index.mainGroupDescription(group.getKey()), group.getValue());
+                    index.mainGroupDescription(group.getKey()), group.getValue(), type -> isEnum(context, type));
                 generated.add(configuration, "camel-main group " + group.getKey());
                 writeValuesSchema(generated.element, context, configuration.getName(), Names.kebabPrefix(group.getKey()),
                     ConfigurationGenerator.options(group.getValue(), option -> option.getName().substring(group.getKey().length() + 1)));
@@ -191,11 +192,12 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
     }
 
     /**
-     * Writes the schema of the possible values of the options of a generated configuration class, if any.
+     * Writes the schema of the possible values of the options of a generated configuration class that
+     * {@code @AllowedValues} cannot express (those of the Java enum types, matched ignoring case), if any.
      */
     private static void writeValuesSchema(ClassElement element, VisitorContext context, String className, String prefix,
                                           Map<String, ? extends BaseOptionModel> options) {
-        String schema = ValuesSchemaGenerator.schema(className, prefix, options);
+        String schema = ValuesSchemaGenerator.schema(className, prefix, options, type -> isEnum(context, type));
         if (schema == null) {
             return;
         }
@@ -206,6 +208,18 @@ public final class CamelConfigVisitor implements TypeElementVisitor<Object, Obje
                 throw new ProcessingException(element, "Failed to write the schema of the values of " + className + ": " + e.getMessage(), e);
             }
         });
+    }
+
+    /**
+     * @param context The visitor context
+     * @param type    The name of the Java type of a Camel option
+     * @return Whether it is an enum, which Camel converts from text ignoring case: types of the compile classpath
+     * are checked, and the others are assumed to be enums unless they are of {@code java.lang}
+     */
+    private static boolean isEnum(VisitorContext context, String type) {
+        return context.getClassElement(type)
+            .map(ClassElement::isEnum)
+            .orElseGet(() -> type.contains(".") && !type.startsWith("java.lang."));
     }
 
     private static boolean fromArtifacts(ArtifactModel<?> model, Set<String> artifacts) {
