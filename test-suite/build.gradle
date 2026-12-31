@@ -51,6 +51,7 @@ dependencies {
     testImplementation(libs.camel.rest)
     testImplementation(libs.camel.rest.openapi)
     testImplementation(libs.camel.seda)
+    testImplementation(projects.micronautCamelRabbitmq)
     testImplementation(projects.micronautCamelSpringRabbitmq)
     testImplementation(libs.camel.spring.rabbitmq)
     testImplementation(projects.micronautCamelSql)
