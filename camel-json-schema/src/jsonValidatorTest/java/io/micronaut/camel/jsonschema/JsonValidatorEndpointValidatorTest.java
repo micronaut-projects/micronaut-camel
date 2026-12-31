@@ -33,16 +33,19 @@ import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.jsonvalidator.JsonValidationException;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.converter.stream.InputStreamCache;
+import org.apache.camel.impl.DefaultCamelContext;
 import org.apache.camel.spi.DataType;
 import org.apache.camel.spi.Validator;
 import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The validators of the {@code @JsonSchema} types with {@code camel-json-validator}, without the Micronaut JSON
@@ -60,6 +63,9 @@ class JsonValidatorEndpointValidatorTest {
     @Inject
     ProducerTemplate producerTemplate;
 
+    @Inject
+    JsonSchemaValidators validators;
+
     @Test
     void validatesTheInputAgainstTheSchemaOfItsType() throws Exception {
         MockEndpoint shipped = camelContext.getEndpoint("mock:shipped", MockEndpoint.class);
@@ -73,6 +79,16 @@ class JsonValidatorEndpointValidatorTest {
         JsonValidationException validation = assertInstanceOf(JsonValidationException.class, e.getCause());
         // the errors of the nested type too, whose schema is referenced by the schema of the shipment
         assertEquals(3, validation.getNumberOfErrors(), validation.getMessage());
+    }
+
+    @Test
+    void rejectsAMissingBody() {
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+
+        ValidationException e = assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
+
+        assertTrue(e.getMessage().contains("No body to validate"), e.getMessage());
     }
 
     @Test
@@ -98,6 +114,36 @@ class JsonValidatorEndpointValidatorTest {
 
         exchange.getIn().setBody("{\"id\":\"S1\"}");
         assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
+    }
+
+    @Test
+    void startsNoProducerOnceTheContextStops() throws Exception {
+        DataType type = new DataType(Shipment.class);
+        // a context of its own to stop, with the beans of the application
+        try (CamelContext context = new DefaultCamelContext(camelContext.getRegistry())) {
+            validators.configure(context);
+            context.start();
+            Validator validator = context.resolveValidator(type);
+            Exchange exchange = new DefaultExchange(context);
+            // the context stops while a validation reads the body
+            exchange.getIn().setBody(new ByteArrayInputStream(VALID.getBytes(StandardCharsets.UTF_8)) {
+                @Override
+                public synchronized int read(byte[] bytes, int offset, int length) {
+                    context.stop();
+                    return super.read(bytes, offset, length);
+                }
+            });
+
+            ValidationException e = assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), type));
+            assertInstanceOf(IllegalStateException.class, e.getCause());
+
+            context.start();
+            Validator restarted = context.resolveValidator(type);
+            exchange.getIn().setBody(VALID);
+            restarted.validate(exchange.getIn(), type);
+            exchange.getIn().setBody("{\"id\":\"S1\"}");
+            assertThrows(ValidationException.class, () -> restarted.validate(exchange.getIn(), type));
+        }
     }
 
     @JsonSchema

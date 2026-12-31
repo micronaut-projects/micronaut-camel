@@ -26,7 +26,11 @@ import org.apache.camel.spi.DataType;
 import org.apache.camel.spi.Validator;
 import org.apache.camel.spi.ValidatorKey;
 import org.apache.camel.spi.ValidatorRegistry;
+import org.apache.camel.support.LifecycleStrategySupport;
+import org.apache.camel.support.service.ServiceHelper;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -55,6 +59,7 @@ abstract sealed class JsonSchemaValidators implements CamelContextCustomizer {
     @Override
     public void configure(CamelContext camelContext) {
         ValidatorRegistry registry = camelContext.getValidatorRegistry();
+        List<Validator> registered = new ArrayList<>();
         for (JsonSchemaTypes.JsonSchemaType schemaType : types.types()) {
             DataType dataType = new DataType(schemaType.type());
             ValidatorKey key = new ValidatorKey(dataType);
@@ -63,8 +68,16 @@ abstract sealed class JsonSchemaValidators implements CamelContextCustomizer {
                 validator.setType(dataType.getFullName());
                 validator.setCamelContext(camelContext);
                 registry.put(key, validator);
+                registered.add(validator);
             }
         }
+        // Camel stops the validators with the context, but does not start them when the context starts again
+        camelContext.addLifecycleStrategy(new LifecycleStrategySupport() {
+            @Override
+            public void onContextStarting(CamelContext context) {
+                ServiceHelper.startService(registered);
+            }
+        });
     }
 
     /**

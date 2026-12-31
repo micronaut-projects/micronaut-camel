@@ -34,6 +34,7 @@ dependencies {
     testImplementation(projects.micronautCamelPlatformHttp)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelObjectStorage)
+    testImplementation(projects.micronautCamelRedis)
     testImplementation(mnObjectStorage.micronaut.object.storage.local)
     testImplementation(libs.camel.rest)
     testImplementation(mn.micronaut.http.server.netty)
@@ -72,6 +73,9 @@ graalvmNative {
         all {
             resources.autodetect()
             buildArgs.add('-H:+ReportExceptionStackTraces')
+            // Netty frees its buffers by closing shared arenas, which GraalVM 25.0 supports only with this option: without
+            // it, each event loop fails when it ends, and closing the Redis client waits for its event loops forever
+            buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport', '-H:-UnlockExperimentalVMOptions')
             // NativeSqlTest stores exchanges with Java serialization too, which is opt-in
             buildArgs.add('-Dmicronaut.camel.native.exchange-serialization=true')
             if (providers.gradleProperty('crema').isPresent()) {

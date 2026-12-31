@@ -18,6 +18,7 @@ package io.micronaut.camel.jsonschema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micronaut.context.annotation.Property;
+import io.micronaut.core.io.ResourceLoader;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
@@ -27,10 +28,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +47,12 @@ class JsonSchemaResourceResolverTest {
 
     @Inject
     CamelContext camelContext;
+
+    @Inject
+    JsonSchemaTypes types;
+
+    @Inject
+    ResourceLoader resourceLoader;
 
     @ParameterizedTest
     @ValueSource(strings = {
@@ -83,5 +96,87 @@ class JsonSchemaResourceResolverTest {
         assertEquals("ParcelDestination", destination.path("title").asText(), schema::toString);
         assertFalse(destination.has("$id"), schema::toString);
         assertEquals(1, destination.at("/properties/city/minLength").asInt(), schema::toString);
+    }
+
+    @Test
+    void hasTheLocationOfTheSchema() throws Exception {
+        Resource resource = PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:" + JsonSchemaValidatorsTest.Parcel.class.getName());
+        String path = types.find(JsonSchemaValidatorsTest.Parcel.class.getName()).orElseThrow().resource();
+
+        assertTrue(resource.getURL().toString().endsWith(path), path);
+        assertEquals(resource.getURL().toURI(), resource.getURI());
+
+        Resource unknown = PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:unknown");
+        assertNull(unknown.getURL());
+        assertEquals("classpath:META-INF/schemas/unknown.schema.json", unknown.getURI().toString());
+        assertThrows(FileNotFoundException.class, unknown::getInputStream);
+    }
+
+    @Test
+    void bundlingKeepsTheOtherReferences() throws Exception {
+        String schema = """
+            {"$id": "https://example.com/root.json", "properties": {
+               "self": {"$ref": "https://example.com/root.json#/$defs/size"},
+               "local": {"$ref": "#/$defs/size"},
+               "anchor": {"$ref": "%1$s#anchor"},
+               "unknown": {"$ref": "https://example.com/unknown.json"},
+               "invalid": {"$ref": "not a uri"},
+               "to": {"$ref": "%1$s"},
+               "city": {"$ref": "%1$s#/properties/city"}},
+             "$defs": {"size": {"type": "integer"}, "parcel-destination": {"title": "another"}}}
+            """.formatted(destinationId());
+
+        JsonNode bundled = bundle(schema);
+
+        JsonNode properties = bundled.path("properties");
+        assertEquals("#/$defs/size", properties.at("/self/$ref").asText());
+        assertEquals("#/$defs/size", properties.at("/local/$ref").asText());
+        assertEquals(destinationId() + "#anchor", properties.at("/anchor/$ref").asText());
+        assertEquals("https://example.com/unknown.json", properties.at("/unknown/$ref").asText());
+        assertEquals("not a uri", properties.at("/invalid/$ref").asText());
+        // the schema has a definition of that name already
+        assertEquals("another", bundled.at("/$defs/parcel-destination/title").asText());
+        assertEquals("#/$defs/parcel-destination-2", properties.at("/to/$ref").asText());
+        assertEquals("#/$defs/parcel-destination-2/properties/city", properties.at("/city/$ref").asText());
+        assertEquals("ParcelDestination", bundled.at("/$defs/parcel-destination-2/title").asText());
+    }
+
+    @Test
+    void doesNotBundleWhatIsNoSchema() {
+        for (String schema : List.of("not JSON", "true", "[]", "{\"type\": \"string\"}")) {
+            byte[] bytes = schema.getBytes(StandardCharsets.UTF_8);
+            assertSame(bytes, JsonSchemaBundler.of(types, resourceLoader).bundle(bytes), schema);
+        }
+    }
+
+    private JsonNode bundle(String schema) throws IOException {
+        return new ObjectMapper().readTree(JsonSchemaBundler.of(types, resourceLoader).bundle(schema.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private String destinationId() throws IOException {
+        try (InputStream in = resourceLoader.getResourceAsStream(
+            types.find(JsonSchemaValidatorsTest.Destination.class.getName()).orElseThrow().resource()).orElseThrow()) {
+            return new ObjectMapper().readTree(in).path("$id").asText();
+        }
+    }
+
+    @Test
+    void bundlingKeepsTheLiteralDataOfASchema() throws Exception {
+        String id = destinationId();
+        String literal = "{\"$ref\":\"" + id + "\"}";
+        // $ref is a property too, and its schema has a reference
+        String schema = """
+            {"const": %1$s, "enum": [%1$s], "default": %1$s, "examples": [%1$s],
+             "properties": {"$ref": %1$s, "list": {"items": %1$s}}, "anyOf": [%1$s]}
+            """.formatted(literal);
+
+        JsonNode bundled = bundle(schema);
+
+        for (String data : List.of("/const", "/enum/0", "/default", "/examples/0")) {
+            assertEquals(literal, bundled.at(data).toString(), data);
+        }
+        for (String subschema : List.of("/properties/$ref", "/properties/list/items", "/anyOf/0")) {
+            assertEquals("#/$defs/parcel-destination", bundled.at(subschema).path("$ref").asText(), subschema);
+        }
     }
 }

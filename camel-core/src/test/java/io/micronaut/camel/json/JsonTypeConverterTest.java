@@ -21,9 +21,12 @@ import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
+import org.apache.camel.Exchange;
+import org.apache.camel.NoTypeConversionAvailableException;
 import org.apache.camel.TypeConversionException;
 import org.apache.camel.TypeConverter;
 import org.apache.camel.converter.stream.InputStreamCache;
+import org.apache.camel.support.TypeConverterSupport;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -78,6 +81,35 @@ class JsonTypeConverterTest {
     void leavesOtherTypesToCamel() {
         assertEquals("Note[text=hello]", converter().convertTo(String.class, new Note("hello")));
         assertNull(converter().tryConvertTo(Book.class, "not json"));
+    }
+
+    @Test
+    void contentThatIsNoJsonDoesNotPreventLaterConversions() {
+        // Camel remembers the types that no converter converts, but here the content decides, not the types
+        byte[] text = "not json".getBytes(StandardCharsets.UTF_8);
+        byte[] json = "{\"title\":\"Camel\",\"pages\":100}".getBytes(StandardCharsets.UTF_8);
+
+        assertNull(converter().convertTo(Late.class, "not json"));
+        assertEquals(new Late("Camel", 100), converter().convertTo(Late.class, "{\"title\":\"Camel\",\"pages\":100}"));
+        assertThrows(NoTypeConversionAvailableException.class, () -> converter().mandatoryConvertTo(Late.class, "not json"));
+
+        assertNull(converter().convertTo(Late.class, text));
+        assertEquals(new Late("Camel", 100), converter().convertTo(Late.class, json));
+
+        assertNull(converter().convertTo(Late.class, new ByteArrayInputStream(text)));
+        assertEquals(new Late("Camel", 100), converter().convertTo(Late.class, new ByteArrayInputStream(json)));
+    }
+
+    @Test
+    void contentThatIsNoJsonIsLeftToTheOtherConverters() {
+        camelContext.getTypeConverterRegistry().addTypeConverter(FromObject.class, Object.class, new TypeConverterSupport() {
+            @Override
+            public <T> T convertTo(Class<T> type, Exchange exchange, Object value) {
+                return type.cast(new FromObject(value.toString()));
+            }
+        });
+
+        assertEquals(new FromObject("not json"), converter().convertTo(FromObject.class, "not json"));
     }
 
     @Test
@@ -242,6 +274,14 @@ class JsonTypeConverterTest {
 
     @Serdeable
     public record Book(String title, int pages) {
+    }
+
+    @Serdeable
+    public record Late(String title, int pages) {
+    }
+
+    @Serdeable
+    public record FromObject(String title) {
     }
 
     public record Note(String text) {

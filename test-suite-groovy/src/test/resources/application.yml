@@ -22,4 +22,5 @@ micronaut:
       maximum-size: 1000
     # the aggregation repository of io.micronaut.camel.docs.integrations.BasketRepositories
     baskets:
-      maximum-size: 1000
+      # evicts nothing, as the aggregation repository needs
+      initial-capacity: 100

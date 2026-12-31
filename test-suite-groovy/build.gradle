@@ -56,6 +56,7 @@ dependencies {
     testImplementation(libs.testcontainers.kafka)
     testImplementation(mnTest.micronaut.test.spock)
     testImplementation(projects.micronautCamelObjectStorage)
+    testImplementation(projects.micronautCamelRedis)
     testImplementation(mnObjectStorage.micronaut.object.storage.local)
     // Micronaut ecosystem integrations
     testImplementation(mnSecurity.micronaut.security)

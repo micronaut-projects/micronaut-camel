@@ -32,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -175,12 +176,79 @@ class JsonExchangeCodecTest {
     }
 
     @Test
+    void storesOnlyTheHeadersAndVariablesOfGroupedExchangesThatAreReadBack() throws IOException {
+        // a grouped exchange is two levels deep: its values have two levels less than those of the aggregate
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 4);
+        Exchange first = new DefaultExchange(camelContext);
+        first.getMessage().setBody("book");
+        first.getMessage().setHeader("fits", List.of("a"));
+        first.getMessage().setHeader("tooDeep", List.of(List.of("a")));
+        first.setVariable("fits", List.of("b"));
+        first.setVariable("tooDeep", List.of(List.of("b")));
+        Exchange aggregated = new DefaultExchange(camelContext);
+        aggregated.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.of(first));
+
+        Exchange restored = bounded.decode(camelContext, bounded.encode(aggregated, true));
+
+        Exchange restoredFirst = assertInstanceOf(Exchange.class, restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class).get(0));
+        assertEquals(Map.of("fits", List.of("a")), restoredFirst.getMessage().getHeaders());
+        assertEquals(Map.of("fits", List.of("b")), restoredFirst.getVariables());
+    }
+
+    @Test
+    void storesNoGroupedExchangeThatIsTooDeepToBeReadBack() throws IOException {
+        // an empty exchange has no values of its own that are too deep, but it is a value of the list itself
+        Exchange aggregated = new DefaultExchange(camelContext);
+        aggregated.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.of(new DefaultExchange(camelContext)));
+        JsonExchangeCodec one = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 1);
+        JsonExchangeCodec two = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 2);
+
+        assertThrows(IOException.class, () -> one.encode(aggregated, true));
+
+        Exchange restored = two.decode(camelContext, two.encode(aggregated, true));
+        assertInstanceOf(Exchange.class, restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class).get(0));
+    }
+
+    @Test
     void failsForGroupedBodiesThatCannotBeStored() {
         Exchange exchange = new DefaultExchange(camelContext);
         exchange.getMessage().setBody("book");
         exchange.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, new ArrayList<>(List.of("book", new Object())));
 
         assertThrows(IOException.class, () -> codec.encode(exchange, false));
+    }
+
+    @Test
+    void storesNoSubclassOfAJdkValueTypeThatIsNotAllowed() throws IOException {
+        // stored with their type, which the codec does not read back
+        for (Object value : List.of(new Amount("1.50"), new Count("2"), new Moment(1000L))) {
+            Exchange body = new DefaultExchange(camelContext);
+            body.getMessage().setBody(value);
+            assertThrows(IOException.class, () -> codec.encode(body, false), () -> value.getClass().getName());
+
+            Exchange header = new DefaultExchange(camelContext);
+            header.getMessage().setHeader("value", value);
+            header.getMessage().setHeader("kept", new BigDecimal("1.50"));
+            assertEquals(Map.of("kept", new BigDecimal("1.50")), codec.decode(camelContext, codec.encode(header, true)).getMessage().getHeaders());
+        }
+    }
+
+    private static final class Amount extends BigDecimal {
+        Amount(String value) {
+            super(value);
+        }
+    }
+
+    private static final class Count extends BigInteger {
+        Count(String value) {
+            super(value);
+        }
+    }
+
+    private static final class Moment extends Timestamp {
+        Moment(long time) {
+            super(time);
+        }
     }
 
     @Test

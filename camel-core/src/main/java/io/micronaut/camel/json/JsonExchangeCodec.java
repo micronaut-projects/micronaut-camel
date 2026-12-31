@@ -68,6 +68,7 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -186,7 +187,7 @@ public class JsonExchangeCodec {
     private final long maxSize;
     private final int maxDepth;
     // the deserializable types by name, indexed once, when first needed; misses are never remembered
-    private volatile @Nullable Map<String, Class<?>> typeIndex;
+    private final AtomicReference<@Nullable Map<String, Class<?>>> typeIndex = new AtomicReference<>();
 
     /**
      * A codec of the JDK value types and the {@code @Serdeable} types, with the default limits.
@@ -346,10 +347,10 @@ public class JsonExchangeCodec {
      * @return The {@code @Serdeable.Deserializable} and allowed types by name, indexed once
      */
     final Map<String, Class<?>> typeIndex() {
-        Map<String, Class<?>> index = typeIndex;
+        Map<String, Class<?>> index = typeIndex.get();
         if (index == null) {
             synchronized (this) {
-                index = typeIndex;
+                index = typeIndex.get();
                 if (index == null) {
                     Map<String, Class<?>> types = new HashMap<>();
                     for (Class<?> type : BeanIntrospector.SHARED.findIntrospectedTypes(
@@ -360,7 +361,7 @@ public class JsonExchangeCodec {
                         types.put(type.getName(), type);
                     }
                     index = Map.copyOf(types);
-                    typeIndex = index;
+                    typeIndex.set(index);
                 }
             }
         }
@@ -377,7 +378,7 @@ public class JsonExchangeCodec {
             }
         }
         // a correlation key may be of a @Serdeable type
-        JsonNode propertiesNode = writeEntries(properties, true, "property");
+        JsonNode propertiesNode = writeEntries(properties, true, "property", 0);
         Object grouped = exchange.getProperty(GROUPED_EXCHANGE);
         if (grouped != null) {
             Map<String, JsonNode> entries = new LinkedHashMap<>();
@@ -403,18 +404,12 @@ public class JsonExchangeCodec {
         root.put(EXCHANGE_ID, JsonNode.createStringNode(exchange.getExchangeId()));
         root.put(PATTERN, JsonNode.createStringNode(exchange.getPattern().name()));
         Message message = exchange.getMessage();
-        Object body = message.getBody();
-        JsonNode bodyNode = write(body, true, depth);
-        if (bodyNode == null) {
-            throw new IOException("The body of type " + body.getClass().getName() + " cannot be stored as JSON: "
-                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
-        }
-        root.put(BODY, bodyNode);
+        root.put(BODY, writeBody(message.getBody(), "body", depth));
         if (message.hasHeaders()) {
-            root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header"));
+            root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header", depth));
         }
         if (exchange.hasVariables()) {
-            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable"));
+            root.put(VARIABLES, writeEntries(exchange.getVariables(), allHeaders, "variable", depth));
         }
         return root;
     }
@@ -432,26 +427,39 @@ public class JsonExchangeCodec {
         for (Object item : list) {
             JsonNode node;
             if (item instanceof Exchange exchange) {
+                // the exchange is a value of the list, one level above its body, headers and variables
+                checkWrittenDepth(1);
                 node = JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(EXCHANGE_TYPE),
                     EXCHANGE, JsonNode.createObjectNode(writeMessage(exchange, allHeaders, 2))));
             } else {
-                node = write(item, true, 1);
-                if (node == null) {
-                    throw new IOException("The grouped body of type " + item.getClass().getName() + " cannot be stored as JSON: "
-                        + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
-                }
+                node = writeBody(item, "grouped body", 1);
             }
             items.add(node);
         }
         return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(ArrayList.class.getName()), ITEMS, JsonNode.createArrayNode(items)));
     }
 
-    private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind) {
+    /**
+     * Writes a body, which fails if it cannot be stored.
+     */
+    private JsonNode writeBody(@Nullable Object body, String kind, int depth) throws IOException {
+        if (body == null) {
+            return JsonNode.nullNode();
+        }
+        JsonNode node = write(body, true, depth);
+        if (node == null) {
+            throw new IOException("The " + kind + " of type " + body.getClass().getName() + " cannot be stored as JSON: "
+                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
+        }
+        return node;
+    }
+
+    private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind, int depth) {
         Map<String, JsonNode> entries = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             JsonNode node;
             try {
-                node = write(entry.getValue(), allTypes, 0);
+                node = write(entry.getValue(), allTypes, depth);
             } catch (IOException | RuntimeException e) {
                 node = null;
             }
@@ -469,47 +477,54 @@ public class JsonExchangeCodec {
         if (value == null) {
             return JsonNode.nullNode();
         }
-        if (depth >= maxDepth) {
-            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
-        }
+        checkWrittenDepth(depth);
         if (value instanceof Map<?, ?> map) {
-            Map<String, JsonNode> entries = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                JsonNode node = entry.getKey() instanceof String ? write(entry.getValue(), allTypes, depth + 1) : null;
-                if (node == null) {
-                    return null;
-                }
-                entries.put((String) entry.getKey(), node);
-            }
-            // a map sorted by a comparator, which is not stored, keeps its order as a linked map
-            String type = value instanceof SortedMap<?, ?> sorted && sorted.comparator() == null ? TreeMap.class.getName() : LinkedHashMap.class.getName();
-            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type), ENTRIES, JsonNode.createObjectNode(entries)));
+            return writeMap(map, allTypes, depth);
         }
         if (value instanceof Collection<?> collection) {
-            List<JsonNode> items = new ArrayList<>(collection.size());
-            for (Object item : collection) {
-                JsonNode node = write(item, allTypes, depth + 1);
-                if (node == null) {
-                    return null;
-                }
-                items.add(node);
-            }
-            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(collectionType(collection)), ITEMS, JsonNode.createArrayNode(items)));
+            return writeCollection(collection, allTypes, depth);
         }
         Class<Object> type = (Class<Object>) value.getClass();
-        if (value instanceof BigDecimal || value instanceof BigInteger) {
+        // the exact classes: a subclass is stored with its own name, so only if it is a type that is read back
+        if (value.getClass() == BigDecimal.class || value.getClass() == BigInteger.class) {
             // as a string, which keeps the scale
             return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(value.toString())));
         }
-        if (value instanceof Timestamp timestamp) {
+        if (value.getClass() == Timestamp.class) {
             // as an instant, which keeps the nanoseconds
-            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(timestamp.toInstant().toString())));
+            return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, JsonNode.createStringNode(((Timestamp) value).toInstant().toString())));
         }
         if (VALUE_TYPES.containsKey(type.getName()) || (allTypes && isSupported(type))) {
             JsonNode node = jsonMapper.writeValueToTree(Argument.of(type), value);
             return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type.getName()), VALUE, node));
         }
         return null;
+    }
+
+    private @Nullable JsonNode writeMap(Map<?, ?> map, boolean allTypes, int depth) throws IOException {
+        Map<String, JsonNode> entries = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            JsonNode node = entry.getKey() instanceof String ? write(entry.getValue(), allTypes, depth + 1) : null;
+            if (node == null) {
+                return null;
+            }
+            entries.put((String) entry.getKey(), node);
+        }
+        // a map sorted by a comparator, which is not stored, keeps its order as a linked map
+        String type = map instanceof SortedMap<?, ?> sorted && sorted.comparator() == null ? TreeMap.class.getName() : LinkedHashMap.class.getName();
+        return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(type), ENTRIES, JsonNode.createObjectNode(entries)));
+    }
+
+    private @Nullable JsonNode writeCollection(Collection<?> collection, boolean allTypes, int depth) throws IOException {
+        List<JsonNode> items = new ArrayList<>(collection.size());
+        for (Object item : collection) {
+            JsonNode node = write(item, allTypes, depth + 1);
+            if (node == null) {
+                return null;
+            }
+            items.add(node);
+        }
+        return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(collectionType(collection)), ITEMS, JsonNode.createArrayNode(items)));
     }
 
     private static String collectionType(Collection<?> collection) {
@@ -605,32 +620,43 @@ public class JsonExchangeCodec {
         }
         JsonNode items = node.get(ITEMS);
         if (items != null) {
-            Supplier<Collection<Object>> factory = COLLECTIONS.get(typeName);
-            if (factory == null) {
-                throw new IOException("Unsupported collection type: " + typeName);
-            }
-            Collection<Object> collection = factory.get();
-            for (JsonNode item : items.values()) {
-                collection.add(read(camelContext, item, depth + 1));
-            }
-            return collection;
+            return readCollection(camelContext, typeName, items, depth);
         }
         JsonNode entries = node.get(ENTRIES);
         if (entries != null) {
-            Supplier<Map<String, Object>> factory = MAPS.get(typeName);
-            if (factory == null) {
-                throw new IOException("Unsupported map type: " + typeName);
-            }
-            Map<String, Object> map = factory.get();
-            for (Map.Entry<String, JsonNode> entry : entries.entries()) {
-                map.put(entry.getKey(), read(camelContext, entry.getValue(), depth + 1));
-            }
-            return map;
+            return readMap(camelContext, typeName, entries, depth);
         }
         Class<?> type = resolveType(typeName)
             .orElseThrow(() -> new IOException("The stored type " + typeName + " is not allowed: only JDK value types, "
                 + "types that Micronaut Serialization deserializes and the types of " + ALLOWED_TYPES + " are read"));
-        JsonNode value = node.get(VALUE);
+        return readValue(node.get(VALUE), type);
+    }
+
+    private Collection<Object> readCollection(CamelContext camelContext, String typeName, JsonNode items, int depth) throws IOException {
+        Supplier<Collection<Object>> factory = COLLECTIONS.get(typeName);
+        if (factory == null) {
+            throw new IOException("Unsupported collection type: " + typeName);
+        }
+        Collection<Object> collection = factory.get();
+        for (JsonNode item : items.values()) {
+            collection.add(read(camelContext, item, depth + 1));
+        }
+        return collection;
+    }
+
+    private Map<String, Object> readMap(CamelContext camelContext, String typeName, JsonNode entries, int depth) throws IOException {
+        Supplier<Map<String, Object>> factory = MAPS.get(typeName);
+        if (factory == null) {
+            throw new IOException("Unsupported map type: " + typeName);
+        }
+        Map<String, Object> map = factory.get();
+        for (Map.Entry<String, JsonNode> entry : entries.entries()) {
+            map.put(entry.getKey(), read(camelContext, entry.getValue(), depth + 1));
+        }
+        return map;
+    }
+
+    private @Nullable Object readValue(@Nullable JsonNode value, Class<?> type) throws IOException {
         if (value == null || value.isNull()) {
             return null;
         } else if (type == BigDecimal.class && value.isString()) {
@@ -653,6 +679,12 @@ public class JsonExchangeCodec {
         } catch (RuntimeException e) {
             // the JSON mappers may throw unchecked exceptions, such as those of Jackson 3, which wrap the I/O exceptions
             throw new IOException("Cannot read the stored exchange: " + e.getMessage(), e);
+        }
+    }
+
+    private void checkWrittenDepth(int depth) throws IOException {
+        if (depth >= maxDepth) {
+            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
         }
     }
 

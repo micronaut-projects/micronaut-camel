@@ -28,6 +28,7 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.CamelExecutionException;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
+import org.apache.camel.ValidationException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.converter.stream.InputStreamCache;
@@ -39,7 +40,10 @@ import org.apache.camel.support.PluginHelper;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -75,6 +79,20 @@ class JsonSchemaValidatorsTest {
     }
 
     @Test
+    void theExceptionKeepsItsTypeAndErrorsWhenSerialized() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(new JsonSchemaValidationException(new DefaultExchange(camelContext), Shipment.class, List.of("invalid")));
+        }
+
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            JsonSchemaValidationException read = assertInstanceOf(JsonSchemaValidationException.class, in.readObject());
+            assertEquals(Shipment.class, read.getType());
+            assertEquals(List.of("invalid"), read.getErrors());
+        }
+    }
+
+    @Test
     void validatesTheOutputAgainstTheSchemaOfItsType() {
         assertEquals(new Shipment("S2", 3), producerTemplate.requestBodyAndHeader("direct:quote", null, "weight", 3));
         CamelExecutionException e = assertThrows(CamelExecutionException.class,
@@ -83,11 +101,12 @@ class JsonSchemaValidatorsTest {
     }
 
     @Test
-    void validatesATitledTypeReferencingTheSchemaOfAnotherType() {
+    void validatesATitledTypeReferencingTheSchemaOfAnotherType() throws Exception {
         MockEndpoint consigned = camelContext.getEndpoint("mock:consigned", MockEndpoint.class);
         consigned.expectedMessageCount(1);
 
         producerTemplate.sendBody("direct:consign", "{\"reference\":\"C1\",\"shipments\":[{\"id\":\"S1\",\"weight\":12}]}");
+        consigned.assertIsSatisfied();
 
         // the error is in the schema of Shipment, which the schema of Consignment references by its classpath URI
         CamelExecutionException e = assertThrows(CamelExecutionException.class,
@@ -117,6 +136,16 @@ class JsonSchemaValidatorsTest {
             assertFalse(schema.contains("\"$ref\":\"classpath:"), schema);
         }
         assertFalse(PluginHelper.getResourceLoader(camelContext).resolveResource("jsonschema:Unknown").exists());
+    }
+
+    @Test
+    void rejectsAMissingBody() {
+        Validator validator = camelContext.resolveValidator(new DataType(Shipment.class));
+        Exchange exchange = new DefaultExchange(camelContext);
+
+        ValidationException e = assertThrows(ValidationException.class, () -> validator.validate(exchange.getIn(), new DataType(Shipment.class)));
+
+        assertTrue(e.getMessage().contains("No body to validate"), e.getMessage());
     }
 
     @Test

@@ -17,11 +17,16 @@ package io.micronaut.camel.docs.http;
 
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.annotation.Client;
+import io.micronaut.json.JsonMapper;
+import io.micronaut.json.tree.JsonNode;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.IOException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @MicronautTest(environments = "docs-openapi")
 class PetApiTest {
@@ -30,11 +35,15 @@ class PetApiTest {
     @Client("/")
     HttpClient client;
 
-    @Test
-    void servesTheOpenApiDocumentBelowTheContextPath() {
-        String document = client.toBlocking().retrieve("/api/api-doc");
+    @Inject
+    JsonMapper jsonMapper;
 
-        assertTrue(document.contains("\"title\" : \"Pet API\"") || document.contains("\"title\":\"Pet API\""), document);
-        assertTrue(document.contains("/pets"), document);
+    @Test
+    void servesTheOpenApiDocumentBelowTheContextPath() throws IOException {
+        String document = client.toBlocking().retrieve("/api/api-doc");
+        JsonNode openApi = jsonMapper.readValue(document, JsonNode.class);
+
+        assertEquals("Pet API", openApi.get("info").get("title").getStringValue());
+        assertNotNull(openApi.get("paths").get("/pets"), document);
     }
 }

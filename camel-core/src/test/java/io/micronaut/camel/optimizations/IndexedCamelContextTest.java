@@ -18,6 +18,7 @@ package io.micronaut.camel.optimizations;
 import org.apache.camel.TypeConverterLoaderException;
 import org.apache.camel.component.seda.SedaComponent;
 import org.apache.camel.impl.engine.DefaultClassResolver;
+import org.apache.camel.spi.PackageScanClassResolver;
 import org.apache.camel.spi.TypeConverterLoader;
 import org.apache.camel.spi.TypeConverterRegistry;
 import org.apache.camel.support.PluginHelper;
@@ -32,6 +33,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,7 +57,7 @@ class IndexedCamelContextTest {
             assertInstanceOf(SedaComponent.class, camelContext.getComponent("indexed-seda"));
             // the other components are still found on the classpath
             assertInstanceOf(SedaComponent.class, camelContext.getComponent("seda"));
-            assertTrue(RecordingLoader.loaded);
+            assertTrue(RecordingLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
             assertEquals(42, camelContext.getTypeConverter().convertTo(Integer.class, "42"));
         }
     }
@@ -109,27 +112,82 @@ class IndexedCamelContextTest {
             try (IndexedCamelContext camelContext = new IndexedCamelContext(index)) {
                 camelContext.start();
 
-                assertTrue(RecordingLoader.loaded);
-                assertFalse(ClasspathLoader.loaded);
+                assertTrue(RecordingLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
+                assertFalse(ClasspathLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
             }
             // micronaut.camel.service-index.scan-classpath=true merges the lists of the classpath
             try (IndexedCamelContext camelContext = new IndexedCamelContext(index, true)) {
                 camelContext.start();
 
-                assertTrue(RecordingLoader.loaded);
-                assertTrue(ClasspathLoader.loaded);
+                assertTrue(RecordingLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
+                assertTrue(ClasspathLoader.REGISTRIES.contains(camelContext.getTypeConverterRegistry()));
             }
         } finally {
             thread.setContextClassLoader(classLoader);
         }
     }
 
+    @Test
+    void aListThatIsNotIndexedIsEmptyUnlessAskedToMergeTheClasspath(@TempDir Path added) throws Exception {
+        // as a jar added to the classpath after the index was built
+        Path list = added.resolve(CamelServiceIndex.ROOT + "FallbackTypeConverter");
+        Files.createDirectories(list.getParent());
+        Files.writeString(list, "com.example.Added\n");
+        String loaders = CamelServiceIndex.ROOT + "TypeConverterLoader";
+        CamelServiceIndex index = new CamelServiceIndex(Map.of(), Map.of());
+        try (IndexedCamelContext camelContext = new IndexedCamelContext(index);
+             URLClassLoader classLoader = new URLClassLoader(new URL[] {added.toUri().toURL()}, getClass().getClassLoader())) {
+            PackageScanClassResolver resolver = PluginHelper.getPackageScanClassResolver(camelContext);
+            resolver.addClassLoader(classLoader);
+            IndexedTypeConverter indexOnly = new IndexedTypeConverter(() -> index, false, camelContext, resolver, null, false, false);
+            IndexedTypeConverter merged = new IndexedTypeConverter(() -> index, true, camelContext, resolver, null, false, false);
+            IndexedTypeConverter noIndex = new IndexedTypeConverter(() -> null, false, camelContext, resolver, null, false, false);
+
+            List<String> found = new ArrayList<>();
+            indexOnly.findTypeConverterLoaderClasses(found, loaders);
+            assertEquals(List.of(), found, "no classpath scan");
+            assertEquals(Set.of(), Set.copyOf(indexOnly.findFallbackTypeConverterClasses()), "no classpath scan");
+
+            assertTrue(merged.findFallbackTypeConverterClasses().contains("com.example.Added"));
+            assertTrue(noIndex.findFallbackTypeConverterClasses().contains("com.example.Added"));
+            noIndex.findTypeConverterLoaderClasses(found, loaders);
+            assertTrue(found.contains("org.apache.camel.converter.CamelBaseBulkConverterLoader"), found.toString());
+        }
+    }
+
+    @Test
+    void mergesTheFallbackConvertersInTheOrderOfTheClasspath(@TempDir Path dir) throws Exception {
+        // as a jar put before the indexed one on the classpath after the index was built
+        List<URL> classpath = new ArrayList<>();
+        for (String name : List.of("Added", "Indexed")) {
+            Path list = dir.resolve(name).resolve(CamelServiceIndex.ROOT + "FallbackTypeConverter");
+            Files.createDirectories(list.getParent());
+            Files.writeString(list, "com.example." + name + "\n");
+            classpath.add(dir.resolve(name).toUri().toURL());
+        }
+        CamelServiceIndex index = new CamelServiceIndex(Map.of(), Map.of("FallbackTypeConverter", List.of("com.example.Indexed", "com.example.IndexOnly")));
+        try (IndexedCamelContext camelContext = new IndexedCamelContext(index);
+             URLClassLoader classLoader = new URLClassLoader(classpath.toArray(URL[]::new), getClass().getClassLoader())) {
+            PackageScanClassResolver resolver = PluginHelper.getPackageScanClassResolver(camelContext);
+            resolver.addClassLoader(classLoader);
+            IndexedTypeConverter merged = new IndexedTypeConverter(() -> index, true, camelContext, resolver, null, false, false);
+            IndexedTypeConverter camel = new IndexedTypeConverter(() -> null, false, camelContext, resolver, null, false, false);
+
+            List<String> expected = new ArrayList<>(camel.findFallbackTypeConverterClasses());
+            assertTrue(expected.containsAll(List.of("com.example.Added", "com.example.Indexed")), expected.toString());
+            assertTrue(expected.indexOf("com.example.Added") < expected.indexOf("com.example.Indexed"), expected.toString());
+            expected.add("com.example.IndexOnly");
+            assertEquals(expected, new ArrayList<>(merged.findFallbackTypeConverterClasses()));
+        }
+    }
+
     public static class ClasspathLoader implements TypeConverterLoader {
-        static volatile boolean loaded;
+        // the registries of the contexts that ran the loader
+        static final Set<TypeConverterRegistry> REGISTRIES = ConcurrentHashMap.newKeySet();
 
         @Override
         public void load(TypeConverterRegistry registry) throws TypeConverterLoaderException {
-            loaded = true;
+            REGISTRIES.add(registry);
         }
     }
 
@@ -147,11 +205,12 @@ class IndexedCamelContextTest {
     }
 
     public static class RecordingLoader implements TypeConverterLoader {
-        static volatile boolean loaded;
+        // the registries of the contexts that ran the loader
+        static final Set<TypeConverterRegistry> REGISTRIES = ConcurrentHashMap.newKeySet();
 
         @Override
         public void load(TypeConverterRegistry registry) throws TypeConverterLoaderException {
-            loaded = true;
+            REGISTRIES.add(registry);
         }
     }
 }

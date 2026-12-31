@@ -27,7 +27,6 @@ import org.apache.camel.CamelContext;
 import org.apache.camel.Consume;
 import org.apache.camel.impl.engine.CamelPostProcessorHelper;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -80,17 +79,12 @@ public final class CamelConsumeMethods implements ExecutableMethodProcessor<Came
         for (Subscription subscription : toSubscribe) {
             Object bean = beanContext.getBean(subscription.beanDefinition());
             String beanName = subscription.beanDefinition().getBeanType().getName();
-            Method method = subscription.method().getTargetMethod();
-            if (method.isAnnotationPresent(Consume.class)) {
-                helper.consumerInjection(method, bean, beanName);
-            } else {
-                // the classes generated for Python beans do not carry @Consume: read it from the metadata,
-                // unresolved, as the predicate is a Camel expression such as ${body} > 100
-                AnnotationValue<Consume> consume = subscription.method().getAnnotation(Consume.class);
-                Map<CharSequence, Object> values = consume != null ? consume.getValues() : Map.of();
-                helper.subscribeMethod(method, bean, beanName, member(values, "value"), member(values, "property"),
-                    member(values, "predicate"));
-            }
+            // the members come from the metadata, unresolved, as the predicate is a Camel expression such as
+            // ${body} > 100; only the method itself is reflective, as Camel's API takes and invokes a Method
+            AnnotationValue<Consume> consume = subscription.method().getAnnotation(Consume.class);
+            Map<CharSequence, Object> values = consume != null ? consume.getValues() : Map.of();
+            helper.subscribeMethod(subscription.method().getTargetMethod(), bean, beanName, member(values, "value"),
+                member(values, "property"), member(values, "predicate"));
         }
     }
 

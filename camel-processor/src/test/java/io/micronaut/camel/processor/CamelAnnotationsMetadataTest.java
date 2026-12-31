@@ -15,6 +15,7 @@
  */
 package io.micronaut.camel.processor;
 
+import io.micronaut.annotation.processing.TypeElementVisitorProcessor;
 import io.micronaut.annotation.processing.test.JavaParser;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Prototype;
@@ -25,6 +26,11 @@ import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanDefinitionReference;
 import io.micronaut.inject.FieldInjectionPoint;
 import io.micronaut.inject.MethodInjectionPoint;
+import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.ast.PropertyElement;
+import io.micronaut.inject.visitor.TypeElementVisitor;
+import io.micronaut.inject.visitor.VisitorContext;
+import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
@@ -34,6 +40,9 @@ import javax.tools.JavaFileObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +121,64 @@ class CamelAnnotationsMetadataTest {
         }
         assertEquals("store", parameters.get("setStore").stringValue(Named.class).orElse(null));
         assertEquals("${shop.name}", parameters.get("setName").stringValue(Value.class).orElse(null));
+    }
+
+    @Test
+    void thePropertiesOfAPythonClassAreInjected() {
+        PythonVisitor visitor = new PythonVisitor();
+        List<String> files = new ArrayList<>();
+        try (JavaParser parser = new JavaParser() {
+            @Override
+            protected TypeElementVisitorProcessor getTypeElementVisitorProcessor() {
+                return new TypeElementVisitorProcessor() {
+                    @Override
+                    protected Collection<? extends TypeElementVisitor<?, ?>> findTypeElementVisitors() {
+                        return List.of(visitor);
+                    }
+                };
+            }
+        }) {
+            // a Java class with the bean properties that a Python class has for its attributes
+            parser.generate("test.Shop", """
+                package test;
+
+                import jakarta.inject.Singleton;
+                import org.apache.camel.BeanInject;
+                import org.apache.camel.Produce;
+                import org.apache.camel.ProducerTemplate;
+                import org.apache.camel.PropertyInject;
+
+                @Singleton
+                public class Shop {
+
+                    @Produce("direct:orders")
+                    public void setOrders(ProducerTemplate orders) {
+                    }
+
+                    @BeanInject("store")
+                    public void setStore(Object store) {
+                    }
+
+                    @PropertyInject("shop.name")
+                    public void setName(String name) {
+                    }
+
+                    public void setSize(int size) {
+                    }
+                }
+                """).forEach(file -> files.add(file.getName()));
+        }
+
+        Map<String, PropertyElement> properties = visitor.properties;
+        assertTrue(properties.get("orders").hasDeclaredAnnotation(Inject.class));
+        assertEquals("test.Shop", properties.get("orders").stringValue(CamelAnnotationsVisitor.CAMEL_INJECT, "owner").orElse(null));
+        assertEquals("direct:orders", properties.get("orders").stringValue(CamelAnnotationsVisitor.CAMEL_ENDPOINT, "uri").orElse(null));
+        assertTrue(properties.get("store").hasDeclaredAnnotation(Inject.class));
+        assertEquals("store", properties.get("store").stringValue(Named.class).orElse(null));
+        assertEquals("${shop.name}", properties.get("name").stringValue(Value.class).orElse(null));
+        assertFalse(properties.get("size").hasDeclaredAnnotation(Inject.class));
+        // the factory of the endpoints is a Java source
+        assertTrue(files.stream().anyMatch(file -> file.contains("SOURCE_OUTPUT/test/") && file.endsWith(".java")), files::toString);
     }
 
     @Test
@@ -354,6 +421,27 @@ class CamelAnnotationsMetadataTest {
             return definition instanceof BeanDefinitionReference<?> reference ? reference.load() : (BeanDefinition<?>) definition;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("No bean definition " + definitionName + " in " + classes.keySet(), e);
+        }
+    }
+
+    /**
+     * Visits the classes of a Java compilation as those of a Python one, whose attributes are not visited as fields.
+     */
+    private static final class PythonVisitor implements TypeElementVisitor<Object, Object> {
+
+        private final Map<String, PropertyElement> properties = new HashMap<>();
+
+        @Override
+        public VisitorKind getVisitorKind() {
+            return VisitorKind.ISOLATING;
+        }
+
+        @Override
+        public void visitClass(ClassElement element, VisitorContext context) {
+            VisitorContext python = (VisitorContext) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {VisitorContext.class},
+                (proxy, method, arguments) -> method.getName().equals("getLanguage") ? VisitorContext.Language.PYTHON : method.invoke(context, arguments));
+            new CamelAnnotationsVisitor().visitClass(element, python);
+            element.getBeanProperties().forEach(property -> properties.put(property.getName(), property));
         }
     }
 

@@ -27,7 +27,7 @@ import org.apache.camel.component.mock.MockEndpoint
 import spock.lang.Specification
 
 /**
- * The lock files are in a new temporary directory (see application-docs-cluster.yml).
+ * The lock files are in a new directory of the build (see application-docs-cluster.yml).
  */
 @MicronautTest(environments = 'docs-cluster', startApplication = false)
 class ClusterTest extends Specification {

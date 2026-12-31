@@ -62,6 +62,19 @@ Register the other types of serialized bodies and headers in the reachability me
 }
 ----
 
+=== Netty and Redis on GraalVM 25.0
+
+Netty, which the Micronaut HTTP server and client and the Redis client use, frees its buffers by closing shared memory arenas. GraalVM 25.0 supports these only with the `-H:+SharedArenaSupport` option, which later releases enable by default. Without it, the event loops of Netty fail with an `UnsupportedFeatureError` when they end, and an application that uses the `micronaut-redis` component does not stop, as closing the Redis client waits for them. Build the image with the option:
+
+[source,groovy]
+----
+graalvmNative {
+    binaries.all {
+        buildArgs.addAll('-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport', '-H:-UnlockExperimentalVMOptions')
+    }
+}
+----
+
 === Unsupported in a native image
 
 * Routes written in the Java DSL and compiled at runtime (jOOR), Groovy routes and other languages compiled at runtime, and route reloading

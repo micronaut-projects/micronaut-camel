@@ -66,9 +66,9 @@ import java.util.stream.Stream;
  * directory and jar of its class path that has them, including the jars that have no directory entries, which
  * {@link ClassLoader#getResources(String)} cannot find by their directory: the jars are also found by their manifest
  * and by the files that every Camel jar has. The lists of type converter loaders, which Camel reads from every jar,
- * are also read by name. A service file found in several places is read from the one that
- * {@link ClassLoader#getResource(String)} finds, the first on the class path, as with Camel's own lookup.
- * A service file that is not a valid properties file is skipped.</p>
+ * are read by name, in the order of the class path. A service file found in several places is read from the one that
+ * {@link ClassLoader#getResource(String)} finds, the first on the class path, as with Camel's own lookup. A service file
+ * that is not a valid properties file is skipped.</p>
  *
  * <p>Enable it with the {@code camel.service.index.enabled} option of Micronaut AOT.</p>
  *
@@ -93,7 +93,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
     static final String LOADER = "CamelServiceIndexLoader";
 
     private static final String ROOT = CamelServiceIndex.ROOT;
-    private static final Set<String> LIST_FILES = Set.of("TypeConverterLoader", "UberTypeConverterLoader", "FallbackTypeConverter");
+    private static final List<String> LIST_FILES = List.of("TypeConverterLoader", "UberTypeConverterLoader", "FallbackTypeConverter");
     // the files by which the jars without directory entries are found: the manifest, and the files of Camel's jars
     private static final List<String> JAR_MARKERS = List.of("META-INF/MANIFEST.MF", ROOT + "component.properties",
         ROOT + "dataformat.properties", ROOT + "language.properties", ROOT + "other.properties", ROOT + "TypeConverterLoader",
@@ -142,7 +142,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                     try (Stream<Path> files = Files.walk(directory)) {
                         for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
                             try (InputStream in = Files.newInputStream(file)) {
-                                index.read(directory.relativize(file).toString().replace('\\', '/'), in);
+                                index.read(directory.relativize(file).toString().replace('\\', '/'), file.toUri().toURL().toString(), in);
                             }
                         }
                     }
@@ -157,21 +157,21 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
                     scanJar(files.nextElement(), jars, index);
                 }
             }
-            // ClassLoader.getResources finds no directory in the jars that have no directory entries, so the lists,
-            // which Camel reads from every jar, are also read by name: the index must have them all
+            // Camel reads the lists of every jar, in the order of the class path, by which an earlier converter takes
+            // precedence: they are read by name only, which also finds the jars that the scan does not
             for (String list : LIST_FILES) {
                 Enumeration<URL> files = classLoader.getResources(ROOT + list);
                 while (files.hasMoreElements()) {
                     URLConnection connection = files.nextElement().openConnection();
                     connection.setUseCaches(false);
                     try (InputStream in = connection.getInputStream()) {
-                        index.read(list, in);
+                        index.readList(list, in);
                     }
                 }
             }
-            // the jars are not read in the order of the class path: a service file found more than once is the one that
-            // Camel's own lookup reads, the first on the class path, whether or not its jar has directory entries
-            index.resolveDuplicates(classLoader);
+            // the jars are not read in the order of the class path, and one with service files only is not found: each
+            // service file is the one that Camel's own lookup reads, the first on the class path
+            index.readAsLookedUp(classLoader);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot index the Camel service files", e);
         } catch (URISyntaxException e) {
@@ -193,7 +193,7 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
             for (JarEntry entry : file.stream().toList()) {
                 if (!entry.isDirectory() && entry.getName().startsWith(ROOT)) {
                     try (InputStream in = file.getInputStream(entry)) {
-                        index.read(entry.getName().substring(ROOT.length()), in);
+                        index.read(entry.getName().substring(ROOT.length()), "jar:" + jar.getJarFileURL() + "!/" + entry.getName(), in);
                     }
                 }
             }
@@ -246,34 +246,35 @@ public final class CamelServiceIndexGenerator implements AOTCodeGenerator {
         final Map<String, List<String>> lists = new LinkedHashMap<>();
         final List<String> skipped = new ArrayList<>();
         private final Map<String, Set<String>> listEntries = new LinkedHashMap<>();
-        private final Set<String> read = new LinkedHashSet<>();
-        private final Set<String> duplicates = new LinkedHashSet<>();
+        // the URLs of the service files that name a class, by path
+        private final Map<String, String> read = new LinkedHashMap<>();
 
-        void read(String path, InputStream in) throws IOException {
-            if (LIST_FILES.contains(path)) {
-                Set<String> entries = listEntries.computeIfAbsent(path, p -> new LinkedHashSet<>());
-                for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
-                    String trimmed = line.trim();
-                    if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
-                        entries.add(trimmed);
-                    }
-                }
-                lists.put(path, List.copyOf(entries));
-            } else if (read.add(path)) {
+        void read(String path, String url, InputStream in) throws IOException {
+            if (!LIST_FILES.contains(path) && read.putIfAbsent(path, url) == null) {
                 readProperties(path, in);
-            } else {
-                duplicates.add(path);
             }
         }
 
+        void readList(String path, InputStream in) throws IOException {
+            Set<String> entries = listEntries.computeIfAbsent(path, p -> new LinkedHashSet<>());
+            for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                    entries.add(trimmed);
+                }
+            }
+            lists.put(path, List.copyOf(entries));
+        }
+
         /**
-         * Reads again the service files found more than once, from the file that {@link ClassLoader#getResource(String)}
-         * finds, as Camel does.
+         * Reads again the service files that are not those that {@link ClassLoader#getResource(String)} finds, as Camel
+         * does.
          */
-        void resolveDuplicates(ClassLoader classLoader) throws IOException {
-            for (String path : duplicates) {
+        void readAsLookedUp(ClassLoader classLoader) throws IOException {
+            for (Map.Entry<String, String> file : read.entrySet()) {
+                String path = file.getKey();
                 URL resource = classLoader.getResource(ROOT + path);
-                if (resource == null) {
+                if (resource == null || resource.toString().equals(file.getValue())) {
                     continue;
                 }
                 classes.remove(path);
