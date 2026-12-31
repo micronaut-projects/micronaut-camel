@@ -5914,6 +5914,9 @@ The Camel servlet is registered with the servlet container directly, next to the
 <p>Camel&#8217;s messaging components are configured with <code>camel.component.&lt;name&gt;.*</code>, like any other component. When the application also uses the Micronaut module for the same broker, Micronaut Camel configures the component from that module&#8217;s configuration, so the broker is configured once and Camel&#8217;s routes and the module&#8217;s listeners and clients connect to the same place.</p>
 </div>
 <div class="paragraph">
+<p>For RabbitMQ there is also a component without Spring, <code>micronaut-rabbitmq</code>: see <a href="#_rabbitmq">RabbitMQ</a>.</p>
+</div>
+<div class="paragraph">
 <p>Each integration is a module, <code>micronaut-camel-&lt;component&gt;</code>, which adds the Camel component itself, such as <code>micronaut-camel-kafka</code> for <code>camel-kafka</code>; add it instead of the Camel artifact. The module does not add the Micronaut module: the integration applies when the application adds that too. It never overrides an option that is set with <code>camel.component.&lt;name&gt;.*</code>, and an endpoint&#8217;s own options still take precedence over the component&#8217;s. Each integration can be disabled with <code>micronaut.camel.&lt;integration&gt;.enabled: false</code>.</p>
 </div>
 <table class="tableblock frame-all grid-all stretch">
@@ -6390,20 +6393,25 @@ password = "artemis"</code></pre>
 <div class="sect2">
 <h3 id="_rabbitmq">RabbitMQ</h3>
 <div class="paragraph">
-<p>The RabbitMQ component of Camel 4 is <code>spring-rabbitmq</code>, built on Spring AMQP. Add its module and Micronaut RabbitMQ:</p>
+<p>There are two components for RabbitMQ. <code>micronaut-rabbitmq</code>, a component of Micronaut Camel, uses the connections of Micronaut RabbitMQ and needs no Spring. <code>spring-rabbitmq</code>, the component of Camel 4, is built on Spring AMQP; use it for its options that <code>micronaut-rabbitmq</code> does not have, or to keep existing routes.</p>
+</div>
+<div class="sect3">
+<h4 id="_the_micronaut_rabbitmq_component">The micronaut-rabbitmq component</h4>
+<div class="paragraph">
+<p>Add its module, which adds Micronaut RabbitMQ:</p>
 </div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
 <div class="title"></div>
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-spring-rabbitmq")</span></code></pre>
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-rabbitmq")</span></code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
     &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
-    &lt;artifactId&gt;micronaut-camel-spring-rabbitmq&lt;/artifactId&gt;
+    &lt;artifactId&gt;micronaut-camel-rabbitmq&lt;/artifactId&gt;
 &lt;/dependency&gt;</code></pre>
 </div>
 </div>
@@ -6412,37 +6420,14 @@ password = "artemis"</code></pre>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
 runtime = [
-    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-spring-rabbitmq"</span>,
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-rabbitmq"</span>,
 ]</code></pre>
 </div>
 </div>
 </p>
 </div>
 <div class="paragraph">
-<p>        <div class="listingblock multi-language-sample">
-<div class="title"></div>
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.rabbitmq:micronaut-rabbitmq")</span></code></pre>
-</div>
-</div>
-<div class="listingblock multi-language-sample">
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
-    &lt;groupId&gt;io.micronaut.rabbitmq&lt;/groupId&gt;
-    &lt;artifactId&gt;micronaut-rabbitmq&lt;/artifactId&gt;
-&lt;/dependency&gt;</code></pre>
-</div>
-</div>
-<div class="listingblock multi-language-sample">
-<div class="title"></div>
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
-runtime = [
-    <span class="hljs-string">"io.micronaut.rabbitmq:micronaut-rabbitmq"</span>,
-]</code></pre>
-</div>
-</div>
-</p>
+<p>RabbitMQ is configured once, with the <code>rabbitmq.*</code> properties of Micronaut RabbitMQ:</p>
 </div>
 <div class="openblock">
 <div class="content">
@@ -6508,8 +6493,270 @@ password = "guest"</code></pre>
 </div>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using RabbitMQ</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">import jakarta.inject.Singleton;
+import org.apache.camel.builder.RouteBuilder;
+
+@Singleton
+public class ShippingRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() {
+        from("direct:dispatch-order")
+            .to("micronaut-rabbitmq:orders?routingKey=placed"); // <b class="conum">(1)</b>
+
+        from("micronaut-rabbitmq:orders?queues=shipping&amp;routingKey=placed&amp;autoDeclare=true") // <b class="conum">(2)</b>
+            .to("seda:shipping");
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using RabbitMQ</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from jakarta.inject import Singleton
+from org.apache.camel.builder import RouteBuilder
+
+
+@Singleton
+class ShippingRoutes(RouteBuilder):
+
+    def configure(self) -&gt; None:
+        (self.from_("direct:dispatch-order")
+            .to("micronaut-rabbitmq:orders?routingKey=placed"))  # <b class="conum">(1)</b>
+
+        (self.from_("micronaut-rabbitmq:orders?queues=shipping&amp;routingKey=placed&amp;autoDeclare=true")  # <b class="conum">(2)</b>
+            .to("seda:shipping"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using RabbitMQ</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class ShippingRoutes : RouteBuilder() {
+
+    override fun configure() {
+        from("direct:dispatch-order")
+            .to("micronaut-rabbitmq:orders?routingKey=placed") // <b class="conum">(1)</b>
+
+        from("micronaut-rabbitmq:orders?queues=shipping&amp;routingKey=placed&amp;autoDeclare=true") // <b class="conum">(2)</b>
+            .to("seda:shipping")
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Routes using RabbitMQ</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">import jakarta.inject.Singleton
+import org.apache.camel.builder.RouteBuilder
+
+@Singleton
+class ShippingRoutes extends RouteBuilder {
+
+    @Override
+    void configure() {
+        from('direct:dispatch-order')
+            .to('micronaut-rabbitmq:orders?routingKey=placed') // <b class="conum">(1)</b>
+
+        from('micronaut-rabbitmq:orders?queues=shipping&amp;routingKey=placed&amp;autoDeclare=true') // <b class="conum">(2)</b>
+            .to('seda:shipping')
+    }
+}</code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td>A producer sends to the exchange <code>orders</code>, with a routing key. The exchange completes once the broker has confirmed the message.</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td>A consumer consumes the queue <code>shipping</code>. With <code>autoDeclare</code>, it declares the exchange and the queue, and binds the queue with the routing key.</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The path of the URI is the exchange, or <code>default</code> for the default exchange, which sends a message to the queue named by the routing key. The routes work with the listeners and clients of Micronaut RabbitMQ, on the same connections, and with any other RabbitMQ application.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 2. Options of the micronaut-rabbitmq endpoints</caption>
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 20%;">
+<col style="width: 60%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Option</th>
+<th class="tableblock halign-left valign-top">Default</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>connection</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The name of the Micronaut RabbitMQ connection, configured with <code>rabbitmq.servers.&lt;name&gt;.*</code>. By default the only one, the primary one, or the one named <code>default</code>. It can also be set for all endpoints, with <code>camel.component.micronaut-rabbitmq.connection</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>queues</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The queues that a consumer consumes, separated by commas. A producer with <code>autoDeclare</code> declares them too.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>routingKey</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The routing key of the messages that a producer sends, and of the bindings that are declared.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>autoDeclare</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether to declare the exchange, the queues and the bindings between them. A producer declares them before each message, so that no message is lost when a queue is gone; an application that sends many messages can declare them elsewhere instead, for example in a <code>ChannelInitializer</code>. It can also be set for all endpoints, with <code>camel.component.micronaut-rabbitmq.auto-declare</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>exchangeType</code>, <code>durable</code>, <code>autoDelete</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>direct</code>, <code>true</code>, <code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The settings of the exchange, and of the queues for the last two, that are declared.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>arg.exchange.*</code>, <code>arg.queue.*</code>, <code>arg.binding.*</code>, <code>arg.consumer.*</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The arguments of what is declared and of the consumers, such as <code>arg.queue.x-message-ttl=60000</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>acknowledgeMode</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>auto</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether a consumer acknowledges a message once the route has processed it, <code>auto</code>, or the broker takes it for acknowledged when it sends it, <code>none</code>. The <code>prefetchCount</code> does not limit the messages of <code>none</code>: once 1000 of them wait for a consumer, the connection waits too, with everything else that uses it.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>requeue</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether a message that the route fails to process goes back to its queue, to be delivered again at once. Otherwise it goes to the dead letter exchange of the queue, if there is one, and is discarded if not.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>concurrentConsumers</code>, <code>prefetchCount</code>, <code>exclusive</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>1</code>, <code>250</code>, <code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How many messages of each queue are processed at the same time, how many unacknowledged messages the broker sends to each of these consumers, from 1 to 65535, or 0 too with an <code>acknowledgeMode</code> of <code>none</code>, which it does not limit, and whether the queue has no other consumers, which needs a <code>concurrentConsumers</code> of 1.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>disableReplyTo</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether a consumer sends no reply to a message that asks for one.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>confirm</code>, <code>confirmTimeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>true</code>, the <code>confirm-timeout</code> of the connection</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether a producer waits until the broker confirms a message, and for how long. The <code>confirmTimeout</code> applies to the messages that expect no reply: a request waits for its confirmation and its reply together, for the <code>replyTimeout</code>. Without <code>confirm</code>, the producer does not learn that the broker refused a message: the message is lost without an error, and a request fails after the <code>replyTimeout</code> if no reply comes, but succeeds if a queue that did take it leads to one.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>mandatory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether a message that reaches no queue fails the exchange. It needs <code>confirm</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>persistent</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>true</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whether messages survive a restart of the broker, in a durable queue.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>replyTimeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">the <code>rpc.timeout</code> of the connection</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How long a producer waits for a reply, including the confirmation of the request.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>With the default <code>acknowledgeMode</code> of <code>auto</code>, a message is acknowledged once the route has processed it, and rejected when the route fails or marks the exchange for rollback. When the connection is lost meanwhile, the broker delivers the message again, so a route must be able to process a message twice. To keep failed messages, declare the queue with a dead letter exchange: <code>arg.queue.x-dead-letter-exchange=failed-orders</code>. With <code>none</code>, the broker takes a message as acknowledged when it sends it: a message whose route fails, or whose connection is lost before the route has processed it, neither returns to its queue nor reaches the dead letter exchange.</p>
+</div>
+<div class="paragraph">
+<p>A consumer replies to a message that has a <code>replyTo</code> property, with the message at the end of the route. A producer sends a request and waits for its reply when the exchange expects one, as with <code>ProducerTemplate.requestBody</code> or <code>to(ExchangePattern.InOut, &#8230;&#8203;)</code>. It uses the direct reply-to queue of RabbitMQ, so there is no reply queue to declare. A request that reaches no queue fails at once.</p>
+</div>
+<div class="paragraph">
+<p>The properties of a message, and of its delivery, are the headers of <code>MicronautRabbitmqHeaders</code>, such as <code>CamelRabbitmqRoutingKey</code> or <code>CamelRabbitmqContentType</code>. A producer sends to another exchange or with another routing key when the message has the headers <code>CamelRabbitmqExchangeOverrideName</code> and <code>CamelRabbitmqRoutingOverrideKey</code>. Other headers whose name starts with <code>Camel</code> are neither sent nor received.</p>
+</div>
+<div class="paragraph">
+<p>The routes start when the broker is down, and consume their queues once it is up. A consumer that loses its connection, its channel or its queue tries to consume again at the <code>network-recovery-interval</code> of the connection, and declares its queue again with <code>autoDeclare</code>. As for the listeners of Micronaut RabbitMQ, this needs the automatic and the topology recovery of the connection, which are enabled by default. The messages of each consumer are processed one at a time, on a thread that Camel creates for it. The <code>consumer-executor</code> of the connection only hands them over, so a route can send a request on the connection that it consumes from, and wait for the reply.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Micronaut RabbitMQ, Micronaut Kafka and Micronaut NATS each declare the executor named <code>consumer</code>. An application with more than one of them configures it, for example with <code>micronaut.executors.consumer.type: fixed</code>, as Micronaut cannot choose among them otherwise.
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect3">
+<h4 id="_the_spring_rabbitmq_component">The spring-rabbitmq component</h4>
+<div class="paragraph">
+<p>Add its module and Micronaut RabbitMQ, which is configured as above:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.camel:micronaut-camel-spring-rabbitmq")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.camel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-camel-spring-rabbitmq&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.camel:micronaut-camel-spring-rabbitmq"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.rabbitmq:micronaut-rabbitmq")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.rabbitmq&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-rabbitmq&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.rabbitmq:micronaut-rabbitmq"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
 <div class="paragraph">
 <p>For each connection of Micronaut RabbitMQ, Micronaut Camel creates a Spring AMQP <code>CachingConnectionFactory</code>, which the component autowires as its <code>connectionFactory</code>. Spring AMQP recovers connections itself, so the automatic recovery of the RabbitMQ client is disabled for these connections only. An application that defines its own Spring AMQP connection factory marks it <code>@Primary</code>, or disables the integration. No <code>amqpAdmin</code> is created: Camel declares exchanges, queues and bindings with the connection factory of each endpoint, so on the broker that the endpoint uses.</p>
+</div>
 </div>
 </div>
 <div class="sect2">
