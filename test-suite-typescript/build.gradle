@@ -19,6 +19,7 @@ dependencies {
     testImplementation(projects.micronautCamelMcp)
     testImplementation(projects.micronautCamelHttpClient)
     testImplementation(projects.micronautCamelSpringRedis)
+    testImplementation(projects.micronautCamelRedis)
     testImplementation(projects.micronautCamelSpringRabbitmq)
     testImplementation(projects.micronautCamelPahoMqtt5)
     testImplementation(projects.micronautCamelKafka)
