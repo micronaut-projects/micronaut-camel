@@ -24,6 +24,7 @@ import io.micronaut.core.io.socket.SocketUtils;
 import org.jspecify.annotations.Nullable;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,7 @@ import java.util.Set;
  * <ul>
  *     <li>{@code docs-kafka}: a Kafka broker, for Micronaut Kafka</li>
  *     <li>{@code docs-redis}: a Redis server, for Micronaut Redis ({@code redis.uri} of {@code application-docs-redis.yml})</li>
+ *     <li>{@code docs-rabbitmq}: a RabbitMQ broker, for Micronaut RabbitMQ</li>
  *     <li>{@code docs-inventory}: the server on a free port, which is the URL of the {@code inventory} service</li>
  * </ul>
  */
@@ -45,6 +47,7 @@ public final class DocsServices implements ApplicationContextConfigurer {
 
     private static @Nullable KafkaContainer kafka;
     private static @Nullable GenericContainer<?> redis;
+    private static @Nullable RabbitMQContainer rabbitmq;
 
     @Override
     public void configure(ApplicationContext applicationContext) {
@@ -60,6 +63,14 @@ public final class DocsServices implements ApplicationContextConfigurer {
             GenericContainer<?> container = startRedis();
             environment.addPropertySource(PropertySource.of("docs-redis",
                 Map.of("docs.redis.uri", "redis://" + container.getHost() + ":" + container.getMappedPort(6379))));
+        }
+        if (names.contains("docs-rabbitmq")) {
+            RabbitMQContainer broker = startRabbitmq();
+            environment.addPropertySource(PropertySource.of("docs-rabbitmq", Map.of(
+                "rabbitmq.host", broker.getHost(),
+                "rabbitmq.port", broker.getAmqpPort(),
+                "rabbitmq.username", broker.getAdminUsername(),
+                "rabbitmq.password", broker.getAdminPassword())));
         }
         if (names.contains("docs-inventory")) {
             String port = String.valueOf(SocketUtils.findAvailableTcpPort());
@@ -89,6 +100,16 @@ public final class DocsServices implements ApplicationContextConfigurer {
         }
     }
 
+    /**
+     * Stops the RabbitMQ broker.
+     */
+    public static synchronized void stopRabbitmq() {
+        if (rabbitmq != null) {
+            rabbitmq.stop();
+            rabbitmq = null;
+        }
+    }
+
     private static synchronized KafkaContainer startKafka() {
         if (kafka == null) {
             KafkaContainer container = new KafkaContainer("apache/kafka:4.2.0");
@@ -106,5 +127,14 @@ public final class DocsServices implements ApplicationContextConfigurer {
             redis = container;
         }
         return redis;
+    }
+
+    private static synchronized RabbitMQContainer startRabbitmq() {
+        if (rabbitmq == null) {
+            RabbitMQContainer container = new RabbitMQContainer("rabbitmq:3.13-management");
+            container.start();
+            rabbitmq = container;
+        }
+        return rabbitmq;
     }
 }
