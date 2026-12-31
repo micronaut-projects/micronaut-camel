@@ -404,13 +404,7 @@ public class JsonExchangeCodec {
         root.put(EXCHANGE_ID, JsonNode.createStringNode(exchange.getExchangeId()));
         root.put(PATTERN, JsonNode.createStringNode(exchange.getPattern().name()));
         Message message = exchange.getMessage();
-        Object body = message.getBody();
-        JsonNode bodyNode = write(body, true, depth);
-        if (bodyNode == null) {
-            throw new IOException("The body of type " + body.getClass().getName() + " cannot be stored as JSON: "
-                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
-        }
-        root.put(BODY, bodyNode);
+        root.put(BODY, writeBody(message.getBody(), "body", depth));
         if (message.hasHeaders()) {
             root.put(HEADERS, writeEntries(message.getHeaders(), allHeaders, "header", depth));
         }
@@ -433,18 +427,31 @@ public class JsonExchangeCodec {
         for (Object item : list) {
             JsonNode node;
             if (item instanceof Exchange exchange) {
+                // the exchange is a value of the list, one level above its body, headers and variables
+                checkWrittenDepth(1);
                 node = JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(EXCHANGE_TYPE),
                     EXCHANGE, JsonNode.createObjectNode(writeMessage(exchange, allHeaders, 2))));
             } else {
-                node = write(item, true, 1);
-                if (node == null) {
-                    throw new IOException("The grouped body of type " + item.getClass().getName() + " cannot be stored as JSON: "
-                        + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
-                }
+                node = writeBody(item, "grouped body", 1);
             }
             items.add(node);
         }
         return JsonNode.createObjectNode(Map.of(TYPE, JsonNode.createStringNode(ArrayList.class.getName()), ITEMS, JsonNode.createArrayNode(items)));
+    }
+
+    /**
+     * Writes a body, which fails if it cannot be stored.
+     */
+    private JsonNode writeBody(@Nullable Object body, String kind, int depth) throws IOException {
+        if (body == null) {
+            return JsonNode.nullNode();
+        }
+        JsonNode node = write(body, true, depth);
+        if (node == null) {
+            throw new IOException("The " + kind + " of type " + body.getClass().getName() + " cannot be stored as JSON: "
+                + "use a JDK value type, a collection or a type that Micronaut Serialization deserializes, such as a @Serdeable type");
+        }
+        return node;
     }
 
     private JsonNode writeEntries(Map<String, Object> values, boolean allTypes, String kind, int depth) {
@@ -470,9 +477,7 @@ public class JsonExchangeCodec {
         if (value == null) {
             return JsonNode.nullNode();
         }
-        if (depth >= maxDepth) {
-            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
-        }
+        checkWrittenDepth(depth);
         if (value instanceof Map<?, ?> map) {
             return writeMap(map, allTypes, depth);
         }
@@ -674,6 +679,12 @@ public class JsonExchangeCodec {
         } catch (RuntimeException e) {
             // the JSON mappers may throw unchecked exceptions, such as those of Jackson 3, which wrap the I/O exceptions
             throw new IOException("Cannot read the stored exchange: " + e.getMessage(), e);
+        }
+    }
+
+    private void checkWrittenDepth(int depth) throws IOException {
+        if (depth >= maxDepth) {
+            throw new IOException("The values are nested more than " + maxDepth + " levels deep");
         }
     }
 

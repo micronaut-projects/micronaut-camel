@@ -196,6 +196,20 @@ class JsonExchangeCodecTest {
     }
 
     @Test
+    void storesNoGroupedExchangeThatIsTooDeepToBeReadBack() throws IOException {
+        // an empty exchange has no values of its own that are too deep, but it is a value of the list itself
+        Exchange aggregated = new DefaultExchange(camelContext);
+        aggregated.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.of(new DefaultExchange(camelContext)));
+        JsonExchangeCodec one = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 1);
+        JsonExchangeCodec two = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 2);
+
+        assertThrows(IOException.class, () -> one.encode(aggregated, true));
+
+        Exchange restored = two.decode(camelContext, two.encode(aggregated, true));
+        assertInstanceOf(Exchange.class, restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class).get(0));
+    }
+
+    @Test
     void failsForGroupedBodiesThatCannotBeStored() {
         Exchange exchange = new DefaultExchange(camelContext);
         exchange.getMessage().setBody("book");
