@@ -24,6 +24,7 @@ import jakarta.inject.Inject;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.ExchangePattern;
+import org.apache.camel.ExchangePropertyKey;
 import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
@@ -144,6 +145,75 @@ class JsonExchangeCodecTest {
     void failsForABodyThatCannotBeStored() {
         Exchange exchange = new DefaultExchange(camelContext);
         exchange.getMessage().setBody(new Object());
+
+        assertThrows(IOException.class, () -> codec.encode(exchange, false));
+    }
+
+    @Test
+    void storesTheGroupedExchangesOfListAggregationStrategies() throws IOException {
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody(new Order("book", 1));
+        Exchange first = new DefaultExchange(camelContext);
+        first.getMessage().setBody(new Order("book", 1));
+        first.getMessage().setHeader("basket", "a");
+        Exchange second = new DefaultExchange(camelContext);
+        second.getMessage().setBody("pen");
+        exchange.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, new ArrayList<>(List.of(first, second)));
+
+        Exchange restored = codec.decode(camelContext, codec.encode(exchange, false));
+
+        List<?> grouped = restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class);
+        assertEquals(2, grouped.size());
+        Exchange restoredFirst = assertInstanceOf(Exchange.class, grouped.get(0));
+        assertEquals(first.getExchangeId(), restoredFirst.getExchangeId());
+        assertEquals(new Order("book", 1), restoredFirst.getMessage().getBody());
+        assertEquals("a", restoredFirst.getMessage().getHeader("basket"));
+        assertEquals("pen", assertInstanceOf(Exchange.class, grouped.get(1)).getMessage().getBody());
+
+        exchange.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, new ArrayList<>(List.of(new Order("pen", 2), "cup")));
+        restored = codec.decode(camelContext, codec.encode(exchange, false));
+        assertEquals(List.of(new Order("pen", 2), "cup"), restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class));
+    }
+
+    @Test
+    void storesOnlyTheHeadersAndVariablesOfGroupedExchangesThatAreReadBack() throws IOException {
+        // a grouped exchange is two levels deep: its values have two levels less than those of the aggregate
+        JsonExchangeCodec bounded = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 4);
+        Exchange first = new DefaultExchange(camelContext);
+        first.getMessage().setBody("book");
+        first.getMessage().setHeader("fits", List.of("a"));
+        first.getMessage().setHeader("tooDeep", List.of(List.of("a")));
+        first.setVariable("fits", List.of("b"));
+        first.setVariable("tooDeep", List.of(List.of("b")));
+        Exchange aggregated = new DefaultExchange(camelContext);
+        aggregated.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.of(first));
+
+        Exchange restored = bounded.decode(camelContext, bounded.encode(aggregated, true));
+
+        Exchange restoredFirst = assertInstanceOf(Exchange.class, restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class).get(0));
+        assertEquals(Map.of("fits", List.of("a")), restoredFirst.getMessage().getHeaders());
+        assertEquals(Map.of("fits", List.of("b")), restoredFirst.getVariables());
+    }
+
+    @Test
+    void storesNoGroupedExchangeThatIsTooDeepToBeReadBack() throws IOException {
+        // an empty exchange has no values of its own that are too deep, but it is a value of the list itself
+        Exchange aggregated = new DefaultExchange(camelContext);
+        aggregated.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.of(new DefaultExchange(camelContext)));
+        JsonExchangeCodec one = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 1);
+        JsonExchangeCodec two = new JsonExchangeCodec(jsonMapper, List.of(), JsonExchangeCodec.DEFAULT_MAX_SIZE, 2);
+
+        assertThrows(IOException.class, () -> one.encode(aggregated, true));
+
+        Exchange restored = two.decode(camelContext, two.encode(aggregated, true));
+        assertInstanceOf(Exchange.class, restored.getProperty(ExchangePropertyKey.GROUPED_EXCHANGE, List.class).get(0));
+    }
+
+    @Test
+    void failsForGroupedBodiesThatCannotBeStored() {
+        Exchange exchange = new DefaultExchange(camelContext);
+        exchange.getMessage().setBody("book");
+        exchange.setProperty(ExchangePropertyKey.GROUPED_EXCHANGE, new ArrayList<>(List.of("book", new Object())));
 
         assertThrows(IOException.class, () -> codec.encode(exchange, false));
     }

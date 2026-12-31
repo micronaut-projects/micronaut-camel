@@ -25,6 +25,7 @@ import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Generates the JSON schema of the values of the Camel options that the catalog lists the possible values of,
@@ -34,6 +35,12 @@ import java.util.Map;
  * Camel, often {@code String}. The schema has the prefix of the class, so the Micronaut JSON Schema
  * configuration validator validates the values with both schemas; it accepts any other property, which the
  * schema of the class validates.
+ *
+ * <p>The values of an option of a Java enum type are matched as Camel's {@code EnumTypeConverter} matches
+ * them, ignoring case (and with {@code -} for {@code _}): such options have a {@code pattern} that ignores case,
+ * written with character classes, as the regular expressions of JSON Schema (ECMA-262) have no flag to ignore
+ * case, and list their values as {@code examples}. The other options, such as those of type {@code String},
+ * which Camel compares exactly, have an {@code enum}.</p>
  *
  * @author Graeme Rocher
  * @since 1.0.0
@@ -51,6 +58,9 @@ final class ValuesSchemaGenerator {
     static final String SUFFIX = ".values.json";
     private static final String STRING = "string";
 
+    // the characters to escape in a regular expression: escaping others is an error with the Unicode flag of ECMA-262
+    private static final String SYNTAX_CHARACTERS = "^$\\.*+?()[]{}|/";
+
     private ValuesSchemaGenerator() {
     }
 
@@ -58,16 +68,18 @@ final class ValuesSchemaGenerator {
      * @param className   The name of the generated configuration class
      * @param classPrefix Its prefix, written in kebab case as Micronaut writes it in the schema of the class
      * @param options     The options of the class, by property name
+     * @param enumType    Whether a Java type, by name, is an enum
      * @return The schema, or {@code null} when no option has a list of values
      */
-    static @Nullable String schema(String className, String classPrefix, Map<String, ? extends BaseOptionModel> options) {
+    static @Nullable String schema(String className, String classPrefix, Map<String, ? extends BaseOptionModel> options,
+                                   Predicate<String> enumType) {
         // Micronaut hyphenates the prefix of the configuration metadata, such as camel.language.exchange-property
         String prefix = Names.kebabPrefix(classPrefix);
         Map<String, String> properties = new LinkedHashMap<>();
         options.forEach((name, option) -> {
             if (hasValues(option)) {
                 String property = NameUtils.hyphenate(name);
-                properties.put(property, property(prefix + "." + property, option));
+                properties.put(property, property(prefix + "." + property, option, enumType));
             }
         });
         if (properties.isEmpty()) {
@@ -94,6 +106,63 @@ final class ValuesSchemaGenerator {
     }
 
     /**
+     * @param javaType The Java type of an option, such as {@code java.util.List<org.apache.camel.LoggingLevel>}
+     * @return The type of its elements, without type arguments, or an empty string when it has none
+     */
+    static String elementType(String javaType) {
+        int start = javaType.indexOf('<');
+        int end = javaType.lastIndexOf('>');
+        if (start < 0 || end < start) {
+            return "";
+        }
+        String argument = javaType.substring(start + 1, end).trim();
+        return argument.indexOf('<') >= 0 || argument.indexOf(',') >= 0 ? "" : argument;
+    }
+
+    /**
+     * A regular expression matching the values ignoring case, as Camel's {@code EnumTypeConverter}, written
+     * with a character class per letter (such as {@code [Ii][Nn][Ff][Oo]}), which every regular expression
+     * dialect of JSON Schema supports. An underscore also matches a dash, as Camel converts {@code json-xml}
+     * to {@code JSON_XML}.
+     *
+     * @param values The values
+     * @return The pattern
+     */
+    static String ignoreCasePattern(List<String> values) {
+        StringBuilder pattern = new StringBuilder("^(?:");
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                pattern.append('|');
+            }
+            for (char c : values.get(i).toCharArray()) {
+                char upper = Character.toUpperCase(c);
+                char lower = Character.toLowerCase(c);
+                if (upper != lower) {
+                    pattern.append('[').append(upper).append(lower).append(']');
+                } else if (c == '_' || c == '-') {
+                    pattern.append("[_-]");
+                } else if (SYNTAX_CHARACTERS.indexOf(c) >= 0) {
+                    pattern.append('\\').append(c);
+                } else {
+                    pattern.append(c);
+                }
+            }
+        }
+        return pattern.append(")$").toString();
+    }
+
+    private static String array(List<String> values, String type) {
+        StringBuilder array = new StringBuilder("[");
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                array.append(',');
+            }
+            array.append(value(values.get(i), type));
+        }
+        return array.append(']').toString();
+    }
+
+    /**
      * @return Whether the schema has the option: a single value or a list of values that the catalog lists
      */
     private static boolean hasValues(BaseOptionModel option) {
@@ -106,22 +175,40 @@ final class ValuesSchemaGenerator {
     }
 
     /**
-     * @param path   The configuration property of the option
-     * @param option The option
+     * @param path     The configuration property of the option
+     * @param option   The option
+     * @param enumType Whether a Java type, by name, is an enum
      * @return The schema of the option
      */
-    private static String property(String path, BaseOptionModel option) {
+    private static String property(String path, BaseOptionModel option, Predicate<String> enumType) {
+        List<String> values = option.getEnums();
+        boolean list = isList(option);
         String valueType = "integer".equals(option.getType()) || "number".equals(option.getType()) ? option.getType() : STRING;
-        List<String> literals = option.getEnums().stream().map(value -> value(value, valueType)).toList();
+        String elementType = list ? elementType(javaType(option)) : javaType(option);
+        boolean ignoreCase = STRING.equals(valueType) && !elementType.isEmpty() && enumType.test(elementType);
+        String schema = ignoreCase ? ignoreCaseValues(values) : enumValues(values, valueType);
+        if (list) {
+            // a comma separated list of values, or a list
+            schema = "\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{" + schema + "}}]";
+        }
+        if (ignoreCase) {
+            schema += ",\"description\":" + string("One of " + String.join(", ", values) + ", ignoring case.");
+        }
+        return "{" + schema + ",\"x-micronaut-path\":" + string(path) + "}";
+    }
+
+    private static String ignoreCaseValues(List<String> values) {
+        // Camel converts the text to the enum constant ignoring case
+        return "\"type\":" + string(STRING) + ",\"pattern\":" + string(ignoreCasePattern(values))
+            + ",\"examples\":" + array(values, STRING);
+    }
+
+    private static String enumValues(List<String> values, String valueType) {
+        List<String> literals = values.stream().map(value -> value(value, valueType)).toList();
         // a value that is not a number, such as unlimited for an integer option, is a string
         boolean mixed = !STRING.equals(valueType) && literals.stream().anyMatch(literal -> literal.startsWith("\""));
-        String values = "\"type\":" + (mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
+        return "\"type\":" + (mixed ? "[" + string(valueType) + ",\"string\"]" : string(valueType))
             + ",\"enum\":[" + String.join(",", literals) + "]";
-        if (isList(option)) {
-            // a comma separated list of values, or a list
-            values = "\"anyOf\":[{\"type\":\"string\"},{\"type\":\"array\",\"items\":{" + values + "}}]";
-        }
-        return "{" + values + ",\"x-micronaut-path\":" + string(path) + "}";
     }
 
     private static boolean isList(BaseOptionModel option) {
