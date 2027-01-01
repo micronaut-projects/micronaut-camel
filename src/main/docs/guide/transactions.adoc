@@ -52,6 +52,9 @@ The transaction rolls back when:
 
 An exception handled by `onException(...).handled(true)` does not roll the transaction back, and redeliveries happen in the transaction. As a transaction is bound to a thread, a transacted route processes its exchanges synchronously.
 
+[.lang-typescript]
+NOTE: A TypeScript function that Java calls runs on its event loop, not on the thread of the transaction. With the `springJdbc` transaction manager, Spring JDBC code that a TypeScript processor calls does not join the transaction of the route, and a route called from a TypeScript function passed to `TransactionOperations` does not join the transaction of that call. Leave the database access of a transacted route to its endpoints, such as `sql`, as the samples do.
+
 === Transaction policies
 
 `transacted()` uses the `PROPAGATION_REQUIRED` policy, which joins the current transaction or starts one. Pass another policy name to `transacted(...)`, such as `transacted("PROPAGATION_REQUIRES_NEW")`. Micronaut Camel registers a policy for each propagation behavior, named like Camel's Spring policies:

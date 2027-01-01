@@ -18,9 +18,9 @@ snippet::io.micronaut.camel.docs.routes.ShippingRoutes[tags="routes", indent=0, 
 
 The `camel.main.java-routes-include-pattern` and `camel.main.java-routes-exclude-pattern` options select which route builder classes are added.
 
-==== Kotlin, Groovy and Python
+==== Kotlin, Groovy, Python and TypeScript
 
-Camel removed its Kotlin DSL in Camel 4, so Kotlin routes, like Groovy and Python (Pyronaut) routes, use the Java DSL, as the samples of this guide show. Some method names of the Java DSL are keywords of these languages:
+Camel removed its Kotlin DSL in Camel 4, so Kotlin routes, like Groovy, Python (Pyronaut) and TypeScript routes, use the Java DSL, as the samples of this guide show. Some method names of the Java DSL are keywords of Kotlin and Python:
 
 snippet::io.micronaut.camel.docs.routes.ParcelRoutes[tags="routes", indent=0, title="Methods of the Java DSL named like keywords"]
 
@@ -28,7 +28,18 @@ snippet::io.micronaut.camel.docs.routes.ParcelRoutes[tags="routes", indent=0, ti
 <2> So is `in`, the predicate of `ValueBuilder` matching one of several values: `++`in`(...)++` in Kotlin, `in_(...)` in Python, where `in` is a keyword too.
 <3> In Kotlin strings, escape the `$` of Camel's `${...}` expressions, as in `"\${header.country}"`.
 
-In Python, the `from` method of a route builder is `from_`, and the other keywords of the Java DSL get the same trailing underscore, such as `in_`; `when` is not a Python keyword. Groovy needs no escaping, as long as Camel expressions are in single-quoted strings, which Groovy does not interpolate.
+In Python, the `from` method of a route builder is `from_`, and the other keywords of the Java DSL get the same trailing underscore, such as `in_`; `when` is not a Python keyword. Groovy needs no escaping, as long as Camel expressions are in single-quoted strings, which Groovy does not interpolate. TypeScript needs none either, as long as Camel expressions are in quoted strings, not in template literals, which interpolate `${...}`; the methods of a route builder are called on `this`, such as `this.from(...)` and `this.simple(...)`.
+
+[.lang-typescript]
+[NOTE]
+====
+The TypeScript compiler checks a whole route only when a source of the application imports a type from `org.apache.camel.model`. Without such an import, some methods, such as `transacted()`, `policy(...)` and `wireTap(...)`, return `any`: the rest of the route is not checked, and the parameter of a function passed to `process` needs a type. One import, in any source, is enough:
+
+[source,typescript]
+----
+import type { ProcessorDefinition } from "java:org.apache.camel.model";
+----
+====
 
 === YAML DSL
 
